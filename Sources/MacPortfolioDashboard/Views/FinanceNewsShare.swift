@@ -44,7 +44,9 @@ enum FinanceNewsShare {
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
                 Text("浪理财").font(.system(size: 32, weight: .bold))
-                Text("财经快讯").font(.system(size: 24, weight: .semibold)).foregroundStyle(.cyan)
+                Text(channelTitle(for: item.kind))
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.cyan)
                 Spacer()
                 Text(item.outlet)
                     .font(.system(size: 23, weight: .semibold))
@@ -108,5 +110,13 @@ enum FinanceNewsShare {
 
     private static func rule(_ ink: Color) -> some View {
         Rectangle().fill(ink.opacity(0.14)).frame(height: 1)
+    }
+
+    private static func channelTitle(for kind: FinanceFeedKind) -> String {
+        switch kind {
+        case .flash: "财经快讯"
+        case .press: "外媒资讯"
+        case .forum: "投资者讨论"
+        }
     }
 }
