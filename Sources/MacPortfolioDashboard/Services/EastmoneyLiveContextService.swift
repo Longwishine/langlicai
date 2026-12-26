@@ -646,15 +646,16 @@ final class EastmoneyLiveContextService: Sendable {
         now: Date
     ) async -> [FinanceFeedItem] {
         guard var components = URLComponents(string: "https://www.baidu.com/s") else { return [] }
-        let safeTerms = [reference.code, reference.name].filter { !$0.isEmpty }
+        let safeTerms = [reference.code, descriptor.requestCode].filter {
+            $0.range(of: #"^[A-Za-z0-9.-]{1,24}$"#, options: .regularExpression) != nil
+        }
         guard !safeTerms.isEmpty else { return [] }
         components.queryItems = [
             URLQueryItem(name: "wd", value: "(\(safeTerms.joined(separator: " OR "))) (site:guba.eastmoney.com OR site:xueqiu.com)"),
             URLQueryItem(name: "tn", value: "baidulocal")
         ]
         guard let searchURL = components.url,
-              let searchData = try? await requestData(url: searchURL, referer: "https://www.baidu.com/", timeout: 10),
-              searchData.count <= 2_000_000,
+              let searchData = try? await requestPublicForumHTML(searchURL),
               let html = String(data: searchData, encoding: .utf8) else { return [] }
 
         let candidates = Self.publicForumSearchCandidates(
@@ -663,17 +664,17 @@ final class EastmoneyLiveContextService: Sendable {
         var items: [FinanceFeedItem] = []
         for candidate in candidates.prefix(6) {
             guard !Task.isCancelled,
-                  let (data, finalURL) = try? await requestPublicForumArticle(candidate.url, referer: searchURL.absoluteString),
-                  data.count <= 2_000_000,
-                  finalURL.scheme?.lowercased() == "https",
-                  finalURL.host?.lowercased() == candidate.url.host?.lowercased(),
+                  let data = try? await requestPublicForumHTML(candidate.url),
                   let articleHTML = String(data: data, encoding: .utf8),
                   let publishedAt = Self.publicForumPublicationDate(in: articleHTML),
                   publishedAt <= now.addingTimeInterval(300),
                   now.timeIntervalSince(publishedAt) <= recentWindow else { continue }
 
             let isEastmoney = candidate.url.host?.lowercased() == "guba.eastmoney.com"
-            let id = "forum-search|\(reference.market.rawValue)|\(reference.code)|\(candidate.url.absoluteString)"
+            let idSuffix = candidate.url.lastPathComponent.split(separator: ",").last?.split(separator: ".").first
+            let id = isEastmoney && idSuffix != nil
+                ? "forum|\(reference.market.rawValue)|\(reference.code)|\(idSuffix ?? "")"
+                : "forum-search|\(reference.market.rawValue)|\(reference.code)|\(candidate.url.absoluteString)"
             items.append(FinanceFeedItem(
                 id: id,
                 kind: .forum,
@@ -688,22 +689,38 @@ final class EastmoneyLiveContextService: Sendable {
         return items
     }
 
-    private func requestPublicForumArticle(_ url: URL, referer: String) async throws -> (Data, URL) {
+    private func requestPublicForumHTML(_ url: URL) async throws -> Data {
+        let hosts = ["www.baidu.com", "guba.eastmoney.com", "xueqiu.com", "www.xueqiu.com"]
+        guard url.scheme == "https", let host = url.host?.lowercased(), hosts.contains(host) else {
+            throw EastmoneyLiveContextError.invalidResponse
+        }
         var request = URLRequest(url: url, timeoutInterval: 9)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
-        request.setValue(referer, forHTTPHeaderField: "Referer")
         request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
         request.setValue("zh-CN,zh;q=0.9,en;q=0.7", forHTTPHeaderField: "Accept-Language")
-        let (data, response) = try await session.data(for: request)
+        let limit = 2_000_000
+        let (bytes, response) = try await session.bytes(for: request, delegate: ForumNoRedirects())
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode),
-              let finalURL = http.url,
-              finalURL.scheme?.lowercased() == "https",
-              ["guba.eastmoney.com", "xueqiu.com", "www.xueqiu.com"].contains(finalURL.host?.lowercased() ?? "") else {
+              http.url?.host?.lowercased() == host, http.expectedContentLength <= limit else {
             throw EastmoneyLiveContextError.invalidResponse
         }
-        return (data, finalURL)
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw EastmoneyLiveContextError.invalidResponse }
+            data.append(byte)
+        }
+        return data
+    }
+
+    private final class ForumNoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
     }
 
     static func publicForumSearchCandidates(
@@ -718,9 +735,13 @@ final class EastmoneyLiveContextService: Sendable {
             guard let linkRange = Range(match.range(at: 1), in: html),
                   let titleRange = Range(match.range(at: 2), in: html) else { return nil }
             let rawLink = html[linkRange].replacingOccurrences(of: "&amp;", with: "&")
-            guard let url = URL(string: rawLink), url.scheme?.lowercased() == "https",
-                  url.user == nil, url.password == nil, url.port == nil,
-                  let host = url.host?.lowercased(), ["guba.eastmoney.com", "xueqiu.com", "www.xueqiu.com"].contains(host),
+            guard var components = URLComponents(string: rawLink), components.scheme == "https",
+                  components.user == nil, components.password == nil, components.port == nil,
+                  let host = components.host?.lowercased(), ["guba.eastmoney.com", "xueqiu.com", "www.xueqiu.com"].contains(host)
+            else { return nil }
+            components.query = nil
+            components.fragment = nil
+            guard let url = components.url,
                   let title = forumSearchCleanText(String(html[titleRange])), forumSearchTitleIsUseful(title),
                   forumSearchCandidateMatches(url: url, title: title, reference: reference, acceptedCodes: acceptedCodes),
                   seen.insert(url.absoluteString).inserted else { return nil }
