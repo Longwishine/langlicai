@@ -160,7 +160,7 @@ struct OneDriveLedgerTests {
         }
     }
 
-    @Test("Graph 分页、归档过滤、分块上传及下载链接授权隔离")
+    @Test("Graph 分页、归档过滤、持仓快照、分块上传及下载链接授权隔离")
     func graphProtocol() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [OneDriveGraphStub.self]
@@ -175,6 +175,11 @@ struct OneDriveLedgerTests {
         let item = try #require(items.first)
         #expect(try await client.download(item) == Data([1, 2, 3]))
         try await client.upload(Data(repeating: 0, count: 3_276_801))
+        let snapshot = try PortfolioAssetSnapshot.encode(
+            positions: [], cash: ["USD": -10], reference: nil,
+            capturedAt: Date(timeIntervalSince1970: 1_767_225_600), extendedQuotes: false
+        )
+        try await client.publishPortfolioSnapshot(snapshot)
         try await client.disconnect()
         #expect(try await !client.isConnected())
     }
@@ -227,6 +232,10 @@ private final class OneDriveGraphStub: URLProtocol {
             return json(#"{"value":[{"id":"old","name":"LangLiCai-old.llcloud","createdDateTime":"2026-12-12T00:00:00Z","file":{}},{"id":"asset","name":"portfolio-holdings-v1.json","file":{}},{"id":"folder","name":"LangLiCai-fake.llcloud","folder":{}}],"@odata.nextLink":"https://graph.microsoft.com/v1.0/me/drive/items/root/children?page=2"}"#)
         case ("graph.microsoft.com", "/v1.0/me/drive/items/new/content"):
             return (302, ["Location": "https://onedrive.example/download"], Data())
+        case ("graph.microsoft.com", "/v1.0/me/drive/items/root:/portfolio-holdings-v1.json:/content"):
+            try #require(request.httpMethod == "PUT")
+            try #require(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+            return json(#"{"id":"asset"}"#)
         case ("graph.microsoft.com", let path) where path.hasPrefix("/v1.0/me/drive/items/root:/LangLiCai-Mac-") && path.hasSuffix(".llbackup:/createUploadSession"):
             try #require(request.httpMethod == "POST")
             return json(#"{"uploadUrl":"https://onedrive.example/upload"}"#)
