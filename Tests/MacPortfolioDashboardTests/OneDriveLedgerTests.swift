@@ -101,6 +101,24 @@ struct OneDriveLedgerTests {
         }
     }
 
+    @Test("流水时间与 JSON 存储精度一致，云恢复仍识别其他改动")
+    func checksPersistedLedgerTimestamp() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = PortfolioLedgerStore(directoryURL: directory)
+        let date = Date(timeIntervalSinceReferenceDate: 820_005_731.088_576_4)
+        let entry = PortfolioTransaction(sequence: 1, kind: .withdrawal, date: date, amount: 25)
+        try #require(store.save([entry]))
+        #expect(store.matchesPersistedLedger([entry]))
+
+        var edited = entry
+        edited.note = "edited"
+        #expect(!store.matchesPersistedLedger([edited]))
+        edited = entry
+        edited.date = date.addingTimeInterval(0.001)
+        #expect(!store.matchesPersistedLedger([edited]))
+    }
+
     @Test("账本恢复先保存免密快照，并拒绝过期预览或无效记录")
     @MainActor func restoreLedger() async throws {
         let identifier = "OneDriveLedgerTests-\(UUID())"

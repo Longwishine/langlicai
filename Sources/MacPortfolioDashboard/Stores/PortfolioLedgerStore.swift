@@ -123,7 +123,13 @@ struct PortfolioLedgerStore {
         guard let persisted = Self.decodeTransactions(from: fileURL) else {
             return transactions.isEmpty && !FileManager.default.fileExists(atPath: fileURL.path)
         }
-        return Self.normalizedSequences(persisted) == transactions
+        return Self.normalizedSequences(persisted).elementsEqual(transactions) { saved, current in
+            // Compare at the precision of the JSON timestamp, which uses the Unix epoch.
+            guard saved.date.timeIntervalSince1970 == current.date.timeIntervalSince1970 else { return false }
+            var current = current
+            current.date = saved.date
+            return saved == current
+        }
     }
 
     private static func decodeTransactions(from url: URL) -> [PortfolioTransaction]? {
