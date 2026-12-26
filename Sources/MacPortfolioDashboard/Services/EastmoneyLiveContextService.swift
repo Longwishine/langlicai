@@ -741,8 +741,9 @@ final class EastmoneyLiveContextService: Sendable {
             else { return nil }
             components.query = nil
             components.fragment = nil
+            let title = forumSearchCleanText(String(html[titleRange]))
             guard let url = components.url,
-                  let title = forumSearchCleanText(String(html[titleRange])), forumSearchTitleIsUseful(title),
+                  forumSearchTitleIsUseful(title),
                   forumSearchCandidateMatches(url: url, title: title, reference: reference, acceptedCodes: acceptedCodes),
                   seen.insert(url.absoluteString).inserted else { return nil }
             return PublicForumSearchCandidate(url: url, title: title)
