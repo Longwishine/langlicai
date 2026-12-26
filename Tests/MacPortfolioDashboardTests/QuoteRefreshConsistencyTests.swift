@@ -130,6 +130,30 @@ struct QuoteRefreshConsistencyTests {
         #expect(abs(model.totalAssets - 190) < 0.000001)
     }
 
+    @Test("可以在暂停自动刷新时手动更新，停用状态继续保存")
+    func manualRefreshWhileAutoRefreshIsPaused() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let model = fixture.model
+        model.quoteDataSourceMode = .tencentOnly
+        model.quoteRefreshNow = { Self.fixedNow }
+        model.isQuoteFetchingPaused = true
+        var requests = 0
+        model.quoteRefreshTencentFetcher = { _ in
+            requests += 1
+            return [Self.quote(symbol: "600000", price: 110, source: "腾讯行情")]
+        }
+        model.quoteRefreshExchangeRateFetcher = { _ in [] }
+
+        await model.fetchLatestQuotes()
+        #expect(requests == 0)
+        await model.fetchLatestQuotes(manual: true)
+        #expect(requests == 1)
+        #expect(model.quotes["600000"]?.price == 110)
+        #expect(model.isQuoteFetchingPaused)
+        #expect(UserDefaults(suiteName: fixture.suiteName)?.bool(forKey: "autoQuoteRefreshPaused") == true)
+    }
+
     private struct Fixture {
         let directory: URL
         let suiteName: String

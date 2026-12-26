@@ -197,7 +197,13 @@ final class PortfolioViewModel {
     var logs: [DataLog] = []
     var transactionErrorMessage: String?
     var isFetching = false
-    var isQuoteFetchingPaused = false
+    var isQuoteFetchingPaused = false {
+        didSet {
+            guard isQuoteFetchingPaused != oldValue else { return }
+            preferences.set(isQuoteFetchingPaused, forKey: "autoQuoteRefreshPaused")
+            quoteRefreshGeneration += 1
+        }
+    }
     var customerName: String
     var shouldAskCustomerName = false
     var marketColorScheme: MarketColorScheme = .american {
@@ -492,6 +498,7 @@ final class PortfolioViewModel {
             self.statusBarCompactMode = preferences.bool(forKey: "statusBarCompactMode")
         }
         self.shareCardsShowAmounts = preferences.bool(forKey: "shareCardsShowAmounts")
+        self.isQuoteFetchingPaused = preferences.bool(forKey: "autoQuoteRefreshPaused")
         if let storedAnalysisModel = preferences.string(forKey: "selectedAnalysisModel"),
            let model = AnalysisAIModel(storedValue: storedAnalysisModel) {
             self.selectedAnalysisModel = model
@@ -1498,7 +1505,7 @@ final class PortfolioViewModel {
 
     func toggleQuoteFetching() {
         isQuoteFetchingPaused.toggle()
-        let summary = isQuoteFetchingPaused ? "已暂停所有联网行情抓取" : "已恢复联网行情抓取"
+        let summary = isQuoteFetchingPaused ? "已暂停自动刷新行情" : "已恢复自动刷新行情"
         logs.insert(DataLog(time: Date(), source: "行情开关", summary: summary), at: 0)
         trimLogs()
     }
@@ -1546,17 +1553,21 @@ final class PortfolioViewModel {
         trimLogs()
     }
 
-    func fetchLatestQuotes() async {
-        async let weekendRefresh: Void = refreshWeekendPerpQuotes()
-        await fetchLatestSpotQuotes()
+    func fetchLatestQuotes(manual: Bool = false) async {
+        guard manual || !isQuoteFetchingPaused else { return }
+        let generation = quoteRefreshGeneration
+        async let weekendRefresh: Void = refreshWeekendPerpQuotes(generation: generation, manual: manual)
+        await fetchLatestSpotQuotes(generation: generation, manual: manual)
         await weekendRefresh
     }
 
-    private func fetchLatestSpotQuotes() async {
-        guard !isFetching else { return }
-        guard !isQuoteFetchingPaused else { return }
+    private func canApplyQuoteRefresh(generation: Int, manual: Bool) -> Bool {
+        generation == quoteRefreshGeneration && (manual || !isQuoteFetchingPaused) && !Task.isCancelled
+    }
+
+    private func fetchLatestSpotQuotes(generation: Int, manual: Bool) async {
+        guard !isFetching, canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         isFetching = true
-        let generation = quoteRefreshGeneration
         let sourceMode = quoteDataSourceMode
         defer {
             isFetching = false
@@ -1570,12 +1581,12 @@ final class PortfolioViewModel {
 
         do {
             if shouldUseTencentQuotes(for: marketSession, mode: sourceMode) {
-                try await fetchRegularSessionQuotes(generation: generation)
+                try await fetchRegularSessionQuotes(generation: generation, manual: manual)
             } else {
-                try await fetchExtendedSessionQuotes(marketSession, generation: generation)
+                try await fetchExtendedSessionQuotes(marketSession, generation: generation, manual: manual)
             }
         } catch {
-            guard generation == quoteRefreshGeneration, !isQuoteFetchingPaused, !Task.isCancelled else { return }
+            guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
             let hadNightQuotes = quotes.values.contains { $0.sessionPhase == .overnight || $0.sessionPhase == .overnightClose }
             if hadNightQuotes || (!shouldUseTencentQuotes(for: marketSession, mode: sourceMode) && marketSession == .overnight) {
                 retainMissingOvernightQuotes(keeping: [])
@@ -1599,18 +1610,17 @@ final class PortfolioViewModel {
         return interval
     }
 
-    private func refreshWeekendPerpQuotes() async {
-        guard let interval = updateWeekendPerpWindow(at: quoteRefreshNow()),
-              !isQuoteFetchingPaused, !isWeekendPerpFetching else { return }
+    private func refreshWeekendPerpQuotes(generation: Int, manual: Bool) async {
+        guard canApplyQuoteRefresh(generation: generation, manual: manual), !isWeekendPerpFetching,
+              let interval = updateWeekendPerpWindow(at: quoteRefreshNow()) else { return }
         let symbols = Set(holdings.filter { $0.market == .us && $0.shares > 0 }.map(\.code))
             .union(soldSymbolsInSelectedWindows(at: quoteRefreshNow()).filter { TradingMarket.inferred(from: $0) == .us })
         guard !symbols.isEmpty else { return }
         isWeekendPerpFetching = true
         defer { isWeekendPerpFetching = false }
-        let generation = quoteRefreshGeneration
         let missingCloses = symbols.subtracting(weekendTencentCloses.keys).sorted()
         let fetchedCloses = missingCloses.isEmpty ? [] : (try? await fetchTencentQuotes(symbols: missingCloses)) ?? []
-        guard !Task.isCancelled, !isQuoteFetchingPaused, generation == quoteRefreshGeneration,
+        guard canApplyQuoteRefresh(generation: generation, manual: manual),
               updateWeekendPerpWindow(at: quoteRefreshNow()) == interval else { return }
         let close = USMarketCalendar.latestRegularClose(at: interval.start)
         for quote in fetchedCloses where symbols.contains(quote.symbol)
@@ -1623,7 +1633,7 @@ final class PortfolioViewModel {
             let spotTimes = symbols.compactMap { weekendReferenceQuote(for: $0)?.sourceTime }
             await MarketFeedActivity.shared.record(.weekendSpot, spotTimes.isEmpty ? .empty : .data, sourceTime: spotTimes.max())
         }
-        guard !Task.isCancelled, !isQuoteFetchingPaused, generation == quoteRefreshGeneration else { return }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         let marks: [String: WeekendPerpMark]?
         if let fetcher = quoteRefreshPerpFetcher {
             marks = try? await fetcher(symbols.sorted())
@@ -1633,7 +1643,7 @@ final class PortfolioViewModel {
             marks = await weekendPerpQuoteService.fetch(baselines: baselines, window: interval)
         }
         let completedAt = quoteRefreshNow()
-        guard !Task.isCancelled, !isQuoteFetchingPaused, generation == quoteRefreshGeneration,
+        guard canApplyQuoteRefresh(generation: generation, manual: manual),
               updateWeekendPerpWindow(at: completedAt) == interval else { return }
         guard let marks else { return }
         let current = marks.filter { entry in
@@ -1724,9 +1734,9 @@ final class PortfolioViewModel {
         return freshQuotes
     }
 
-    private func fetchRegularSessionQuotes(generation: Int) async throws {
+    private func fetchRegularSessionQuotes(generation: Int, manual: Bool) async throws {
         let freshQuotes = try await fetchRegularMarketQuotes(symbols: quoteSymbols(includeETFConstituents: true))
-        guard generation == quoteRefreshGeneration, !isQuoteFetchingPaused, !Task.isCancelled else { return }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         retainMissingOvernightQuotes(keeping: Set(freshQuotes.map(\.symbol)))
         guard !freshQuotes.isEmpty else {
             logs.insert(DataLog(time: Date(), source: "同步最新行情数据", summary: "未返回有效行情数据"), at: 0)
@@ -1740,7 +1750,7 @@ final class PortfolioViewModel {
         } catch {
             exchangeRateError = error
         }
-        guard generation == quoteRefreshGeneration, !isQuoteFetchingPaused, !Task.isCancelled else { return }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         applyExchangeRates(rateQuotes)
         quoteValuationLabel = nil
         apply(quotes: freshQuotes, recordTrend: false)
@@ -1756,7 +1766,7 @@ final class PortfolioViewModel {
         trimLogs()
     }
 
-    private func fetchExtendedSessionQuotes(_ marketSession: USMarketHours.Session, generation: Int) async throws {
+    private func fetchExtendedSessionQuotes(_ marketSession: USMarketHours.Session, generation: Int, manual: Bool) async throws {
         let tradingViewSession = marketSession.tradingViewSession
         let symbols = quoteSymbols(includeETFConstituents: true)
         let usSymbols = symbols.filter { TradingMarket.inferred(from: $0) == .us }
@@ -1770,7 +1780,7 @@ final class PortfolioViewModel {
             return try await self.fetchTencentQuotes(symbols: chinaSymbols)
         }
         let (usResult, chinaResult) = await (usFetch, chinaFetch)
-        guard generation == quoteRefreshGeneration, !isQuoteFetchingPaused, !Task.isCancelled else { return }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         let usQuotes = (try? usResult.get()) ?? []
         let chinaQuotes = (try? chinaResult.get()) ?? []
         let freshQuotes = usQuotes + chinaQuotes
@@ -1788,7 +1798,7 @@ final class PortfolioViewModel {
         var exchangeRateError: Error?
         var rateQuotes: [Quote] = []
         do { rateQuotes = try await fetchUSDCNYRates() } catch { exchangeRateError = error }
-        guard generation == quoteRefreshGeneration, !isQuoteFetchingPaused, !Task.isCancelled else { return }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         applyExchangeRates(rateQuotes)
         quoteValuationLabel = nil
         apply(quotes: freshQuotes, recordTrend: false)
@@ -3468,8 +3478,8 @@ final class PortfolioViewModel {
     }
 
     @discardableResult
-    func refreshGlobalIndexQuotes(force: Bool = false) async -> Bool {
-        guard !isQuoteFetchingPaused else { return false }
+    func refreshGlobalIndexQuotes(force: Bool = false, manual: Bool = false) async -> Bool {
+        guard manual || !isQuoteFetchingPaused else { return false }
         guard !isGlobalIndexFetching else { return false }
         if !force,
            !globalIndexQuotes.isEmpty,
@@ -3480,10 +3490,11 @@ final class PortfolioViewModel {
 
         isGlobalIndexFetching = true
         defer { isGlobalIndexFetching = false }
+        let generation = quoteRefreshGeneration
         let latest = await MarketFeedActivity.track(.indices, hasData: { !$0.isEmpty }) {
             await quoteService.fetchGlobalIndices()
         }
-        guard !latest.isEmpty else { return false }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual), !latest.isEmpty else { return false }
         let refreshedAt = Date()
         updateGlobalIndexSnapshot(latest, refreshedAt: refreshedAt)
         Self.saveCachedGlobalIndexSnapshot(globalIndexQuotes, date: refreshedAt)
