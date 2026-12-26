@@ -48,7 +48,6 @@ struct ParityPreviewFixtureTests {
 
             let quoteModes = QuoteModeCards(viewModel: model)
                 .environment(\.colorScheme, scheme)
-                .environment(\.accessibilityReduceMotion, true)
                 .frame(width: 620)
             try writePNG(quoteModes, width: 620, to: output.appendingPathComponent("quote-mode-card-\(name).png"))
         }
