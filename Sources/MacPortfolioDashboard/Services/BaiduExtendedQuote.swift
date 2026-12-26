@@ -68,6 +68,49 @@ enum BaiduExtendedQuote {
         return points.values.sorted { $0.timestamp < $1.timestamp }
     }
 
+    static func overnightTrade(_ data: Data, symbol: String, now: Date, regular: Quote?) -> Quote? {
+        guard let window = USMarketCalendar.overnightInterval(containing: now),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              number(root["ResultCode"]) == 0, let result = root["Result"] as? [String: Any],
+              result["period"] as? String == "overnight", result["currentSection"] as? String == "NIGHT",
+              let sessions = result["sessionQuote"] as? [String: Any],
+              let night = sessions["night"] as? [String: Any],
+              number(night["type"]) == 3, night["tradeSection"] as? String == "NIGHT",
+              let rows = result["detailInfos"] as? [[String: Any]] else { return nil }
+        if let info = result["basicinfos"] as? [String: Any] {
+            guard (info["code"] as? String)?.uppercased() == symbol, info["exchange"] as? String == "US" else { return nil }
+        }
+        let verified = rows.compactMap { row -> (Date, Double)? in
+            guard let seconds = number(row["time"]), let price = number(row["price"]), price > 0,
+                  let volume = number(row["volume"]), volume > 0 else { return nil }
+            let stamp = Date(timeIntervalSince1970: seconds)
+            guard stamp >= window.start, stamp < window.end, stamp <= now else { return nil }
+            return (stamp, price)
+        }
+        guard let (time, price) = verified.max(by: { $0.0 < $1.0 }) else { return nil }
+        let close = USMarketCalendar.latestRegularClose(at: now)
+        let regularPrice = regular.flatMap { quote -> Double? in
+            guard quote.symbol == symbol, quote.sourceTime >= close, quote.sourceTime <= now else { return nil }
+            return quote.sessionPhase == .regular || quote.sessionPhase == .regularClose ? quote.price : quote.regularSessionPrice
+        }
+        let boardClose = sessions["regular"] as? [String: Any]
+        let boardPrice: Double? = if let boardClose, boardClose["tradeSection"] as? String == "TRADE",
+            let seconds = number(boardClose["timestamp"]), seconds >= close.timeIntervalSince1970,
+            USMarketCalendar.calendar.isDate(Date(timeIntervalSince1970: seconds), inSameDayAs: close) {
+            number(boardClose["price"])
+        } else { nil }
+        let basis = (regularPrice ?? boardPrice).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        return Quote(
+            symbol: symbol, name: regular?.name ?? symbol, price: price,
+            change: basis.map { price - $0 } ?? 0, changePct: basis.map { (price - $0) / $0 * 100 } ?? 0,
+            changeBasis: basis == nil ? .unknown : .regularClose, sector: regular?.sector,
+            source: "百度股市通夜盘", sourceTime: time, sessionPhase: .overnight,
+            regularSessionPrice: basis, vendorSymbol: regular?.vendorSymbol ?? symbol,
+            instrumentKind: regular?.instrumentKind ?? .stock,
+            availability: now.timeIntervalSince(time) > 900 ? .cached : .live, pricedThrough: time
+        )
+    }
+
     private static func verifiedResult(_ data: Data, symbol: String) -> (result: [String: Any], info: [String: Any])? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let code = root["ResultCode"], String(describing: code) == "0",

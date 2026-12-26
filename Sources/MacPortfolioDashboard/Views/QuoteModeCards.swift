@@ -126,38 +126,60 @@ private struct QuoteModeObsidianBackground: View {
         TimelineView(.animation(minimumInterval: 0.14, paused: !animated)) { timeline in
             let phase = animated ? timeline.date.timeIntervalSinceReferenceDate * 0.28 : 0
             ZStack {
-                LinearGradient(colors: [Color(red: 0.10, green: 0.125, blue: 0.16), Color(red: 0.035, green: 0.045, blue: 0.065)],
-                               startPoint: .topTrailing, endPoint: .bottomLeading)
-                RadialGradient(colors: [.cyan.opacity(selected ? 0.18 : 0.08), .clear],
-                               center: .topTrailing, startRadius: 4, endRadius: 180)
-                Canvas { context, size in
-                    let center = CGPoint(x: size.width * 0.82, y: size.height * 0.60)
-                    for ring in 0..<3 {
-                        var orbit = Path()
-                        let scale: Double = 1 + Double(ring) * 0.19
-                        for step in 0...80 {
-                            let theta = Double(step) * .pi * 2 / 80
-                            let wave = sin(theta * 3 + phase + Double(ring)) * 0.085
-                            let x = center.x + cos(theta) * size.width * 0.22 * (scale + wave)
-                            let y = center.y + sin(theta) * size.height * 0.20 * (scale + wave) - cos(theta) * size.height * 0.21
-                            let point = CGPoint(x: x, y: y)
-                            if step == 0 { orbit.move(to: point) } else { orbit.addLine(to: point) }
-                        }
-                        context.stroke(orbit, with: .color(.cyan.opacity(selected ? 0.17 : 0.09)), lineWidth: 0.8)
-                    }
-                    for star in 0..<30 {
-                        let x = size.width * (0.48 + Double((star * 37) % 101) / 200)
-                        let y = size.height * (0.07 + Double((star * 53) % 101) / 118)
-                        let alpha = 0.18 + (sin(phase * 2 + Double(star)) + 1) * 0.12
-                        context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 1.3, height: 1.3)),
-                                     with: .color(.white.opacity(alpha)))
-                    }
-                }
-                .opacity(selected ? 1 : 0.72)
+                gradient
+                rings(phase: phase)
             }
         }
         .accessibilityHidden(true)
     }
+
+    private var gradient: some View {
+        LinearGradient(
+            colors: [Color(red: 0.10, green: 0.125, blue: 0.16), Color(red: 0.035, green: 0.045, blue: 0.065)],
+            startPoint: .topTrailing, endPoint: .bottomLeading
+        )
+        .overlay {
+            RadialGradient(colors: [Color.cyan.opacity(selected ? 0.18 : 0.08), .clear],
+                           center: .topTrailing, startRadius: 4, endRadius: 180)
+        }
+    }
+
+    private func rings(phase: Double) -> some View {
+        Canvas { context, size in
+            for ring in 0..<3 {
+                let path = orbit(ring: ring, size: size, phase: phase)
+                context.stroke(path, with: .color(Color.cyan.opacity(selected ? 0.17 : 0.09)), lineWidth: 0.8)
+            }
+            for star in 0..<30 {
+                let xRatio = 0.48 + Double((star * 37) % 101) / 200.0
+                let yRatio = 0.07 + Double((star * 53) % 101) / 118.0
+                let point = CGRect(x: size.width * CGFloat(xRatio), y: size.height * CGFloat(yRatio), width: 1.3, height: 1.3)
+                let alpha = 0.18 + (sin(phase * 2 + Double(star)) + 1) * 0.12
+                context.fill(Path(ellipseIn: point), with: .color(Color.white.opacity(alpha)))
+            }
+        }
+        .opacity(selected ? 1 : 0.72)
+    }
+
+    private func orbit(ring: Int, size: CGSize, phase: Double) -> Path {
+        let center = CGPoint(x: size.width * 0.82, y: size.height * 0.60)
+        let radiusX = size.width * 0.22
+        let radiusY = size.height * 0.20
+        let tilt = size.height * 0.21
+        let scale = 1 + Double(ring) * 0.19
+        var path = Path()
+        for step in 0...80 {
+            let theta = Double(step) * Double.pi / 40
+            let wave = sin(theta * 3 + phase + Double(ring)) * 0.085
+            let radiusScale = CGFloat(scale + wave)
+            let x = center.x + CGFloat(cos(theta)) * radiusX * radiusScale
+            let y = center.y + CGFloat(sin(theta)) * radiusY * radiusScale - CGFloat(cos(theta)) * tilt
+            let point = CGPoint(x: x, y: y)
+            if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        return path
+    }
+
 }
 
 @MainActor

@@ -37,6 +37,7 @@ struct OvernightQuoteStore {
 enum OvernightQuotePolicy {
     static func isValidSale(_ quote: Quote) -> Bool {
         (quote.sessionPhase == .overnight || quote.sessionPhase == .overnightClose)
+            && !EastmoneyExtendedQuote.isEstimatedSnapshot(quote)
             && quote.price.isFinite && quote.price > 0 && quote.change.isFinite && quote.changePct.isFinite
             && USMarketCalendar.overnightTradingDayKey(for: quote.sourceTime) != nil
     }
