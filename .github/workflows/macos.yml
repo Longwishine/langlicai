@@ -46,6 +46,15 @@ jobs:
         env:
           MAC_UPDATE_SIGNING_KEY: ${{ secrets.MAC_UPDATE_SIGNING_KEY }}
         run: ./script/package_release.sh
+      - name: Retain verified candidate package
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_package && !inputs.compile_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: langlicai-macos-candidate-${{ github.sha }}
+          path: dist/release/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/mac-v')
         env:
