@@ -12,7 +12,7 @@ enum FinanceNewsShare {
         filter.message = Data(item.url.absoluteString.utf8)
         filter.correctionLevel = "M"
         guard let qrOutput = filter.outputImage,
-              let qrImage = CIContext().createCGImage(qrOutput, from: qrOutput.extent) else {
+              let qrImage = CIContext(options: [.useSoftwareRenderer: true]).createCGImage(qrOutput, from: qrOutput.extent) else {
             throw ShareClipboard.CopyError.invalidImage
         }
         let renderer = ImageRenderer(content: card(
