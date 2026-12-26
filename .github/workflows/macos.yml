@@ -45,3 +45,19 @@ jobs:
             --title "浪理财 macOS $APP_VERSION" \
             --notes "macOS 云端构建。应用内更新使用签名清单校验完整性。安装包为临时签名，未经过 Apple 公证。" \
             --verify-tag
+      - name: Publish signed update channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, pathlib
+          directory = pathlib.Path("dist/release")
+          channel = {name: base64.b64encode((directory / file).read_bytes()).decode()
+                     for name, file in [("manifest", "manifest.json"), ("signature", "manifest.sig")]}
+          (directory / "channel.json").write_text(json.dumps(channel, separators=(",", ":")))
+          PY
+          if ! gh release view mac-channel >/dev/null 2>&1; then
+            gh release create mac-channel --prerelease --target "$GITHUB_SHA" \
+              --title "macOS update channel" --notes "Signed metadata for in-app updates."
+          fi
+          gh release upload mac-channel dist/release/channel.json --clobber

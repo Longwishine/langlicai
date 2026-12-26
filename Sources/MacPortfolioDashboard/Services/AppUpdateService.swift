@@ -21,6 +21,7 @@ final class AppUpdateService: ObservableObject {
     private func fetch(_ url: URL, limit: Int) async throws -> Data {
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("LangLiCai-macOS", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
@@ -34,28 +35,22 @@ final class AppUpdateService: ObservableObject {
            Date().timeIntervalSince(date) < 6 * 3600 { return }
         busy = true
         status = "正在检查更新…"
+        available = nil
         defer { busy = false }
         do {
-            let data = try await fetch(URL(string: "https://api.github.com/repos/Longwishine/langlicai/releases?per_page=100")!, limit: 2_000_000)
-            struct Release: Decodable {
-                let tag_name: String
-                let draft: Bool
-                let prerelease: Bool
+            struct Channel: Decodable {
+                let manifest: String
+                let signature: String
             }
-            let releases = try JSONDecoder().decode([Release].self, from: data)
-            guard let latest = releases.first(where: { !$0.draft && !$0.prerelease && $0.tag_name.hasPrefix("mac-v") }) else {
-                status = "暂无正式版本"
-                return
-            }
-            guard latest.tag_name.range(of: #"^mac-v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil else {
+            var channelURL = URLComponents(string: "https://github.com/Longwishine/langlicai/releases/download/mac-channel/channel.json")!
+            channelURL.queryItems = [URLQueryItem(name: "check", value: UUID().uuidString)]
+            let data = try await fetch(channelURL.url!, limit: 32_768)
+            let channel = try JSONDecoder().decode(Channel.self, from: data)
+            guard let m = Data(base64Encoded: channel.manifest),
+                  let s = Data(base64Encoded: channel.signature) else {
                 throw UpdateFailure.invalidManifest
             }
-            let base = "https://github.com/Longwishine/langlicai/releases/download/" + latest.tag_name + "/"
-            async let manifest = fetch(URL(string: base + "manifest.json")!, limit: 16_384)
-            async let signature = fetch(URL(string: base + "manifest.sig")!, limit: 64)
-            let (m, s) = try await (manifest, signature)
             let release = try UpdateRelease.verify(manifest: m, signature: s)
-            guard release.tag == latest.tag_name else { throw UpdateFailure.wrongRelease }
             UserDefaults.standard.set(Date(), forKey: "lastMacUpdateCheck")
             guard release.build > currentBuild else {
                 available = nil
