@@ -10078,6 +10078,17 @@ private struct FetchStatusCard: View {
             Text("\(viewModel.quoteDataSourceMode.detail)。汇率来自腾讯外汇行情。")
                 .font(.caption2)
                 .foregroundStyle(.white.opacity(0.66))
+            if viewModel.isWeekendPerpWindow {
+                let adoption = viewModel.weekendPerpAdoption
+                HStack(spacing: 12) {
+                    Text("周末行情采用")
+                    ForEach(WeekendPerpProvider.allCases, id: \.self) { provider in
+                        Text("\(provider.rawValue) · \(adoption[provider, default: 0]) 只")
+                    }
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
         }
         .padding(16)
         .glassCard()

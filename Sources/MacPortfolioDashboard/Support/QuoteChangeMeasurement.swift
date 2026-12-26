@@ -147,7 +147,7 @@ enum QuoteChangeMeasurementResolver {
                 .weekendPerp,
                 "PERP报价",
                 quote.regularSessionPrice != nil ? "周末前最后一个交易日的常规收盘价" : "常规收盘基准暂缺",
-                "Polymarket 股票永续合约报价"
+                "股票永续合约标记价"
             )
         case .overnightClose:
             resolved = (.overnight, "夜盘收盘", "最近交易日常规收盘价", "最近夜盘收盘价")

@@ -3,7 +3,7 @@ import Foundation
 actor MarketHeatmapService {
     private let tencent = TencentQuoteService()
     private let extended = ExtendedEquityQuoteService()
-    private let perpetual = PolymarketPerpQuoteService()
+    private let perpetual = WeekendPerpQuoteService.shared
     private let overnightStore: OvernightQuoteStore
     private var nights: [String: Quote]?
     private var history: [String: (date: Date, bars: [DailyBar])] = [:]
@@ -17,15 +17,37 @@ actor MarketHeatmapService {
         await tencent.fetchHeatmapQuotes(symbols: symbols)
     }
 
-    func smart(symbols: [String], regular: [String: HeatmapQuote], now: Date) async -> [String: HeatmapMark] {
+    func smart(
+        symbols: [String], regular: [String: HeatmapQuote], now: Date,
+        publish: @Sendable ([String: HeatmapMark]) async -> Void
+    ) async -> [String: HeatmapMark] {
         let phase = USMarketHours.session(at: now)
         guard phase != .regular, !Task.isCancelled else { return [:] }
         let weekend = USMarketCalendar.weekendPerpInterval(containing: now)
-        async let spot = extended.fetch(symbols: symbols, preferredSession: phase.tradingViewSession, regular: regular.mapValues(\.quote))
-        async let weekendMarks: [String: PolymarketPerpMark] = weekend == nil ? [:] : (try? await perpetual.fetch(symbols: symbols)) ?? [:]
-        let incoming = (try? await spot) ?? []
-        let marks = await weekendMarks
-        guard !Task.isCancelled else { return [:] }
+        if let weekend {
+            return await weekendQuotes(symbols: symbols, regular: regular, window: weekend, phase: phase, publish: publish)
+        }
+
+        var result: [String: HeatmapMark] = [:]
+        for start in stride(from: 0, to: symbols.count, by: 30) {
+            let current = Date()
+            guard !Task.isCancelled, phase == USMarketHours.session(at: current),
+                  USMarketCalendar.weekendPerpInterval(containing: current) == nil else { return [:] }
+            let batch = Array(symbols[start..<min(start + 30, symbols.count)])
+            let input = Dictionary(uniqueKeysWithValues: batch.compactMap { symbol in regular[symbol].map { (symbol, $0.quote) } })
+            let incoming = (try? await extended.fetch(symbols: batch, preferredSession: phase.tradingViewSession, regular: input)) ?? []
+            let completed = Date()
+            guard !Task.isCancelled, phase == USMarketHours.session(at: completed),
+                  USMarketCalendar.weekendPerpInterval(containing: completed) == nil else { return [:] }
+            let quotes = retainOvernight(incoming, symbols: batch, phase: phase, at: completed)
+            let updates = Dictionary(quotes.map { ($0.symbol, HeatmapMark($0)) }, uniquingKeysWith: { _, last in last })
+            result.merge(updates) { _, last in last }
+            await publish(updates)
+        }
+        return result
+    }
+
+    private func retainOvernight(_ incoming: [Quote], symbols: [String], phase: USMarketHours.Session, at now: Date) -> [Quote] {
         var quotes = incoming
         if phase == .overnight || phase == .premarket {
             let previous = nights ?? overnightStore.load()
@@ -37,33 +59,64 @@ actor MarketHeatmapService {
                 incoming, requestedSymbols: symbols.filter { !alreadyTrading.contains($0) }, cache: saved, at: now
             )
         }
+        return quotes
+    }
+
+    private func weekendQuotes(
+        symbols: [String], regular: [String: HeatmapQuote], window: DateInterval, phase: USMarketHours.Session,
+        publish: @Sendable ([String: HeatmapMark]) async -> Void
+    ) async -> [String: HeatmapMark] {
+        let end = USMarketCalendar.latestPostmarketClose(at: window.start)
+        let close = USMarketCalendar.latestRegularClose(at: end)
+        var baselines: [String: Double] = [:]
+        for symbol in symbols {
+            baselines[symbol] = Self.weekendBaseline(regular: regular[symbol]?.quote, spot: nil, close: close)
+        }
+        let marks = await perpetual.fetch(baselines: baselines, window: window)
+        guard !Task.isCancelled, USMarketCalendar.weekendPerpInterval(containing: Date()) == window else { return [:] }
         var result: [String: HeatmapMark] = [:]
-        let current = Date()
-        guard phase == USMarketHours.session(at: current),
-              weekend == USMarketCalendar.weekendPerpInterval(containing: current) else { return [:] }
-        for quote in quotes { result[quote.symbol] = HeatmapMark(quote) }
-        if let weekend {
-            let end = USMarketCalendar.latestPostmarketClose(at: weekend.start)
-            let close = USMarketCalendar.latestRegularClose(at: end)
-            let spots = Dictionary(quotes.map { ($0.symbol, $0) }, uniquingKeysWith: { _, new in new })
-            for symbol in symbols {
-                let regularQuote = regular[symbol]?.quote
-                let spot = spots[symbol]
-                let baseline = Self.weekendBaseline(regular: regularQuote, spot: spot, close: close)
-                if let mark = marks[symbol], mark.sourceTime >= weekend.start,
-                   mark.sourceTime < weekend.end, mark.isFresh(at: current) {
-                    result[symbol] = HeatmapMark(price: mark.price, relativeTo: baseline, quote: nil,
-                        time: mark.sourceTime, source: "Polymarket PERP 标记价", phase: .weekendPerp)
-                } else if let spot, spot.sourceTime >= close, spot.sourceTime <= end,
-                          spot.sessionPhase == .postmarketClose ||
-                            (spot.sessionPhase == .postmarket && (spot.pricedThrough ?? spot.sourceTime) >= end),
-                          let baseline {
-                    result[symbol] = HeatmapMark(price: spot.price, relativeTo: baseline, quote: spot,
-                        time: spot.sourceTime, source: spot.source, phase: spot.sessionPhase)
-                }
-            }
+        for (symbol, mark) in marks {
+            result[symbol] = HeatmapMark(price: mark.price, relativeTo: baselines[symbol], quote: nil,
+                                         time: mark.sourceTime, source: mark.provider.quoteSource, phase: .weekendPerp)
+        }
+        await publish(result)
+        let remaining = symbols.filter { marks[$0] == nil }
+        let spots = await weekendSpots(symbols: remaining, regular: regular, window: window, phase: phase)
+        guard !Task.isCancelled, USMarketCalendar.weekendPerpInterval(containing: Date()) == window else { return [:] }
+        for spot in spots where spot.sourceTime >= close && spot.sourceTime <= end {
+            guard spot.sessionPhase == .postmarketClose ||
+                  (spot.sessionPhase == .postmarket && (spot.pricedThrough ?? spot.sourceTime) >= end),
+                  let baseline = Self.weekendBaseline(regular: regular[spot.symbol]?.quote, spot: spot, close: close) else { continue }
+            result[spot.symbol] = HeatmapMark(price: spot.price, relativeTo: baseline, quote: spot,
+                                              time: spot.sourceTime, source: spot.source, phase: spot.sessionPhase)
         }
         return result
+    }
+
+    private var spotWindow: DateInterval?
+    private var cachedWeekendSpots: [String: Quote] = [:]
+    private var checkedWeekendSpots: Set<String> = []
+
+    private func weekendSpots(
+        symbols: [String], regular: [String: HeatmapQuote], window: DateInterval, phase: USMarketHours.Session
+    ) async -> [Quote] {
+        if spotWindow != window {
+            spotWindow = window
+            cachedWeekendSpots.removeAll()
+            checkedWeekendSpots.removeAll()
+        }
+        let pending = Array(symbols.filter { !checkedWeekendSpots.contains($0) }.prefix(60))
+        for start in stride(from: 0, to: pending.count, by: 30) {
+            guard !Task.isCancelled, USMarketCalendar.weekendPerpInterval(containing: Date()) == window else { break }
+            let batch = Array(pending[start..<min(start + 30, pending.count)])
+            let scope = Set(batch)
+            let input = regular.filter { scope.contains($0.key) }.mapValues(\.quote)
+            guard let quotes = try? await extended.fetch(symbols: batch, preferredSession: phase.tradingViewSession, regular: input),
+                  !Task.isCancelled, spotWindow == window else { continue }
+            checkedWeekendSpots.formUnion(batch)
+            for quote in quotes where scope.contains(quote.symbol) { cachedWeekendSpots[quote.symbol] = quote }
+        }
+        return symbols.compactMap { cachedWeekendSpots[$0] }
     }
 
     static func weekendBaseline(regular: Quote?, spot: Quote?, close: Date) -> Double? {

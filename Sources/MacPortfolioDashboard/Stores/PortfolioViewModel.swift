@@ -285,7 +285,7 @@ final class PortfolioViewModel {
     @ObservationIgnored var quoteRefreshTencentFetcher: (([String]) async throws -> [Quote])?
     @ObservationIgnored var quoteRefreshExtendedFetcher: (([String], TradingViewQuoteService.ExtendedSession) async throws -> [Quote])?
     @ObservationIgnored var quoteRefreshExchangeRateFetcher: (([String]) async throws -> [Quote])?
-    @ObservationIgnored var quoteRefreshPerpFetcher: (([String]) async throws -> [String: PolymarketPerpMark])?
+    @ObservationIgnored var quoteRefreshPerpFetcher: (([String]) async throws -> [String: WeekendPerpMark])?
     @ObservationIgnored var quoteRefreshNow: () -> Date = Date.init
 
     var assetTrendSessionScope: AssetTrendSessionScope {
@@ -324,9 +324,9 @@ final class PortfolioViewModel {
     private let tencentMarketDataService = TencentMarketDataService()
     private let minuteHistoryService: TencentMinuteHistoryService
     private let extendedQuoteService = ExtendedEquityQuoteService()
-    private let weekendPerpQuoteService = PolymarketPerpQuoteService()
+    private let weekendPerpQuoteService = WeekendPerpQuoteService.shared
     private var observedWeekendPerpWindow: DateInterval?
-    private var weekendPerpMarks: [String: PolymarketPerpMark] = [:]
+    private var weekendPerpMarks: [String: WeekendPerpMark] = [:]
     private var weekendTencentCloses: [String: Quote] = [:]
     private var weekendReferenceQuotes: [String: Quote] = [:]
     @ObservationIgnored private var isWeekendPerpFetching = false
@@ -717,7 +717,7 @@ final class PortfolioViewModel {
             symbol: symbol, name: stock?.name ?? tokenDisplayName(for: symbol), price: mark.price,
             change: change, changePct: changePct,
             changeBasis: baseline == nil ? .unknown : .regularClose, sector: stock?.sector,
-            source: "Polymarket PERP 标记价", sourceTime: mark.sourceTime, sessionPhase: .weekendPerp,
+            source: mark.provider.quoteSource, sourceTime: mark.sourceTime, sessionPhase: .weekendPerp,
             regularSessionPrice: baseline, regularSessionChange: regular?.regularSessionChange,
             regularSessionChangePct: regular?.regularSessionChangePct, vendorSymbol: mark.vendorSymbol, instrumentKind: .stock,
             pricedThrough: min(mark.sourceTime, now)
@@ -1472,17 +1472,9 @@ final class PortfolioViewModel {
         defer { isWeekendPerpFetching = false }
         let generation = quoteRefreshGeneration
         let missingCloses = symbols.subtracting(weekendTencentCloses.keys).sorted()
-        async let tencentQuotes = missingCloses.isEmpty ? [] : (try? fetchTencentQuotes(symbols: missingCloses)) ?? []
-        let marks: [String: PolymarketPerpMark]?
-        if let fetcher = quoteRefreshPerpFetcher {
-            marks = try? await fetcher(symbols.sorted())
-        } else {
-            marks = try? await weekendPerpQuoteService.fetch(symbols: symbols.sorted())
-        }
-        let fetchedCloses = await tencentQuotes
-        let completedAt = quoteRefreshNow()
+        let fetchedCloses = missingCloses.isEmpty ? [] : (try? await fetchTencentQuotes(symbols: missingCloses)) ?? []
         guard !Task.isCancelled, !isQuoteFetchingPaused, generation == quoteRefreshGeneration,
-              updateWeekendPerpWindow(at: completedAt) == interval else { return }
+              updateWeekendPerpWindow(at: quoteRefreshNow()) == interval else { return }
         let close = USMarketCalendar.latestRegularClose(at: interval.start)
         for quote in fetchedCloses where symbols.contains(quote.symbol)
             && quote.source == "腾讯行情" && quote.price.isFinite && quote.price > 0
@@ -1490,6 +1482,17 @@ final class PortfolioViewModel {
             && USMarketCalendar.calendar.isDate(quote.sourceTime, equalTo: close, toGranularity: .minute) {
             weekendTencentCloses[quote.symbol] = quote
         }
+        let marks: [String: WeekendPerpMark]?
+        if let fetcher = quoteRefreshPerpFetcher {
+            marks = try? await fetcher(symbols.sorted())
+        } else {
+            var baselines: [String: Double] = [:]
+            for symbol in symbols { baselines[symbol] = weekendRegularSnapshot(for: symbol)?.price }
+            marks = await weekendPerpQuoteService.fetch(baselines: baselines, window: interval)
+        }
+        let completedAt = quoteRefreshNow()
+        guard !Task.isCancelled, !isQuoteFetchingPaused, generation == quoteRefreshGeneration,
+              updateWeekendPerpWindow(at: completedAt) == interval else { return }
         guard let marks else { return }
         let current = marks.filter { entry in
             let mark = entry.value
@@ -1498,6 +1501,12 @@ final class PortfolioViewModel {
         }
         if current != weekendPerpMarks { weekendPerpMarks = current }
 
+    }
+
+    var weekendPerpAdoption: [WeekendPerpProvider: Int] {
+        let now = quoteRefreshNow()
+        let active = weekendPerpMarks.values.filter { $0.isFresh(at: now) }
+        return Dictionary(grouping: active, by: \.provider).mapValues(\.count)
     }
 
     private func shouldUseTencentQuotes(for marketSession: USMarketHours.Session) -> Bool {

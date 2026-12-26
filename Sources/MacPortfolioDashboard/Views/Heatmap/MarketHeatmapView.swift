@@ -213,7 +213,7 @@ struct MarketHeatmapView: View {
         .alert("智能时段", isPresented: $showSmartExplanation) {
             Button("知道了", role: .cancel) {}
         } message: {
-            Text("盘前、盘后及夜盘优先使用百度股市通，缺价时使用腾讯自选股。周末优先显示可用的 Polymarket PERP，涨跌相对最近常规收盘。悬停可核对来源和时间。")
+            Text("盘前、盘后及夜盘优先使用百度股市通，缺价时使用腾讯自选股。周末按 Trade.xyz、Binance TradFi、Polymarket 的顺序采用有效标记价，涨跌相对最近常规收盘。")
         }
         .accessibilityIdentifier("marketHeatmap")
     }

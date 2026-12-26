@@ -82,10 +82,23 @@ final class MarketHeatmapStore {
 
     func refreshSmart(for symbols: [String]) async {
         let us = symbols.filter { TradingMarket.inferred(from: $0) == .us }
-        let marks = await quotes.smart(symbols: us, regular: regular, now: Date())
+        let marks = await quotes.smart(symbols: us, regular: regular, now: Date()) { [weak self] updates in
+            await self?.mergeSmart(updates)
+        }
         guard !Task.isCancelled else { return }
         smart = marks
         smartUpdatedAt = Date()
+    }
+
+    private func mergeSmart(_ updates: [String: HeatmapMark]) {
+        guard !Task.isCancelled, !updates.isEmpty else { return }
+        let current = Date()
+        if let previous = smartUpdatedAt, USMarketHours.session(at: previous) != USMarketHours.session(at: current) ||
+            USMarketCalendar.weekendPerpInterval(containing: previous) != USMarketCalendar.weekendPerpInterval(containing: current) {
+            smart.removeAll()
+        }
+        smart.merge(updates) { _, mostRecent in mostRecent }
+        smartUpdatedAt = current
     }
 
     func refreshHistory(_ period: HeatmapPeriod, symbols: [String]) async {

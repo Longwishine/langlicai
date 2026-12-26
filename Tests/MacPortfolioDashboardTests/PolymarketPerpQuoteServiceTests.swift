@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import MacPortfolioDashboard
 
+@Suite(.serialized)
 struct PolymarketPerpQuoteServiceTests {
     @Test("Perps uses the listed share class and a fresh mark, then reuses the catalog")
     func fetchesFreshStockMarks() async throws {
@@ -28,6 +29,31 @@ struct PolymarketPerpQuoteServiceTests {
             "https://api.perpetuals.polymarket.com/v1/info/tickers",
         ])
     }
+
+    @Test("周末按标的依次使用 Trade.xyz、Binance TradFi 和 Polymarket")
+    func selectsThreeTiersWithoutAcceptingUnrelatedContracts() async throws {
+        PolymarketStubURLProtocol.reset()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PolymarketStubURLProtocol.self]
+        let now = Date(timeIntervalSince1970: 1_796_453_339.383)
+        let service = WeekendPerpQuoteService(session: URLSession(configuration: configuration)) { now }
+        let window = DateInterval(start: now.addingTimeInterval(-300), end: now.addingTimeInterval(300))
+        let marks = await service.fetch(baselines: ["AAPL": 100, "NVDA": 125, "GOOGL": 280, "CL": 100,
+                                                   "BRK.B": 490, "MSFT": 450, "TSLA": 400], window: window)
+
+        #expect(Set(marks.keys) == ["AAPL", "NVDA", "GOOGL", "BRK.B"])
+        #expect(marks["AAPL"]?.provider == .tradeXYZ && marks["AAPL"]?.price == 104)
+        #expect(marks["BRK.B"]?.vendorSymbol == "xyz:BRK-B")
+        #expect(marks["NVDA"]?.provider == .binance && marks["NVDA"]?.price == 135)
+        #expect(marks["GOOGL"]?.provider == .polymarket)
+        #expect(PolymarketStubURLProtocol.urls == [
+            "https://api.hyperliquid.xyz/info",
+            "https://fapi.binance.com/fapi/v1/exchangeInfo",
+            "https://fapi.binance.com/fapi/v1/premiumIndex",
+            "https://api.perpetuals.polymarket.com/v1/info/instruments?category=equity",
+            "https://api.perpetuals.polymarket.com/v1/info/tickers",
+        ])
+    }
 }
 
 private final class PolymarketStubURLProtocol: URLProtocol {
@@ -46,11 +72,41 @@ private final class PolymarketStubURLProtocol: URLProtocol {
         guard let url = request.url else { return }
         Self.lock.withLock { Self.requestedURLs.append(url.absoluteString) }
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
-        let json = url.lastPathComponent == "instruments" ? Self.instruments : Self.tickers
+        let json: String
+        switch url.lastPathComponent {
+        case "info": json = Self.tradeXYZ
+        case "exchangeInfo": json = Self.binanceCatalog
+        case "premiumIndex": json = Self.binanceTickers
+        case "instruments": json = Self.instruments
+        default: json = Self.tickers
+        }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(json.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
+
+    private static let tradeXYZ = """
+    [{"universe":[{"name":"xyz:AAPL"},{"name":"xyz:NVDA"},{"name":"xyz:CL"},
+      {"name":"xyz:BRK-B"},{"name":"xyz:MSFT"}]},
+     [{"markPx":"104","midPx":"104"},{"markPx":"200","midPx":"200"},{"markPx":"101","midPx":"101"},
+      {"markPx":"500","midPx":"500"},{"markPx":"450","midPx":null}]]
+    """
+
+    private static let binanceCatalog = """
+    {"symbols":[
+      {"symbol":"NVDAUSDT","baseAsset":"NVDA","status":"TRADING","quoteAsset":"USDT","underlyingType":"EQUITY","contractType":"TRADIFI_PERPETUAL"},
+      {"symbol":"AAPLUSDT","baseAsset":"AAPL","status":"TRADING","quoteAsset":"USDT","underlyingType":"EQUITY","contractType":"TRADIFI_PERPETUAL"},
+      {"symbol":"MSFTUSDT","baseAsset":"MSFT","status":"TRADING","quoteAsset":"USDT","underlyingType":"COIN","contractType":"PERPETUAL"},
+      {"symbol":"TSLAUSDT","baseAsset":"TSLA","status":"TRADING","quoteAsset":"USDT","underlyingType":"EQUITY","contractType":"TRADIFI_PERPETUAL"}
+    ]}
+    """
+
+    private static let binanceTickers = """
+    [{"symbol":"NVDAUSDT","markPrice":"135","time":1796453338383},
+     {"symbol":"AAPLUSDT","markPrice":"110","time":1796453338383},
+     {"symbol":"MSFTUSDT","markPrice":"454","time":1796453338383},
+     {"symbol":"TSLAUSDT","markPrice":"410","time":1796453278383}]
+    """
 
     private static let instruments = """
     [

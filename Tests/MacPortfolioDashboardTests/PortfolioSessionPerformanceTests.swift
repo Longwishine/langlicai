@@ -133,8 +133,8 @@ struct PortfolioSessionPerformanceTests {
         model.quoteRefreshTencentFetcher = { _ in [] }
         model.quoteRefreshExchangeRateFetcher = { _ in [] }
         model.quoteRefreshPerpFetcher = { _ in
-            ["AAPL": PolymarketPerpMark(price: 103, sourceTime: now, vendorSymbol: "AAPL"),
-             "NVDA": PolymarketPerpMark(price: 107, sourceTime: now, vendorSymbol: "NVDA")]
+            ["AAPL": WeekendPerpMark(price: 103, sourceTime: now, vendorSymbol: "AAPL"),
+             "NVDA": WeekendPerpMark(price: 107, sourceTime: now, vendorSymbol: "NVDA")]
         }
         model.isQuoteFetchingPaused = false
         await model.fetchLatestQuotes()

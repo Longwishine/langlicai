@@ -115,8 +115,8 @@ struct WeekendPerpRefreshTests {
 
     private static let fridayClose = ISO8601DateFormatter().date(from: "2026-12-05T01:00:00Z")!
 
-    private static func mark(_ symbol: String, _ price: Double, at time: Date) -> PolymarketPerpMark {
-        PolymarketPerpMark(price: price, sourceTime: time, vendorSymbol: "\(symbol)-USD")
+    private static func mark(_ symbol: String, _ price: Double, at time: Date) -> WeekendPerpMark {
+        WeekendPerpMark(price: price, sourceTime: time, vendorSymbol: "\(symbol)-USD")
     }
 
     private static func quote(_ symbol: String, _ price: Double, at time: Date, phase: QuoteSessionPhase) -> Quote {
