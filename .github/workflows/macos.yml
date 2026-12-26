@@ -37,6 +37,14 @@ jobs:
         env:
           LANGLICAI_PARITY_PREVIEW_DIR: ${{ inputs.verify_package && format('{0}/langlicai-parity-preview', runner.temp) || '' }}
         run: swift test --no-parallel
+      - name: Retain candidate visual fixtures
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_package && !inputs.compile_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: langlicai-macos-previews-${{ github.sha }}
+          path: ${{ runner.temp }}/langlicai-parity-preview/
+          if-no-files-found: error
+          retention-days: 14
       - name: Validate release tag
         if: startsWith(github.ref, 'refs/tags/mac-v')
         run: |
@@ -55,14 +63,6 @@ jobs:
           name: langlicai-macos-candidate-${{ github.sha }}
           path: dist/release/
           compression-level: 0
-          if-no-files-found: error
-          retention-days: 14
-      - name: Retain candidate visual fixtures
-        if: github.event_name == 'workflow_dispatch' && inputs.verify_package && !inputs.compile_only
-        uses: actions/upload-artifact@v4
-        with:
-          name: langlicai-macos-previews-${{ github.sha }}
-          path: ${{ runner.temp }}/langlicai-parity-preview/
           if-no-files-found: error
           retention-days: 14
       - name: Publish release
