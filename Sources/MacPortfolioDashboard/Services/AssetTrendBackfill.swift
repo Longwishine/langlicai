@@ -53,15 +53,15 @@ struct TencentMinuteHistoryService: Sendable {
         }
     }
 
-    func fetch(symbol: String) async throws -> [TencentMinutePricePoint] {
+    func fetch(symbol: String, allowsHongKong: Bool = false) async throws -> [TencentMinutePricePoint] {
         let normalized = TradingMarket.normalizedSymbol(symbol)
         let market = TradingMarket.inferred(from: normalized)
-        guard market == .chinaA || market == .us else {
+        guard market != .hongKong || allowsHongKong else {
             throw TencentMinuteHistoryError.unsupportedMarket(normalized)
         }
 
         let vendorCode = TencentQuoteService.tencentCode(for: normalized)
-        let path = market == .chinaA ? "day/query" : "dayus/query"
+        let path = market == .us ? "dayus/query" : "day/query"
         var components = URLComponents(
             string: "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/\(path)"
         )!
@@ -172,7 +172,11 @@ struct TencentMinuteHistoryService: Sendable {
             return MarketTradingStatus.isTradingDay(for: .chinaA, at: date)
                 && (minutes == 11 * 60 + 30 || minutes == 15 * 60)
         case .hongKong:
-            return false
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = MarketTradingStatus.timeZone(for: .hongKong)
+            let components = calendar.dateComponents([.hour, .minute], from: date)
+            let minutes = (components.hour ?? 0) * 60 + (components.minute ?? 0)
+            return MarketTradingStatus.isTradingDay(for: .hongKong, at: date) && (minutes == 720 || minutes == 960)
         }
     }
 }

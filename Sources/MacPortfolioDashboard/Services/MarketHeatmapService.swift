@@ -146,14 +146,15 @@ actor MarketHeatmapService {
             return HeatmapHistory(percent: percent, date: quote.quote.sourceTime, source: "腾讯行情 · 前复权")
         }
         if period == .fiveMinutes {
-            guard let bars = try? await TencentMinuteHistoryService().fetch(symbol: symbol),
-                  let last = bars.last(where: { $0.timestamp <= now }),
+            let series = await ChartMinuteHistoryService.shared.fetch(symbol)
+            let bars = series.points
+            guard let last = bars.last(where: { $0.timestamp <= now }),
                   let first = bars.last(where: { $0.timestamp <= last.timestamp.addingTimeInterval(-300) }),
                   last.timestamp.timeIntervalSince(first.timestamp) <= 360,
                   calendar.isDate(first.timestamp, inSameDayAs: last.timestamp)
             else { return nil }
             return HeatmapHistory(percent: (last.price / first.price - 1) * 100,
-                                  date: last.timestamp, source: "腾讯行情 · 最近常规交易五分钟")
+                                  date: last.timestamp, source: "\(series.source) · 最近常规交易五分钟")
         }
         guard period != .day else { return nil }
         let bars: [DailyBar]
@@ -191,6 +192,42 @@ actor MarketHeatmapService {
         let key: String
         let date: Date
         let close: Double
+        let low: Double?
+    }
+
+    static func watchlistDailyLow(symbol: String, vendor: String?, market: TradingMarket, addedAt: Date, now: Date) async -> WatchlistAddedBasis? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MarketTradingStatus.timeZone(for: market)
+        guard addedAt <= now,
+              let start = calendar.date(byAdding: .day, value: -12, to: addedAt),
+              let end = calendar.date(byAdding: .day, value: 12, to: addedAt) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        let fallback = TencentQuoteService.tencentCode(for: symbol)
+        let ticker = market == .us ? vendor.map { "us" + $0 } ?? fallback : fallback
+        let lowerBound = formatter.string(from: start)
+        let upperBound = formatter.string(from: min(end, now))
+        let result = (try? await dailyBars(symbol: ticker, market: market, start: lowerBound, end: upperBound)) ?? []
+        let bars: [DailyBar]
+        if result.isEmpty && ticker != fallback {
+            bars = (try? await dailyBars(symbol: fallback, market: market, start: lowerBound, end: upperBound)) ?? []
+        } else {
+            bars = result
+        }
+        return watchlistDailyLow(in: bars, addedAt: addedAt, now: now, calendar: calendar)
+    }
+
+    static func watchlistDailyLow(in bars: [DailyBar], addedAt: Date, now: Date, calendar: Calendar) -> WatchlistAddedBasis? {
+        let day = calendar.startOfDay(for: addedAt)
+        let valid = bars.filter { ($0.low ?? 0) > 0 && $0.date <= now }.sorted { $0.date < $1.date }
+        let bar = valid.first { calendar.isDate($0.date, inSameDayAs: day) }
+            ?? valid.last { $0.date < day }
+            ?? valid.first
+        guard let bar, let low = bar.low else { return nil }
+        return WatchlistAddedBasis(price: low, date: bar.date, isDailyLow: true)
     }
 
     static func baseline(in bars: [DailyBar], period: HeatmapPeriod, time: Date, calendar: Calendar = USMarketCalendar.calendar) -> DailyBar? {
@@ -207,10 +244,10 @@ actor MarketHeatmapService {
         }
     }
 
-    private static func dailyBars(symbol: String, market: TradingMarket) async throws -> [DailyBar] {
+    private static func dailyBars(symbol: String, market: TradingMarket, start: String = "", end: String = "") async throws -> [DailyBar] {
         let path = market == .us ? "usfqkline" : "fqkline"
         var components = URLComponents(string: "https://web.ifzq.gtimg.cn/appstock/app/\(path)/get")!
-        components.queryItems = [URLQueryItem(name: "param", value: "\(symbol),day,,,270,qfq")]
+        components.queryItems = [URLQueryItem(name: "param", value: "\(symbol),day,\(start),\(end),270,qfq")]
         let request = URLRequest(url: components.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
@@ -225,7 +262,8 @@ actor MarketHeatmapService {
         return rows.compactMap { row in
             guard row.count > 2, let key = row[0] as? String, let close = Double(String(describing: row[2])), close.isFinite, close > 0,
                   let date = format.date(from: key) else { return nil }
-            return DailyBar(key: key, date: date, close: close)
+            let low = row.count > 4 ? Double(String(describing: row[4])) : nil
+            return DailyBar(key: key, date: date, close: close, low: low.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
         }.sorted { $0.key < $1.key }
     }
 }

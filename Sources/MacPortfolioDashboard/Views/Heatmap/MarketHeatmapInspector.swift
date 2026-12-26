@@ -105,7 +105,8 @@ struct MarketHeatmapInspector: View {
                 HeatmapOrderBook(quote: quote)
             }
             Divider()
-            HeatmapIntradayChart(symbol: symbol).id(symbol)
+            let cost = portfolio?.holdings.first { $0.code == symbol && $0.shares > 0 }?.cost
+            HeatmapIntradayChart(symbol: symbol, cost: cost, paused: portfolio?.isQuoteFetchingPaused == true).id(symbol)
             if let portfolio, let quote = store.regular[symbol]?.quote {
                 let watched = portfolio.trackedSecurities.first { $0.symbol == symbol }
                 Button {
@@ -343,9 +344,12 @@ struct HeatmapFinvizContent: View {
     }
 }
 
-private struct HeatmapIntradayChart: View {
+struct HeatmapIntradayChart: View {
     let symbol: String
+    var cost: Double? = nil
+    var paused = false
     @State private var points: [TencentMinutePricePoint] = []
+    @State private var source = ""
     @State private var finished = false
 
     var body: some View {
@@ -355,23 +359,31 @@ private struct HeatmapIntradayChart: View {
             if points.isEmpty {
                 Text(finished ? "暂无分时数据" : "正在查询分时…").font(.caption).foregroundStyle(.secondary)
             } else {
-                Chart(points, id: \.timestamp) { point in
-                    LineMark(x: .value("时间", point.timestamp), y: .value("价格", point.price))
-                        .foregroundStyle(.cyan)
+                Chart {
+                    ForEach(points, id: \.timestamp) { point in
+                        LineMark(x: .value("时间", point.timestamp), y: .value("价格", point.price))
+                            .foregroundStyle(.cyan)
+                    }
+                    if let cost, cost.isFinite, cost > 0 {
+                        RuleMark(y: .value("成本", cost))
+                            .foregroundStyle(.secondary)
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            .annotation(position: .trailing) { Text("成本").font(.caption2) }
+                    }
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
                 .frame(height: 100)
-                Text("腾讯行情").font(.caption2).foregroundStyle(.secondary)
+                Text(source).font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .task(id: symbol) {
+        .task(id: paused ? nil : symbol) {
+            guard !paused else { finished = true; return }
             points = []
             finished = false
-            let data = try? await TencentMinuteHistoryService().fetch(symbol: symbol)
+            let data = await ChartMinuteHistoryService.shared.fetch(symbol)
             guard !Task.isCancelled else { return }
-            if let day = data?.last?.timestamp {
-                points = data?.filter { USMarketCalendar.calendar.isDate($0.timestamp, inSameDayAs: day) } ?? []
-            }
+            points = data.points
+            source = data.source
             finished = true
         }
     }

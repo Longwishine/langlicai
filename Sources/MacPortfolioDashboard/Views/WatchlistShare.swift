@@ -1,0 +1,161 @@
+import AppKit
+import SwiftUI
+
+enum WatchlistShareMode: String, CaseIterable, Identifiable {
+    case sinceAdded = "加入至今表现"
+    case latest = "最新行情涨跌"
+
+    var id: Self { self }
+}
+
+struct WatchlistShareSnapshot {
+    struct Row: Identifiable {
+        let symbol: String
+        let name: String
+        let held: Bool
+        let rate: Double?
+        let reference: String?
+        let current: String?
+
+        var id: String { symbol }
+    }
+
+    let rows: [Row]
+    let scope: String
+    let mode: WatchlistShareMode
+    let marketColors: MarketColorScheme
+
+    @MainActor
+    init(items: [TrackedSecurity], scope: String, mode: WatchlistShareMode, viewModel: PortfolioViewModel) {
+        self.scope = scope
+        self.mode = mode
+        marketColors = viewModel.marketColorScheme
+        let heldSymbols = Set(viewModel.holdings.filter { $0.shares > 0 }.map(\.code))
+        rows = items.map { item in
+            let quote = viewModel.displayQuote(for: item.symbol)
+            let basis = viewModel.watchlistBasis(for: item)
+            let reference = viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
+            let rate: Double?
+            switch mode {
+            case .sinceAdded:
+                rate = quote.flatMap { basis?.returnPercent(currentPrice: $0.price) }
+            case .latest:
+                if reference || quote?.sessionPhase == .weekendPerp {
+                    rate = QuoteChangeMeasurementResolver.weekendChangePct(for: quote, isReference: reference)
+                } else {
+                    rate = quote.flatMap { $0.changeBasis == .unknown || $0.availability == .stale ? nil : $0.changePct }
+                }
+            }
+            return Row(symbol: item.symbol, name: quote?.name ?? item.name, held: heldSymbols.contains(item.symbol),
+                       rate: rate.flatMap { $0.isFinite ? $0 : nil },
+                       reference: viewModel.shareCardsShowAmounts ? basis.map { viewModel.displayNativeAmount($0.price, currency: item.market.currency) } : nil,
+                       current: viewModel.shareCardsShowAmounts ? quote.map(viewModel.displayQuoteAmount) : nil)
+        }
+    }
+
+    var average: Double? {
+        let rates = rows.compactMap(\.rate)
+        guard !rates.isEmpty else { return nil }
+        let mean = rates.reduce(0, +) / Double(rates.count)
+        return mean.isFinite ? mean : nil
+    }
+
+    @MainActor
+    func pngData(colorScheme: ColorScheme) throws -> Data {
+        let renderer = ImageRenderer(content: card(colorScheme: colorScheme))
+        renderer.scale = 2
+        guard let image = renderer.cgImage,
+              let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            throw HoldingProfitShareExporter.ExportError.renderingFailed
+        }
+        return data
+    }
+
+    private func card(colorScheme: ColorScheme) -> some View {
+        let palette = DashboardPalette(colorScheme: colorScheme)
+        let visible = rows.count <= 14 ? rows : Array(rows.prefix(8))
+        let columns = rows.count <= 6 ? 1 : 2
+        return VStack(alignment: .leading, spacing: 16) {
+            Label("MyPicks Watchlist", systemImage: "star.square").font(.system(size: 27, weight: .bold))
+            Text("\(scope) · \(mode.rawValue) · \(rows.count) 只").font(.subheadline).foregroundStyle(.secondary)
+            if let average {
+                Text("平均涨跌 \(PortfolioStatusBarStyle.signedPercent(average))")
+                    .font(.system(size: 27, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(tint(average))
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+                ForEach(visible) { row in
+                    HStack(spacing: 7) {
+                        HeatmapLogo(symbol: row.symbol).frame(width: 26, height: 26)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(row.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(row.held ? "\(row.symbol) · 已持仓" : row.symbol)
+                                .font(.caption2).foregroundStyle(.secondary)
+                            if let reference = row.reference {
+                                Text("\(row.held ? "成本" : "加入时价") \(reference)").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 3)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text(row.rate.map(PortfolioStatusBarStyle.signedPercent) ?? "—")
+                                .font(.subheadline.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(tint(row.rate))
+                            if let current = row.current { Text(current).font(.caption2).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .padding(9)
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(palette.stroke) }
+                }
+            }
+            if rows.count > visible.count {
+                Text("其余 \(rows.count - visible.count) 只已计入观察统计").font(.caption).foregroundStyle(.secondary)
+            }
+            Text("浪理财").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .padding(24)
+        .frame(width: 540, alignment: .leading)
+        .background(palette.window)
+        .environment(\.colorScheme, colorScheme)
+    }
+
+    private func tint(_ rate: Double?) -> Color {
+        guard let rate, rate != 0 else { return .secondary }
+        return Color(nsColor: PortfolioStatusBarStyle.movementColor(rate, scheme: marketColors))
+    }
+}
+
+struct WatchlistShareMenu: View {
+    let items: [TrackedSecurity]
+    let scope: String
+    var viewModel: PortfolioViewModel
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var copied = false
+    @State private var error: String?
+
+    var body: some View {
+        Menu {
+            ForEach(WatchlistShareMode.allCases) { mode in
+                Button(mode.rawValue) {
+                    do {
+                        let snapshot = WatchlistShareSnapshot(items: items, scope: scope, mode: mode, viewModel: viewModel)
+                        try ShareClipboard.copyPNG(snapshot.pngData(colorScheme: colorScheme))
+                        copied = true
+                    } catch let failure {
+                        error = failure.localizedDescription
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "square.and.arrow.up")
+        }
+        .menuIndicator(.hidden)
+        .disabled(items.isEmpty)
+        .help("分享自选清单")
+        .accessibilityLabel("分享自选清单")
+        .popover(isPresented: $copied) { ShareCopyConfirmationPopover() }
+        .alert("无法生成分享图", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("好", role: .cancel) { error = nil }
+        } message: { Text(error ?? "请重试") }
+    }
+}

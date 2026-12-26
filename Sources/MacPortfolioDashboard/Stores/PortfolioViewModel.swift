@@ -10,6 +10,7 @@ struct TrackedSecurity: Identifiable, Codable, Hashable {
     var isFavorite: Bool
     var isSystemRecommended: Bool?
     let addedAt: Date
+    var addedBasis: WatchlistAddedBasis?
 
     init(
         symbol: String,
@@ -18,7 +19,8 @@ struct TrackedSecurity: Identifiable, Codable, Hashable {
         instrumentKind: SecurityInstrumentKind,
         isFavorite: Bool = false,
         isSystemRecommended: Bool = false,
-        addedAt: Date = Date()
+        addedAt: Date = Date(),
+        addedBasis: WatchlistAddedBasis? = nil
     ) {
         self.symbol = TradingMarket.normalizedSymbol(symbol)
         self.name = name
@@ -27,6 +29,7 @@ struct TrackedSecurity: Identifiable, Codable, Hashable {
         self.isFavorite = isFavorite
         self.isSystemRecommended = isSystemRecommended
         self.addedAt = addedAt
+        self.addedBasis = addedBasis
     }
 }
 
@@ -243,6 +246,9 @@ final class PortfolioViewModel {
     var tencentSymbolSearchMessage: String?
     var isTencentSymbolSearchFetching = false
     var trackedSecurities: [TrackedSecurity] = []
+    private var trackedSecurityOrder: [String] = []
+    private var positionOpenDates: [String: Date] = [:]
+    @ObservationIgnored private var watchlistBasisAttempts: [String: Date] = [:]
     var currentUsdCnyRate: Double
     var currentUsdHkdRate: Double = 7.8
     var currentHkdCnyRate: Double = 0.87
@@ -368,6 +374,7 @@ final class PortfolioViewModel {
     private static let customNewsFilterKeywordsKey = "customNewsFilterKeywords.v1"
     private static let suppressedNewsFilterKeywordsKey = "suppressedNewsFilterKeywords.v1"
     private static let trackedSecuritiesKey = "trackedSecurities.v1"
+    private static let trackedSecurityOrderKey = "trackedSecurities.order.v1"
     private static let advisorWebSearchEnabledKey = "advisorWebSearchEnabled.v1"
     nonisolated static let systemRecommendationsSeededKey = "systemRecommendationsSeeded.v1"
     private static let trackedSecuritiesMarketKey = "trackedSecuritiesMarket.v1"
@@ -411,6 +418,7 @@ final class PortfolioViewModel {
             self.selectedMarketIndexCodes = MarketIndexSelectionOption.defaultSelection
         }
         self.trackedSecurities = initialTrackedSecurities
+        self.trackedSecurityOrder = preferences.stringArray(forKey: Self.trackedSecurityOrderKey) ?? []
         self.customNewsFilterKeywords = preferences.stringArray(forKey: Self.customNewsFilterKeywordsKey) ?? []
         self.suppressedAutomaticNewsFilterKeywords = Set(
             preferences.stringArray(forKey: Self.suppressedNewsFilterKeywordsKey) ?? []
@@ -810,13 +818,75 @@ final class PortfolioViewModel {
     }
 
     var displayedTrackedSecurities: [TrackedSecurity] {
-        trackedSecurities.sorted(by: Self.trackedSecurityComesFirst)
+        let initial = trackedSecurities.sorted(by: Self.trackedSecurityComesFirst)
+        guard !trackedSecurityOrder.isEmpty else { return initial }
+        var remaining = Dictionary(initial.map { ($0.symbol, $0) }, uniquingKeysWith: { first, _ in first })
+        let ordered = trackedSecurityOrder.compactMap { remaining.removeValue(forKey: $0) }
+        return initial.filter { remaining[$0.symbol] != nil } + ordered
     }
 
     func displayedTrackedSecurities(for market: TradingMarket) -> [TrackedSecurity] {
-        trackedSecurities
-            .filter { $0.market == market }
-            .sorted(by: Self.trackedSecurityComesFirst)
+        displayedTrackedSecurities.filter { $0.market == market }
+    }
+
+    func moveTrackedSecurity(_ symbol: String, to target: String, visible: [String]) -> Bool {
+        let previous = displayedTrackedSecurities.map(\.symbol)
+        let updated = WatchlistOrdering.move(symbol, to: target, visible: visible, in: previous)
+        guard updated != previous else { return false }
+        trackedSecurityOrder = updated
+        preferences.set(updated, forKey: Self.trackedSecurityOrderKey)
+        return true
+    }
+
+    func watchlistBasis(for item: TrackedSecurity) -> WatchlistAddedBasis? {
+        if let holding = holdings.first(where: { $0.code == item.symbol && $0.shares > 0 }),
+           let openedAt = positionOpenDates[item.symbol] {
+            return WatchlistAddedBasis(price: holding.cost, date: openedAt, isDailyLow: false)
+        }
+        return item.addedBasis
+    }
+
+    func refreshWatchlistAddedBases() async {
+        guard !isQuoteFetchingPaused else { return }
+        let now = quoteRefreshNow()
+        let held = Set(holdings.filter { $0.shares > 0 }.map(\.code))
+        let entries = trackedSecurities.filter { entry in
+            guard !held.contains(entry.symbol), entry.addedAt <= now,
+                  watchlistBasisAttempts[entry.symbol].map({ now.timeIntervalSince($0) >= 300 }) ?? true else { return false }
+            guard let basis = entry.addedBasis, basis.isDailyLow else { return true }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = MarketTradingStatus.timeZone(for: entry.market)
+            return calendar.isDate(entry.addedAt, inSameDayAs: now)
+                || !calendar.isDate(basis.date, inSameDayAs: entry.addedAt)
+        }
+        guard !entries.isEmpty else { return }
+        var pending = ArraySlice(entries.map { ($0, quotes[$0.symbol]?.vendorSymbol) })
+        var changed = false
+        defer { if changed { persistTrackedSecurities() } }
+
+        await withTaskGroup(of: (String, Date, WatchlistAddedBasis?).self) { group in
+            func enqueue() {
+                guard let (entry, vendor) = pending.popFirst() else { return }
+                watchlistBasisAttempts[entry.symbol] = now
+                group.addTask {
+                    let basis = await MarketHeatmapService.watchlistDailyLow(
+                        symbol: entry.symbol, vendor: vendor, market: entry.market, addedAt: entry.addedAt, now: now
+                    )
+                    return (entry.symbol, entry.addedAt, basis)
+                }
+            }
+            for _ in 0..<3 { enqueue() }
+            for await (symbol, addedAt, basis) in group {
+                guard !Task.isCancelled, !isQuoteFetchingPaused else { group.cancelAll(); break }
+                if let basis, positionOpenDates[symbol] == nil,
+                   let index = trackedSecurities.firstIndex(where: { $0.symbol == symbol && $0.addedAt == addedAt }),
+                   trackedSecurities[index].addedBasis != basis {
+                    trackedSecurities[index].addedBasis = basis
+                    changed = true
+                }
+                enqueue()
+            }
+        }
     }
 
     private static func trackedSecurityComesFirst(_ lhs: TrackedSecurity, _ rhs: TrackedSecurity) -> Bool {
@@ -3748,6 +3818,9 @@ final class PortfolioViewModel {
         if let index = trackedSecurities.firstIndex(where: { $0.symbol == symbol }) {
             trackedSecurities[index].name = name
             trackedSecurities[index].instrumentKind = quote.instrumentKind
+            if trackedSecurities[index].addedBasis == nil, quote.availability == .live {
+                trackedSecurities[index].addedBasis = WatchlistAddedBasis(price: quote.price, date: quote.sourceTime, isDailyLow: false)
+            }
             persistTrackedSecurities()
             return trackedSecurities[index]
         }
@@ -3756,11 +3829,23 @@ final class PortfolioViewModel {
             symbol: symbol,
             name: name,
             market: TradingMarket.inferred(from: symbol),
-            instrumentKind: quote.instrumentKind
+            instrumentKind: quote.instrumentKind,
+            addedBasis: quote.availability == .live ? WatchlistAddedBasis(price: quote.price, date: quote.sourceTime, isDailyLow: false) : nil
         )
         trackedSecurities.append(item)
         persistTrackedSecurities()
         return item
+    }
+
+    func addWatchlistSearchMatch(_ match: TencentWatchlistSearch.Match) {
+        guard !trackedSecurities.contains(where: { $0.symbol == match.symbol }) else { return }
+        if let quote = quotes[match.symbol], isLiveQuote(quote) {
+            addTrackedSecurity(from: quote)
+        } else {
+            trackedSecurities.append(TrackedSecurity(symbol: match.symbol, name: match.name, market: match.market, instrumentKind: match.kind))
+            persistTrackedSecurities()
+        }
+        tencentSymbolSearchMessage = "已加入自选 · \(match.symbol)"
     }
 
     func toggleTrackedSecurityFavorite(_ symbol: String) {
@@ -3782,6 +3867,9 @@ final class PortfolioViewModel {
             return false
         }
         trackedSecurities.removeAll { $0.symbol == normalized }
+        watchlistBasisAttempts.removeValue(forKey: normalized)
+        trackedSecurityOrder.removeAll { $0 == normalized }
+        preferences.set(trackedSecurityOrder, forKey: Self.trackedSecurityOrderKey)
         persistTrackedSecurities()
         if tencentSymbolSearchResult?.symbol == normalized {
             tencentSymbolSearchResult = nil
@@ -4548,6 +4636,7 @@ final class PortfolioViewModel {
     private func rebuildPortfolioFromTransactions() {
         struct Position {
             var symbol: String
+            var openedAt: Date
             var name: String
             var shares: Double
             var costBasis: Double
@@ -4571,6 +4660,7 @@ final class PortfolioViewModel {
                 cashByCurrency[transaction.currency, default: 0] -= transaction.amount
                 var position = positions[transaction.symbol] ?? Position(
                     symbol: transaction.symbol,
+                    openedAt: transaction.date,
                     name: transaction.name.isEmpty ? transaction.symbol : transaction.name,
                     shares: 0,
                     costBasis: 0,
@@ -4627,6 +4717,8 @@ final class PortfolioViewModel {
 
         cashBalances = cashByCurrency
         cashBalance = cashByCurrency[.usd] ?? 0
+        let openDates = positions.mapValues(\.openedAt)
+        if positionOpenDates != openDates { positionOpenDates = openDates }
         holdings = positions.values
             .sorted { $0.symbol < $1.symbol }
             .map { position in
@@ -4994,7 +5086,10 @@ final class PortfolioViewModel {
                     instrumentKind: item.instrumentKind,
                     isFavorite: item.isFavorite,
                     isSystemRecommended: item.isSystemRecommended == true,
-                    addedAt: item.addedAt
+                    addedAt: item.addedAt,
+                    addedBasis: item.addedBasis.flatMap {
+                        WatchlistAddedBasis(price: $0.price, date: $0.date, isDailyLow: $0.isDailyLow)
+                    }
                 )
             )
         }

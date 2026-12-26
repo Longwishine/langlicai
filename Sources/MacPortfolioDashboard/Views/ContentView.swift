@@ -5493,40 +5493,76 @@ private struct WelcomeTokenCard: View {
 
 private struct TencentSymbolSearchCard: View {
     var viewModel: PortfolioViewModel
+    @AppStorage("myPicksCompact") private var compact = true
     @State private var symbolInput = ""
+    @State private var searchMatches: [TencentWatchlistSearch.Match] = []
+    @State private var holdingFilter = WatchlistHoldingFilter.all
+    @State private var listMarket: TradingMarket?
+    @State private var isCollapsed = false
 
     private let marketChoices: [TradingMarket] = [.chinaA, .hongKong, .us]
 
     var body: some View {
-        let displayedItems = viewModel.displayedTrackedSecurities(for: selectedMarket)
+        let heldSymbols = Set(viewModel.holdings.filter { $0.shares > 0 }.map(\.code))
+        let marketItems = viewModel.displayedTrackedSecurities.filter { listMarket == nil || $0.market == listMarket }
+        let displayedItems = marketItems.filter { holdingFilter.includes(isHeld: heldSymbols.contains($0.symbol)) }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass.circle.fill")
-                    .font(.title2)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.cyan)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("腾讯行情自选")
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text("\(selectedMarket.title) \(displayedItems.count) 个 · 全部 \(viewModel.trackedSecurities.count) 个 · 每 5 秒刷新")
-                        .font(.caption)
-                        .foregroundStyle(.primary.opacity(0.58))
+                Button {
+                    isCollapsed.toggle()
+                } label: {
+                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                 }
-
-                Spacer(minLength: 12)
-
-                Label("上下市场同步", systemImage: "arrow.up.arrow.down.circle.fill")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.cyan.opacity(0.86))
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(.cyan.opacity(0.08), in: Capsule())
+                .buttonStyle(.plain)
+                .accessibilityLabel(isCollapsed ? "展开自选" : "折叠自选")
+                Label("MyPicks Watchlist", systemImage: "star.square")
+                    .font(.headline.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Picker("自选市场", selection: $listMarket) {
+                    Text("全部市场").tag(nil as TradingMarket?)
+                    ForEach(marketChoices) { market in Text(market.title).tag(Optional(market)) }
+                }
+                .fixedSize()
+                Button {
+                    compact.toggle()
+                } label: {
+                    Image(systemName: compact ? "rectangle.grid.1x2" : "list.bullet")
+                }
+                .buttonStyle(.bordered)
+                .help(compact ? "切换至详情卡片" : "切换至紧凑列表")
+                .accessibilityLabel(compact ? "切换至详情卡片" : "切换至紧凑列表")
+                WatchlistShareMenu(items: displayedItems, scope: holdingFilter.rawValue, viewModel: viewModel)
             }
 
+            if !isCollapsed {
+                watchlistContents(marketItems: marketItems, displayedItems: displayedItems, heldSymbols: heldSymbols)
+            }
+        }
+        .padding(16)
+        .glassCard()
+        .padding(.horizontal, 16)
+        .task(id: viewModel.trackedSecuritySymbols) {
+            while !Task.isCancelled {
+                await viewModel.refreshWatchlistAddedBases()
+                do { try await Task.sleep(for: .seconds(300)) } catch { return }
+            }
+        }
+        .task(id: symbolInput) { await updateSearchMatches(symbolInput) }
+        .onChange(of: viewModel.trackedSecuritiesMarket) { _, _ in
+            symbolInput = ""
+            viewModel.clearTencentSymbolSearch()
+        }
+        .onChange(of: viewModel.tencentSymbolSearchResult) { _, quote in
+            if quote != nil { symbolInput = "" }
+        }
+    }
+
+    @ViewBuilder
+    private func watchlistContents(marketItems: [TrackedSecurity], displayedItems: [TrackedSecurity], heldSymbols: Set<String>) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Text("行情市场")
+                Text("添加自选")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary.opacity(0.62))
 
@@ -5578,36 +5614,174 @@ private struct TencentSymbolSearchCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            Picker("持仓筛选", selection: $holdingFilter) {
+                ForEach(WatchlistHoldingFilter.allCases) { filter in
+                    let count = marketItems.filter { filter.includes(isHeld: heldSymbols.contains($0.symbol)) }.count
+                    Text("\(filter.rawValue) \(count)").tag(filter)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            if !searchMatches.isEmpty && !symbolInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(searchMatches) { match in
+                        let added = viewModel.trackedSecurities.contains { $0.symbol == match.symbol }
+                        Button {
+                            viewModel.addWatchlistSearchMatch(match)
+                            symbolInput = ""
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(match.name).lineLimit(1)
+                                Text(match.symbol).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                Spacer()
+                                Text(match.market.title).font(.caption2).foregroundStyle(.secondary)
+                                Image(systemName: added ? "checkmark" : "plus.circle")
+                            }
+                            .padding(7)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(added)
+                        .accessibilityLabel(added ? "\(match.name) 已在自选" : "添加 \(match.name) \(match.symbol)")
+                    }
+                }
+                .padding(4)
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+            }
+
             Divider().overlay(Color.primary.opacity(0.10))
 
             if displayedItems.isEmpty {
                 ContentUnavailableView(
-                    "暂无\(selectedMarket.title)自选",
-                    systemImage: "star.square.on.square",
-                    description: Text("其他市场的自选已暂时隐藏；切换市场即可查看，现有标的不会被删除。")
+                    marketItems.isEmpty ? "暂无自选" : "当前筛选无标的",
+                    systemImage: "star.square.on.square"
                 )
                 .frame(maxWidth: .infinity, minHeight: 112)
             } else {
-                VStack(spacing: 9) {
+                let visible = displayedItems.map(\.symbol)
+                LazyVStack(spacing: compact ? 0 : 9) {
                     ForEach(displayedItems) { item in
-                        trackedSecurityRow(item)
+                        Group {
+                            if compact {
+                                compactRow(item, held: heldSymbols.contains(item.symbol))
+                            } else {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    trackedSecurityRow(item)
+                                    HStack(spacing: 12) {
+                                        sparkline(for: item)
+                                        watchlistPerformance(item, held: heldSymbols.contains(item.symbol))
+                                    }
+                                    .padding(.horizontal, 11).padding(.bottom, 8)
+                                }
+                            }
+                        }
+                        .dropDestination(for: String.self) { items, _ in
+                            guard items.count == 1, let symbol = items.first else { return false }
+                            return viewModel.moveTrackedSecurity(symbol, to: item.symbol, visible: visible)
+                        }
                     }
                 }
-                .transition(.opacity)
             }
         }
-        .padding(16)
-        .glassCard()
-        .padding(.horizontal, 16)
-        .onChange(of: viewModel.trackedSecuritiesMarket) { _, _ in
-            symbolInput = ""
-            viewModel.clearTencentSymbolSearch()
+    }
+
+    private func updateSearchMatches(_ input: String) async {
+        let query = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { searchMatches = []; return }
+        let catalog = HeatmapCatalog.bundled
+        let local = catalog.orderedSymbols.compactMap { symbol -> TencentWatchlistSearch.Match? in
+            guard let stock = catalog.stocks[symbol],
+                  symbol.localizedCaseInsensitiveContains(query) || stock.name.localizedCaseInsensitiveContains(query) else { return nil }
+            return TencentWatchlistSearch.Match(symbol: symbol, name: stock.name, market: .us, kind: .stock)
         }
-        .onChange(of: viewModel.tencentSymbolSearchResult) { _, quote in
-            if quote != nil {
-                symbolInput = ""
+        searchMatches = Array(local.prefix(6))
+        guard !viewModel.isQuoteFetchingPaused else { return }
+        do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        let remote = (try? await TencentWatchlistSearch.fetch(query)) ?? []
+        guard !Task.isCancelled, symbolInput == input, !viewModel.isQuoteFetchingPaused else { return }
+        var seen = Set<String>()
+        searchMatches = Array((local + remote).filter { seen.insert($0.symbol).inserted }.prefix(8))
+    }
+
+    private func compactRow(_ item: TrackedSecurity, held: Bool) -> some View {
+        let quote = viewModel.displayQuote(for: item.symbol)
+        let reference = viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
+        let change = reference || quote?.sessionPhase == .weekendPerp
+            ? QuoteChangeMeasurementResolver.weekendChangePct(for: quote, isReference: reference)
+            : quote.flatMap { $0.availability != .stale && $0.changeBasis != .unknown ? $0.changePct : nil }
+        let color = change.map { movementColor($0, scheme: viewModel.marketColorScheme) } ?? .secondary
+        return HStack(spacing: 9) {
+            reorderHandle(item)
+            HeatmapLogo(symbol: item.symbol).frame(width: 26, height: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(quote?.name ?? item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if held { Image(systemName: "briefcase").font(.caption2).accessibilityLabel("持仓") }
+                }
+                Text(displaySymbol(item.symbol)).font(.caption2.monospaced()).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            sparkline(for: item).frame(minWidth: 45, idealWidth: 100, maxWidth: 145)
+            watchlistPerformance(item, held: held)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(quote.map(viewModel.displayQuoteAmount) ?? "—").font(.subheadline.monospacedDigit().weight(.semibold))
+                Text(change.map(viewModel.displayPercent) ?? "—")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(color.opacity(0.12), in: Capsule())
+            }
+            .frame(minWidth: 88, alignment: .trailing)
+        }
+        .padding(.horizontal, 7).padding(.vertical, 8)
+        .overlay(alignment: .bottom) { Divider() }
+        .contextMenu {
+            Button(item.isFavorite ? "取消星标" : "星标收藏") { viewModel.toggleTrackedSecurityFavorite(item.symbol) }
+            Button("从自选中删除", role: .destructive) { _ = viewModel.removeTrackedSecurity(item.symbol) }
+                .disabled(item.isFavorite)
+        }
+    }
+
+    private func sparkline(for item: TrackedSecurity) -> some View {
+        let cost = viewModel.holdings.first { $0.code == item.symbol && $0.shares > 0 }?.cost
+        return WatchlistSparkline(symbol: item.symbol, cost: cost, paused: viewModel.isQuoteFetchingPaused)
+    }
+
+    private func watchlistPerformance(_ item: TrackedSecurity, held: Bool) -> some View {
+        let basis = viewModel.watchlistBasis(for: item)
+        let since = held ? basis?.date : item.addedAt
+        let current = viewModel.displayQuote(for: item.symbol)?.price
+        let change = current.flatMap { basis?.returnPercent(currentPrice: $0) }
+        let date = Date()
+        let days = since.flatMap { $0 <= date ? Int(date.timeIntervalSince($0) / 86_400) : nil }
+        let duration = days.map { " · \($0)d" } ?? ""
+        return VStack(alignment: .leading, spacing: 3) {
+            Text("\(held ? "开仓至今" : "加入至今")\(duration)")
+                .font(.caption2).foregroundStyle(.secondary)
+                .lineLimit(1)
+            Text(change.map(viewModel.displayPercent) ?? "—")
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .foregroundStyle(change.map { movementColor($0, scheme: viewModel.marketColorScheme) } ?? .secondary)
+            if !compact, let basis {
+                Text("\(held ? "开仓均价" : "加入时价") \(viewModel.displayNativeAmount(basis.price, currency: item.market.currency))")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
         }
+        .help(basis.map { basis in
+            let price = viewModel.displayNativeAmount(basis.price, currency: item.market.currency)
+            return "\(held ? "开仓均价" : basis.isDailyLow ? "加入交易日最低价" : "加入参考报价") \(price) · \(basis.date.formatted(date: .abbreviated, time: .omitted))"
+        } ?? "等待基准行情")
+    }
+
+    private func reorderHandle(_ item: TrackedSecurity) -> some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 4)
+            .draggable(item.symbol)
+            .help("拖动 \(item.symbol) 调整自选顺序")
     }
 
     private func trackedSecurityRow(_ item: TrackedSecurity) -> some View {
@@ -5622,6 +5796,7 @@ private struct TencentSymbolSearchCard: View {
         let currentKind = quote?.instrumentKind == .unknown ? item.instrumentKind : (quote?.instrumentKind ?? item.instrumentKind)
 
         return HStack(alignment: .center, spacing: 14) {
+            reorderHandle(item)
             ZStack {
                 Circle().fill(tint.opacity(0.12))
                 Image(systemName: changePct.map { $0 >= 0 ? "chart.line.uptrend.xyaxis" : "chart.line.downtrend.xyaxis" } ?? "clock.arrow.circlepath")
@@ -8559,41 +8734,119 @@ private struct TrendTooltip: View {
 
 private struct HoldingsCard: View {
     var viewModel: PortfolioViewModel
+    @AppStorage("myHoldingsCompact") private var compact = true
+    @AppStorage("myHoldingsCompactShowsChange") private var showsChange = false
+    @State private var selectedHolding: Holding?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                CardTitle(systemName: "list.bullet.rectangle", title: "持仓明细", subtitle: "\(viewModel.holdings.count) 个标的")
+                CardTitle(systemName: "briefcase", title: "MyHoldings Watchlist", subtitle: "\(viewModel.holdings.count) 个标的")
                 Spacer()
+                Button { compact.toggle() } label: {
+                    Image(systemName: compact ? "rectangle.grid.1x2" : "list.bullet")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(compact ? "切换持仓详情卡片" : "切换持仓紧凑表格")
                 HoldingsProfitCollageButton(viewModel: viewModel)
             }
 
-            ForEach(viewModel.holdingsByPositionSize) { holding in
-                let quote = viewModel.displayQuote(for: holding.code)
-                HoldingRow(
-                    holding: holding,
-                    quote: quote,
-                    isWeekendReference: viewModel.isWeekendReferenceQuote(quote, for: holding.code),
-                    weekendRegularSnapshot: viewModel.weekendRegularSnapshot(for: holding.code),
-                    displayName: holdingDisplayName(holding),
-                    fullName: holdingFullName(holding),
-                    displayCode: holdingDisplayCode(holding.code),
-                    weight: viewModel.weight(for: holding),
-                    priceAmount: { viewModel.displayHoldingAmount($0, for: holding) },
-                    positionAmount: { viewModel.displayPositionAmount($0, currency: holding.currency) },
-                    percent: viewModel.displayPercent,
-                    ratio: viewModel.displayRatio,
-                    colorScheme: viewModel.marketColorScheme,
-                    showShareAmounts: viewModel.shareCardsShowAmounts
-                )
-
-                if holding.id != viewModel.holdingsByPositionSize.last?.id {
-                    Divider().overlay(.white.opacity(0.08))
+            if compact && !viewModel.holdings.isEmpty {
+                HStack {
+                    Text("标的")
+                    Spacer()
+                    Text("分时走势")
+                    Spacer()
+                    Button {
+                        showsChange.toggle()
+                    } label: {
+                        Label(showsChange ? "现价 / 涨跌" : "现价 / 盈亏", systemImage: "arrow.left.arrow.right")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("在最新涨跌与持仓盈亏之间切换")
+                }
+                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }
+            let holdings = viewModel.holdingsByPositionSize
+            LazyVStack(spacing: compact ? 0 : 12) {
+                ForEach(holdings) { holding in
+                    if compact {
+                        Button { selectedHolding = holding } label: { compactRow(holding) }
+                            .buttonStyle(.plain)
+                    } else {
+                        holdingDetails(holding)
+                    }
+                    if holding.id != holdings.last?.id { Divider() }
                 }
             }
         }
         .padding(16)
         .glassCard()
+        .sheet(item: $selectedHolding) { original in
+            let holding = viewModel.holdings.first { $0.code == original.code } ?? original
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(holdingDisplayName(holding)).font(.headline)
+                    Spacer()
+                    Button("完成") { selectedHolding = nil }.keyboardShortcut(.cancelAction)
+                }
+                holdingDetails(holding)
+                HeatmapIntradayChart(symbol: holding.code, cost: holding.cost, paused: viewModel.isQuoteFetchingPaused)
+            }
+            .padding(20)
+            .frame(minWidth: 590)
+        }
+    }
+
+    private func holdingDetails(_ holding: Holding) -> some View {
+        let quote = viewModel.displayQuote(for: holding.code)
+        return HoldingRow(
+            holding: holding, quote: quote,
+            isWeekendReference: viewModel.isWeekendReferenceQuote(quote, for: holding.code),
+            weekendRegularSnapshot: viewModel.weekendRegularSnapshot(for: holding.code),
+            displayName: holdingDisplayName(holding), fullName: holdingFullName(holding), displayCode: holdingDisplayCode(holding.code),
+            weight: viewModel.weight(for: holding), priceAmount: { viewModel.displayHoldingAmount($0, for: holding) },
+            positionAmount: { viewModel.displayPositionAmount($0, currency: holding.currency) }, percent: viewModel.displayPercent,
+            ratio: viewModel.displayRatio, colorScheme: viewModel.marketColorScheme, showShareAmounts: viewModel.shareCardsShowAmounts
+        )
+    }
+
+    private func compactRow(_ holding: Holding) -> some View {
+        let quote = viewModel.displayQuote(for: holding.code)
+        let reference = viewModel.isWeekendReferenceQuote(quote, for: holding.code)
+        let measurement = QuoteChangeMeasurementResolver.resolve(quote: quote, market: holding.market, isWeekendReference: reference)
+        let values = HoldingRowQuoteValueResolver.resolve(holding: holding, quote: quote, currentPositionWeight: viewModel.weight(for: holding),
+                                                           mode: .selectedQuote, phase: measurement.phase)
+        let change: Double? = measurement.phase.isWeekend
+            ? QuoteChangeMeasurementResolver.weekendChangePct(for: quote, isReference: reference)
+            : quote.flatMap { $0.availability != .stale && $0.changeBasis != .unknown ? values.dailyChangePct : nil }
+        let metric = showsChange ? change : (holding.costBasis > 0 ? values.pnlPct : nil)
+        let ink = metric.map { movementColor($0, scheme: viewModel.marketColorScheme) } ?? .secondary
+        return HStack(spacing: 8) {
+            HeatmapLogo(symbol: holding.code).frame(width: 27, height: 27)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(holdingDisplayName(holding)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(holdingDisplayCode(holding.code)) · \(measurement.badgeTitle)")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(minWidth: 108, alignment: .leading)
+            Spacer(minLength: 5)
+            WatchlistSparkline(symbol: holding.code, cost: holding.cost, paused: viewModel.isQuoteFetchingPaused)
+                .frame(minWidth: 45, idealWidth: 110, maxWidth: 170)
+            Spacer(minLength: 5)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(viewModel.displayHoldingAmount(values.price, for: holding)).font(.subheadline.monospacedDigit().weight(.semibold))
+                Text(metric.map(viewModel.displayPercent) ?? "—")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(ink)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(ink.opacity(0.12), in: Capsule())
+            }
+            .frame(minWidth: 104, alignment: .trailing)
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .help(quote.map { "\($0.source) · \($0.sourceTime.formatted(date: .omitted, time: .shortened))" } ?? "等待行情")
     }
 
     private func holdingDisplayName(_ holding: Holding) -> String {
