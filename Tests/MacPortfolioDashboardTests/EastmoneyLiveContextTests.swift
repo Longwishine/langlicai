@@ -105,6 +105,33 @@ struct EastmoneyLiveContextTests {
         #expect(plan.origin == "local_no_search")
     }
 
+    @Test("论坛搜索备用仅接受对应标的的规范公开链接和来源时间")
+    func publicForumFallbackRequiresCanonicalLinkAndSourceTime() {
+        let reference = EastmoneySecurityReference(
+            code: "300308", name: "中际旭创", market: .chinaA, isHolding: true
+        )
+        let html = """
+        <h3 class="c-title"><a href="https://guba.eastmoney.com/news,300308,10001.html">中际旭创投资者讨论</a></h3>
+        <h3 class="c-title"><a href="https://guba.eastmoney.com.evil.example/news,300308,10002.html">中际旭创假链接</a></h3>
+        <h3 class="c-title"><a href="https://guba.eastmoney.com/news,300750,10003.html">其他公司讨论</a></h3>
+        <h3 class="c-title"><a href="https://xueqiu.com/123456/10004">中际旭创雪球讨论</a></h3>
+        <h3 class="c-title"><a href="http://xueqiu.com/123456/10005">中际旭创非安全链接</a></h3>
+        """
+
+        let candidates = EastmoneyLiveContextService.publicForumSearchCandidates(
+            in: html, reference: reference, acceptedCodes: ["300308"]
+        )
+
+        #expect(candidates.map(\.url.absoluteString) == [
+            "https://guba.eastmoney.com/news,300308,10001.html",
+            "https://xueqiu.com/123456/10004"
+        ])
+        #expect(EastmoneyLiveContextService.publicForumPublicationDate(
+            in: #"<time datetime="2026-09-01T09:30:00+08:00">"#
+        ) == shanghaiDate(year: 2026, month: 9, day: 1, hour: 9, minute: 30))
+        #expect(EastmoneyLiveContextService.publicForumPublicationDate(in: "<article>无发布时间</article>") == nil)
+    }
+
     @Test("股吧清洗保留有效内容并过滤标签、表情、文章类和其他股吧", .timeLimit(.minutes(1)))
     func serviceCleansAndMatchesGubaRecords() async throws {
         let session = makeStubSession { request in
