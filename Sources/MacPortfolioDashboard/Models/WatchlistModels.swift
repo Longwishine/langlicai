@@ -1,6 +1,6 @@
 import Foundation
 
-struct WatchlistAddedBasis: Codable, Equatable, Sendable {
+struct WatchlistAddedBasis: Codable, Hashable, Sendable {
     let price: Double
     let date: Date
     let isDailyLow: Bool

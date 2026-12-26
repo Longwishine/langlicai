@@ -874,19 +874,19 @@ final class PortfolioViewModel {
         var pending = ArraySlice(entries.map { ($0, quotes[$0.symbol]?.vendorSymbol) })
         var changed = false
         defer { if changed { persistTrackedSecurities() } }
+        let load: @Sendable (TrackedSecurity, String?) async -> (String, Date, WatchlistAddedBasis?) = { entry, vendor in
+            let basis = await MarketHeatmapService.watchlistDailyLow(
+                symbol: entry.symbol, vendor: vendor, market: entry.market, addedAt: entry.addedAt, now: now
+            )
+            return (entry.symbol, entry.addedAt, basis)
+        }
 
         await withTaskGroup(of: (String, Date, WatchlistAddedBasis?).self) { group in
-            func enqueue() {
-                guard let (entry, vendor) = pending.popFirst() else { return }
+            for _ in 0..<3 {
+                guard let (entry, vendor) = pending.popFirst() else { break }
                 watchlistBasisAttempts[entry.symbol] = now
-                group.addTask {
-                    let basis = await MarketHeatmapService.watchlistDailyLow(
-                        symbol: entry.symbol, vendor: vendor, market: entry.market, addedAt: entry.addedAt, now: now
-                    )
-                    return (entry.symbol, entry.addedAt, basis)
-                }
+                group.addTask { await load(entry, vendor) }
             }
-            for _ in 0..<3 { enqueue() }
             for await (symbol, addedAt, basis) in group {
                 guard !Task.isCancelled, !isQuoteFetchingPaused else { group.cancelAll(); break }
                 if let basis, positionOpenDates[symbol] == nil,
@@ -895,7 +895,10 @@ final class PortfolioViewModel {
                     trackedSecurities[index].addedBasis = basis
                     changed = true
                 }
-                enqueue()
+                if let (entry, vendor) = pending.popFirst() {
+                    watchlistBasisAttempts[entry.symbol] = now
+                    group.addTask { await load(entry, vendor) }
+                }
             }
         }
     }
