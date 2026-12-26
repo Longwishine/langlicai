@@ -29,4 +29,22 @@ struct MarketCandleHistoryTests {
             try MarketCandleHistoryService.parseYahoo(bytes, symbol: "TEST", interval: "1d", now: .now)
         }
     }
+
+    @Test func weightedPortfolioHistoryReusesLatestPriorBarAndIncludesCash() throws {
+        let day = try #require(ISO8601DateFormatter().date(from: "2026-06-08T04:00:00Z"))
+        let next = day.addingTimeInterval(86_400)
+        let left = PortfolioWeightedHistory.Position(symbol: "TEST", market: .us, vendor: nil, dollarShares: 2)
+        let right = PortfolioWeightedHistory.Position(symbol: "DEMO", market: .us, vendor: nil, dollarShares: 3)
+        func candle(_ date: Date, price: Double) -> MarketCandleHistoryService.Candle {
+            .init(date: date, open: price, high: price + 1, low: price - 1, close: price)
+        }
+        let input = PortfolioWeightedHistory.Input(positions: [left, right], cash: -15)
+        let values = PortfolioWeightedHistory.combine(input, period: .day, series: [
+            left: [candle(day, price: 10), candle(next, price: 12)],
+            right: [candle(day, price: 10)]
+        ])
+        #expect(values.map(\.close) == [35, 39])
+        #expect(values.map(\.high) == [40, 44])
+        #expect(values.map(\.start) == [day, next])
+    }
 }

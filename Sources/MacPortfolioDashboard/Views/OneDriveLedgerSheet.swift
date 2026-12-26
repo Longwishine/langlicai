@@ -1,6 +1,7 @@
 import AppKit
 import AuthenticationServices
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 struct OneDriveLedgerSheet: View {
@@ -156,6 +157,7 @@ struct OneDriveLedgerSheet: View {
             }
             Divider()
             HStack {
+                Button("导出持仓快照…", systemImage: "square.and.arrow.up") { exportPortfolioSnapshot() }
                 Button("本机恢复前快照", systemImage: "clock.arrow.circlepath") {
                     clearMessages()
                     do {
@@ -340,6 +342,23 @@ struct OneDriveLedgerSheet: View {
         try await client.publishPortfolioSnapshot(snapshot)
         retryPortfolioSnapshot = nil
         successMessage = "持仓已同步。"
+    }
+
+    private func exportPortfolioSnapshot() {
+        clearMessages()
+        do {
+            let snapshot = try viewModel.portfolioAssetSnapshot()
+            let panel = NSSavePanel()
+            panel.title = "导出持仓快照"
+            panel.message = "快照含证券数量、分币种现金和可用参考估值。"
+            panel.nameFieldStringValue = PortfolioAssetSnapshot.filename
+            panel.allowedContentTypes = [.json]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            try snapshot.write(to: url, options: .atomic)
+            successMessage = "已导出持仓快照。"
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func run(_ status: String, action: @escaping @MainActor () async throws -> Void) {

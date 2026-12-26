@@ -47,7 +47,7 @@ struct MacVersionHighlights: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     release(title: currentVersion.map { "当前版本 \($0)" } ?? "当前构建", highlights: highlights)
-                    release(title: "近期版本 3.0.16", highlights: previousHighlights)
+                    release(title: "近期版本 3.0.17", highlights: previousHighlights)
                 }
             }
             HStack {

@@ -352,6 +352,7 @@ private struct DashboardDetailView: View {
 
 private struct OverviewDashboardView: View {
     var viewModel: PortfolioViewModel
+    @AppStorage("portfolioTrendBasis") private var trendBasis = PortfolioTrendSelector.Basis.current
 
     var body: some View {
         NavigationStack {
@@ -364,8 +365,14 @@ private struct OverviewDashboardView: View {
                         GreetingCard(viewModel: viewModel)
                         HeaderView(viewModel: viewModel)
                             .padding(.horizontal, 16)
-                        TrendCard(viewModel: viewModel)
-                            .padding(.horizontal, 16)
+                        Group {
+                            if trendBasis == .current {
+                                PortfolioWeightedTrendView(viewModel: viewModel, basis: $trendBasis)
+                            } else {
+                                TrendCard(viewModel: viewModel, basis: $trendBasis)
+                            }
+                        }
+                        .padding(.horizontal, 16)
                         TencentSymbolSearchCard(viewModel: viewModel)
                     }
                     .padding(.top, 12)
@@ -6971,6 +6978,7 @@ private struct HeaderView: View {
 
 private struct TrendCard: View {
     var viewModel: PortfolioViewModel
+    @Binding var basis: PortfolioTrendSelector.Basis
     @AppStorage("assetTrendRegularSessionHighlightEnabled") private var highlightsRegularSession = true
     @AppStorage("assetTrendRegularSessionHighlightMarket") private var highlightedMarketRawValue = ""
     @State private var interval: AssetTrendInterval = .day
@@ -7089,6 +7097,7 @@ private struct TrendCard: View {
                     MarketClosedBadge()
                 }
                 Spacer()
+                PortfolioTrendSelector(basis: $basis)
                 Picker("", selection: Binding(
                     get: { effectiveChartStyle },
                     set: { updateChartStyle($0, for: interval) }
