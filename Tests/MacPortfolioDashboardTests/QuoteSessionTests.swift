@@ -412,6 +412,26 @@ struct AdvisorBubbleSegmentationTests {
     #expect(candles.last?.close == 1_012)
 }
 
+@Test func assetTrendBuildsWeekCandlesAndLastFiveTradingSessions() {
+    let sundayNight = nyDate(year: 2026, month: 6, day: 7, hour: 22, minute: 0)
+    let dates = [8, 9, 10, 11, 12, 15, 16].map {
+        nyDate(year: 2026, month: 6, day: $0, hour: 10, minute: 0)
+    }
+    let samples = ([sundayNight] + dates).enumerated().map {
+        AssetTrendSample(timestamp: $0.element, totalAssets: 1_000 + Double($0.offset))
+    }
+    let series = PortfolioViewModel.assetTrendCandlesByInterval(from: samples, intervals: [.fullDay, .fiveDays, .week])
+    let daily = series[.fullDay, default: []]
+    let fiveDays = series[.fiveDays, default: []]
+    let weekly = series[.week, default: []]
+
+    #expect(AssetTrendInterval.fullDay.chartWindowCandles(from: daily, endingAt: 2, slotCount: 60).count == 2)
+    #expect(AssetTrendInterval.fiveDays.chartWindowCandles(from: fiveDays, endingAt: fiveDays.count, slotCount: 60).map(\.start) == Array(dates.suffix(5)))
+    #expect(weekly.map(\.sampleCount) == [6, 2])
+    #expect(weekly.first?.start == nyDate(year: 2026, month: 6, day: 8, hour: 0, minute: 0))
+    #expect(weekly.last?.close == 1_007)
+}
+
 @Test func assetTrendSessionScopeFollowsImportedMarkets() {
     let chinaOnly = AssetTrendSessionScope(markets: [.chinaA])
     #expect(chinaOnly.contains(shanghaiDate(year: 2026, month: 7, day: 22, hour: 10, minute: 0)))

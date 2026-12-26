@@ -7001,7 +7001,10 @@ private struct TrendCard: View {
         .fiveSeconds,
         .oneMinute,
         .fiveMinutes,
+        .fullDay,
+        .fiveDays,
         .day,
+        .week,
         .month
     ]
 
@@ -7378,7 +7381,7 @@ private struct TrendCard: View {
     }
 
     private var supportsRegularSessionHighlight: Bool {
-        interval != .day && interval != .month
+        !interval.usesCalendarWindow
     }
 
     private var chartView: some View {
@@ -7807,7 +7810,8 @@ private struct TrendCard: View {
         case .fiveMinutes: return 8
         case .thirtyMinutes: return 8
         case .oneHour: return 8
-        case .day, .month: return 9
+        case .fullDay, .fiveDays: return 7
+        case .day, .week, .month: return 9
         }
     }
 
@@ -7826,7 +7830,7 @@ private struct TrendCard: View {
 
     private var xAxisFormat: Date.FormatStyle {
         switch interval {
-        case .day, .month:
+        case .day, .week, .month, .fiveDays:
             return .dateTime.month().day()
         default:
             return .dateTime.hour().minute()
@@ -8027,13 +8031,16 @@ private struct TrendCard: View {
         }
 
         let sourceCandles = cachedCandles
-        let visibleCandlesForSlots = interval.chartWindowCandles(from: sourceCandles, endingAt: end, slotCount: visibleSlotCount)
+        let visibleCandlesForSlots = interval.chartWindowCandles(
+            from: sourceCandles, endingAt: end, slotCount: visibleSlotCount,
+            sessionScope: viewModel.assetTrendSessionScope
+        )
         guard let anchorCandle = visibleCandlesForSlots.last,
               let firstVisibleCandle = visibleCandlesForSlots.first else {
             renderSnapshot = .empty
             return
         }
-        let slotStarts = interval.chartSlotStarts(
+        let slotStarts = interval.usesSessionWindow ? visibleCandlesForSlots.map(\.start) : interval.chartSlotStarts(
             from: firstVisibleCandle.start,
             endingAt: anchorCandle.start,
             count: visibleSlotCount,
@@ -8042,7 +8049,7 @@ private struct TrendCard: View {
         let displayDuration = displaySlotDuration
         let candleLookupSource: [AssetTrendCandle]
         switch interval {
-        case .day, .month:
+        case .day, .week, .month, .fullDay, .fiveDays:
             candleLookupSource = visibleCandlesForSlots
         case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour:
             candleLookupSource = visibleIntradayCandles(from: sourceCandles, slotStarts: slotStarts, endingAt: end)

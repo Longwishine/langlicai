@@ -519,7 +519,10 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
     case fiveMinutes
     case thirtyMinutes
     case oneHour
+    case fullDay
+    case fiveDays
     case day
+    case week
     case month
 
     var id: String { rawValue }
@@ -531,7 +534,10 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         case .fiveMinutes: return "5小时"
         case .thirtyMinutes: return "30分钟"
         case .oneHour: return "1小时"
+        case .fullDay: return "全天"
+        case .fiveDays: return "5日"
         case .day: return "日K"
+        case .week: return "周K"
         case .month: return "月K"
         }
     }
@@ -543,7 +549,10 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         case .fiveMinutes: return "每5分钟K，显示最近5小时"
         case .thirtyMinutes: return "30分钟K"
         case .oneHour: return "1小时K"
+        case .fullDay: return "最近一个交易日分时"
+        case .fiveDays: return "最近五个交易日分时"
         case .day: return "交易日K，跳过非交易日"
+        case .week: return "按周一至周日聚合"
         case .month: return "自然月聚合"
         }
     }
@@ -555,7 +564,10 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         case .fiveMinutes: return "60根5分钟K"
         case .thirtyMinutes: return "60根30分钟K"
         case .oneHour: return "60根1小时K"
+        case .fullDay: return "5 分钟采样"
+        case .fiveDays: return "30 分钟采样"
         case .day: return "60个交易日槽，日K左对齐"
+        case .week: return "60个交易周槽，周K左对齐"
         case .month: return "60个月槽，月K左对齐"
         }
     }
@@ -567,7 +579,9 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         case .fiveMinutes: return 300
         case .thirtyMinutes: return 1_800
         case .oneHour: return 3_600
-        case .day, .month: return nil
+        case .fullDay: return 300
+        case .fiveDays: return 1_800
+        case .day, .week, .month: return nil
         }
     }
 
@@ -578,7 +592,10 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         case .fiveMinutes: return 60
         case .thirtyMinutes: return 160
         case .oneHour: return 160
+        case .fullDay: return 300
+        case .fiveDays: return 480
         case .day: return 180
+        case .week: return 120
         case .month: return 120
         }
     }
@@ -587,11 +604,37 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         if let seconds = componentValue {
             return TimeInterval(seconds)
         }
-        return self == .month ? 30 * 86_400 : 86_400
+        if self == .month { return 30 * 86_400 }
+        if self == .week { return 7 * 86_400 }
+        return 86_400
     }
 
-    func chartWindowCandles(from sourceCandles: [AssetTrendCandle], endingAt end: Int, slotCount: Int) -> [AssetTrendCandle] {
+    var usesSessionWindow: Bool { self == .fullDay || self == .fiveDays }
+    var usesCalendarWindow: Bool { self == .day || self == .week || self == .month }
+
+    func chartWindowCandles(
+        from sourceCandles: [AssetTrendCandle], endingAt end: Int, slotCount: Int,
+        sessionScope: AssetTrendSessionScope = .usOnly
+    ) -> [AssetTrendCandle] {
         guard end > 0, sourceCandles.indices.contains(end - 1), slotCount > 0 else { return [] }
+        if usesSessionWindow {
+            let maxDays = self == .fullDay ? 1 : 5
+            let calendar = sessionScope.calendar
+            var days = Set<Date>()
+            var start = end
+            for candle in sourceCandles[..<end].reversed() {
+                let dayDate: Date
+                if sessionScope.markets == Set([.us]), let overnight = USMarketCalendar.overnightInterval(containing: candle.start) {
+                    dayDate = overnight.end
+                } else {
+                    dayDate = candle.start
+                }
+                days.insert(calendar.startOfDay(for: dayDate))
+                if days.count > maxDays { break }
+                start -= 1
+            }
+            return Array(sourceCandles[start..<end])
+        }
         let start = max(0, end - slotCount)
         return Array(sourceCandles[start..<end])
     }
@@ -606,15 +649,25 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .day:
             return Self.tradingDaySlotStarts(startingAt: first, count: count, sessionScope: sessionScope)
+        case .week:
+            let calendar = sessionScope.calendar
+            let week = Self.weekStart(for: first, calendar: calendar)
+            return (0..<count).compactMap { calendar.date(byAdding: .weekOfYear, value: $0, to: week) }
         case .month:
             return Self.monthSlotStarts(startingAt: first, count: count, calendar: sessionScope.calendar)
-        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour:
+        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour, .fullDay, .fiveDays:
             guard let seconds = componentValue else { return [end] }
             let duration = TimeInterval(seconds)
             return (0..<count).map { offset in
                 end.addingTimeInterval(-duration * Double(count - 1 - offset))
             }
         }
+    }
+
+    static func weekStart(for date: Date, calendar: Calendar) -> Date {
+        var iso = Calendar(identifier: .iso8601)
+        iso.timeZone = calendar.timeZone
+        return iso.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
     }
 
     private static func tradingDaySlotStarts(

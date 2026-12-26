@@ -4347,7 +4347,7 @@ final class PortfolioViewModel {
     }
 
     nonisolated private static func candleGroupingDate(_ date: Date, interval: AssetTrendInterval, scope: AssetTrendSessionScope) -> Date {
-        guard scope.markets == Set([.us]), interval == .day || interval == .month,
+        guard scope.markets == Set([.us]), interval.usesCalendarWindow,
               let night = USMarketCalendar.overnightInterval(containing: date) else { return date }
         return night.end
     }
@@ -4479,9 +4479,11 @@ final class PortfolioViewModel {
         switch interval {
         case .day:
             return calendar.date(from: DateComponents(timeZone: calendar.timeZone, year: components.year, month: components.month, day: components.day)) ?? date
+        case .week:
+            return AssetTrendInterval.weekStart(for: date, calendar: calendar)
         case .month:
             return calendar.date(from: DateComponents(timeZone: calendar.timeZone, year: components.year, month: components.month, day: 1)) ?? date
-        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour:
+        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour, .fullDay, .fiveDays:
             return date
         }
     }
@@ -4494,9 +4496,11 @@ final class PortfolioViewModel {
         switch interval {
         case .day:
             return calendar.date(byAdding: .day, value: 1, to: start) ?? start
+        case .week:
+            return calendar.date(byAdding: .weekOfYear, value: 1, to: start) ?? start
         case .month:
             return calendar.date(byAdding: .month, value: 1, to: start) ?? start
-        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour:
+        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour, .fullDay, .fiveDays:
             return start
         }
     }

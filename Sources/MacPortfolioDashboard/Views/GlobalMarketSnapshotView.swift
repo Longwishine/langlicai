@@ -2819,9 +2819,14 @@ private struct AdvisorContentSnapshotView: View {
         let firstDate = candles.first?.start ?? Date()
         let lastDate = candles.last?.start ?? firstDate.addingTimeInterval(1)
         let dateSpan = max(lastDate.timeIntervalSince(firstDate), interval.chartSlotDisplayDuration, 1)
+        let sessionSlots = interval.usesSessionWindow
+            ? Dictionary(candles.enumerated().map { ($0.element.start, $0.offset) }, uniquingKeysWith: { first, _ in first }) : [:]
 
         func xPosition(_ date: Date) -> CGFloat {
-            plotFrame.minX + CGFloat(date.timeIntervalSince(firstDate) / dateSpan) * plotFrame.width
+            if let slot = sessionSlots[date] {
+                return plotFrame.minX + CGFloat(slot) / CGFloat(max(1, candles.count - 1)) * plotFrame.width
+            }
+            return plotFrame.minX + CGFloat(date.timeIntervalSince(firstDate) / dateSpan) * plotFrame.width
         }
 
         func yPosition(_ value: Double) -> CGFloat {
@@ -3258,7 +3263,7 @@ private func advisorSnapshotTrendDateText(_ date: Date, interval: AssetTrendInte
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "zh_CN")
     formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
-    formatter.dateFormat = interval == .day || interval == .month ? "M月d日" : "M月d日 HH:mm"
+    formatter.dateFormat = interval.usesCalendarWindow ? "M月d日" : "M月d日 HH:mm"
     return formatter.string(from: date)
 }
 
