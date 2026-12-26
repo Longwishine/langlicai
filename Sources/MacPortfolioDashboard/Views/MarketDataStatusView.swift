@@ -55,8 +55,8 @@ struct MarketDataStatusView: View {
                 Spacer()
                 Button {
                     Task {
-                        async let quotes: Void = viewModel.fetchLatestQuotes()
-                        async let market: Bool = viewModel.refreshGlobalIndexQuotes(force: true)
+                        async let quotes: Void = viewModel.fetchLatestQuotes(manual: true)
+                        async let market: Bool = viewModel.refreshGlobalIndexQuotes(force: true, manual: true)
                         async let news: Void = viewModel.fetchLatestNews()
                         _ = await (quotes, market, news)
                         observations = await MarketFeedActivity.shared.snapshot()
@@ -64,7 +64,7 @@ struct MarketDataStatusView: View {
                 } label: {
                     Label("刷新行情", systemImage: "arrow.clockwise")
                 }
-                .disabled(viewModel.isQuoteFetchingPaused || viewModel.isFetching)
+                .disabled(viewModel.isFetching)
             }
             Toggle("自动刷新", isOn: Binding(
                 get: { !viewModel.isQuoteFetchingPaused },
@@ -73,6 +73,9 @@ struct MarketDataStatusView: View {
                 }
             ))
             .toggleStyle(.switch)
+            Text("关闭后停止自动更新，仍可使用上方按钮手动刷新。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
