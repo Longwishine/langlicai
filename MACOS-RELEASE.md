@@ -8,6 +8,7 @@ macOS 源码位于本仓库的 Sources、Tests 和 script。历史 iOS/macOS 文
 2. 提交并推送 main。GitHub Actions 自动执行 Swift 测试。
 3. 在对应提交创建并推送标签，例如 mac-v3.0.14。工作流检查标签与版本一致，执行测试，在 macOS runner 构建 arm64 和 x86_64 通用应用，生成 DMG 和 ZIP。
 4. 工作流使用仓库 Actions Secret MAC_UPDATE_SIGNING_KEY 签署清单，解压验证签名、架构和热力图资源后创建 GitHub Release。
+5. 发布成功后，工作流更新 mac-channel 预发布中的签名清单。应用通过该公开地址查询更新，无需 GitHub API 凭据。
 
 标签示例
 
