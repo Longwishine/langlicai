@@ -14,9 +14,19 @@ func run(_ executable: String, _ arguments: [String]) throws {
 
 func install() throws {
     let args = CommandLine.arguments
-    guard args.count == 4, let pid = Int32(args[2]), pid > 1 else { throw UpdateFailure.installFailed }
+    #if DEBUG
+    let testInstall = args.count == 5 && args[4] == "--test-install"
+    #else
+    let testInstall = false
+    #endif
+    guard (args.count == 4 || testInstall), let pid = Int32(args[2]), pid > 1 else { throw UpdateFailure.installFailed }
     let work = URL(fileURLWithPath: args[1], isDirectory: true)
     let target = URL(fileURLWithPath: args[3], isDirectory: true)
+    if testInstall {
+        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path + "/"
+        guard target.resolvingSymlinksInPath().path.hasPrefix(temporary),
+              work.resolvingSymlinksInPath().path.hasPrefix(temporary) else { throw UpdateFailure.installFailed }
+    }
     let fm = FileManager.default
     let manifest = try Data(contentsOf: work.appendingPathComponent("manifest.json"))
     let signature = try Data(contentsOf: work.appendingPathComponent("manifest.sig"))
@@ -53,13 +63,15 @@ func install() throws {
         try? fm.moveItem(at: backup, to: target)
         throw error
     }
-    do {
-        try run("/usr/bin/open", ["-n", target.path])
-    } catch {
-        try? fm.moveItem(at: target, to: candidate)
-        try? fm.moveItem(at: backup, to: target)
-        try? run("/usr/bin/open", ["-n", target.path])
-        throw error
+    if !testInstall {
+        do {
+            try run("/usr/bin/open", ["-n", target.path])
+        } catch {
+            try? fm.moveItem(at: target, to: candidate)
+            try? fm.moveItem(at: backup, to: target)
+            try? run("/usr/bin/open", ["-n", target.path])
+            throw error
+        }
     }
     // Retain the previous bundle for manual recovery if the new app fails to launch.
     print("Updated. Previous app: \(backup.path)")
