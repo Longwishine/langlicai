@@ -10610,6 +10610,7 @@ private struct DisplayCurrencyPicker: View {
 
 private struct NewsStatusCard: View {
     var viewModel: PortfolioViewModel
+    @AppStorage("newsDeskChannel") private var newsDeskChannel = FinanceNewsDesk.Channel.focus.rawValue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -10642,8 +10643,8 @@ private struct NewsStatusCard: View {
             .foregroundStyle(Color.primary.opacity(0.66))
             .lineLimit(1)
 
-            if viewModel.isNewsHoldingsFilterEnabled {
-                Text("持仓相关新闻 \(viewModel.visibleHoldingNewsItemCount) 条")
+            if newsDeskChannel == FinanceNewsDesk.Channel.focus.rawValue {
+                Text("关注频道：持仓关键词命中 \(viewModel.visibleHoldingNewsItemCount) 条")
                     .font(.caption2)
                     .foregroundStyle(Color.primary.opacity(0.56))
             }
@@ -12161,16 +12162,6 @@ private struct NewsToolbar: View {
                 .buttonStyle(.borderedProminent)
                 .tint(.cyan)
                 .disabled(viewModel.isNewsFetching)
-
-                Toggle(isOn: Binding(
-                    get: { viewModel.isNewsHoldingsFilterEnabled },
-                    set: { viewModel.isNewsHoldingsFilterEnabled = $0 }
-                )) {
-                    Text("只看持仓相关新闻")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.primary.opacity(0.82))
-                }
-                .toggleStyle(.switch)
             }
 
             Button {
