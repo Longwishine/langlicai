@@ -19,6 +19,7 @@ struct MarketHeatmapView: View {
     @State private var hoverTask: Task<Void, Never>?
     @State private var pendingHover: String?
     @Environment(\.openURL) private var openURL
+    @Environment(\.colorScheme) private var colorScheme
 
     private let panelWidth: CGFloat = 312
     private let panelGap: CGFloat = 12
@@ -113,7 +114,7 @@ struct MarketHeatmapView: View {
             }
         }
         .environment(presentation)
-        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, colorScheme)
     }
 
     var body: some View {
@@ -645,8 +646,8 @@ struct MarketHeatmapView: View {
         }
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(red: 0.08, green: 0.09, blue: 0.14), in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.18)) }
+        .background(DashboardPalette(colorScheme: colorScheme).card, in: RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(DashboardPalette(colorScheme: colorScheme).stroke) }
         .shadow(color: .black.opacity(0.45), radius: 12, y: 4)
     }
 

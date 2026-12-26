@@ -18,7 +18,7 @@ struct TransactionInputFields: View {
             }.pickerStyle(.segmented)
             if kind == .buy || kind == .sell {
                 HStack {
-                    Text("识别币种").font(.caption).foregroundStyle(.white.opacity(0.58))
+                    Text("识别币种").font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Text(TradingMarket.inferred(from: symbol).currency.rawValue)
                         .font(.caption.monospaced().weight(.semibold)).foregroundStyle(.cyan)
@@ -45,12 +45,12 @@ struct TransactionInputFields: View {
 
     private func field(_ title: String, text: Binding<String>, placeholder: String, numeric: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.62))
+            Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             TextField(placeholder, text: text).textFieldStyle(.plain)
                 .font(.subheadline.monospacedDigit().weight(.semibold))
                 .padding(.horizontal, 10).padding(.vertical, 9)
-                .background(.black.opacity(0.24), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.08), lineWidth: 1))
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.10), lineWidth: 1))
                 .ledgerKeyboard(numeric: numeric)
         }
     }
@@ -59,6 +59,7 @@ struct TransactionInputFields: View {
 struct VoiceLedgerSheet: View {
     private enum Phase: Equatable { case recording, finalizing, review, failure }
     var viewModel: PortfolioViewModel
+    @AppStorage(DashboardAppearanceMode.preferenceKey) private var appearance = DashboardAppearanceMode.system
     @Environment(\.dismiss) private var dismiss
     @State private var recognizer = RecordedSpeechRecognizer()
     @State private var phase: Phase = .recording
@@ -98,7 +99,7 @@ struct VoiceLedgerSheet: View {
         .frame(width: menuWidth)
         .fixedSize(horizontal: false, vertical: true)
         #endif
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appearance.colorScheme)
         .task { await beginRecording() }
         .onChange(of: recognizer.transcript) { _, value in transcript = value }
         .onChange(of: recognizer.isFinishing) { _, finishing in
@@ -140,7 +141,7 @@ struct VoiceLedgerSheet: View {
                 .font(.body).lineLimit(6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(12).background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                .padding(12).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
                 .accessibilityLabel("正在识别的记账内容").accessibilityValue(transcript)
             HStack {
                 Spacer()

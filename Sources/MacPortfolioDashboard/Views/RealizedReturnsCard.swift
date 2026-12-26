@@ -65,12 +65,7 @@ struct RealizedReturnsCard: View {
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(.white.opacity(0.09))
-                .allowsHitTesting(false)
-        }
+        .glassCard()
         .sheet(isPresented: $showsDetails) {
             RealizedSaleDetailsView(viewModel: viewModel, prefersGroupedSales: groupBySymbol)
         }
