@@ -47,10 +47,15 @@ struct ParityPreviewFixtureTests {
                 .frame(width: 540)
             try writePNG(appearance, width: 540, to: output.appendingPathComponent("appearance-picker-\(name).png"))
 
-            let quoteModes = QuoteModeCards(viewModel: model)
+            let normalQuoteModes = QuoteModeCards(viewModel: model)
                 .environment(\.colorScheme, scheme)
                 .frame(width: 620)
-            try writePNG(quoteModes, width: 620, to: output.appendingPathComponent("quote-mode-card-\(name).png"))
+            try writePNG(normalQuoteModes, width: 620, to: output.appendingPathComponent("quote-mode-card-\(name).png"))
+
+            let narrowQuoteModes = QuoteModeCards(viewModel: model)
+                .environment(\.colorScheme, scheme)
+                .frame(width: 500)
+            try writePNG(narrowQuoteModes, width: 500, to: output.appendingPathComponent("quote-mode-card-narrow-\(name).png"))
         }
     }
 

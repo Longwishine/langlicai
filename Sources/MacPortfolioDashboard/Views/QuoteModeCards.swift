@@ -13,10 +13,17 @@ struct QuoteModeCards: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
             let session = sessionTitle(at: timeline.date)
-            HStack(spacing: 10) {
-                modeCard(.automatic, session: session)
-                    .layoutPriority(1)
-                modeCard(.tencentOnly, session: session)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    modeCard(.automatic, session: session)
+                        .frame(minWidth: 285)
+                    modeCard(.tencentOnly, session: session)
+                        .frame(minWidth: 285)
+                }
+                VStack(spacing: 10) {
+                    modeCard(.automatic, session: session)
+                    modeCard(.tencentOnly, session: session)
+                }
             }
         }
     }
