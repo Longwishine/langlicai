@@ -47,6 +47,7 @@
 
 - Linux 本地流水 smoke 检查已覆盖负现金写入、重载与恢复、超卖拒绝，以及流水保护对备注和日期编辑的识别。这是隔离的本地存储检查，不是 macOS 原生 CI 或真实账号检查。[保护修复](https://github.com/Longwishine/langlicai/commit/5fc3167df1b45829e36dd845cb3f9846280b63b8)
 - `a0103cc` 的 Graph 协议测试用 URLProtocol stub 断言 `portfolio-holdings-v1.json` 的 PUT 和 JSON Content-Type。该 mock 覆盖请求契约，不证明真实 OneDrive 授权或上传成功。[测试提交](https://github.com/Longwishine/langlicai/commit/a0103cc9ef66b87de4d23ab0250afd0b92c34f02)
+- 2026-12-26 19:24 UTC 的公开 AAPL 探测中，Trade.xyz 经 Hyperliquid 返回 HTTP 200 和标记价 `344.14`（时间取本地观测时刻）；Binance TradFi 返回 `344.61`（来源时间 `19:24:13.824Z`）；Polymarket 返回 `344.16`（来源时间 `19:24:14.119Z`）。三个样例均在预期新鲜度窗口内。这只验证了一次公开样例响应，未验证 Mac 端集成或非活跃夜盘备用路径。
 
 ## 待完成
 
