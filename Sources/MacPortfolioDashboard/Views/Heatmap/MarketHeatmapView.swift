@@ -209,6 +209,12 @@ struct MarketHeatmapView: View {
             closePanel()
         }
         .onChange(of: period) { clearHover() }
+        .onChange(of: portfolio?.marketNetworkRegion) { _, region in
+            if region?.prefersRegularQuotes == true {
+                smart = false
+                clearHover()
+            }
+        }
         .onChange(of: weight) { clearHover() }
         .onDisappear { clearHover() }
         .alert("智能时段", isPresented: $showSmartExplanation) {

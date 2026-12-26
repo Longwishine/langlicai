@@ -85,7 +85,10 @@ struct WatchlistShareSnapshot {
                 if let image = HoldingShareBrandArtwork.image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit().frame(width: 30, height: 30)
                 }
-                Text("MyPicks Watchlist").font(.system(size: 27, weight: .bold))
+                Text(mode == .sinceAdded ? "MyPicks Watchlist · 自选表现" : "MyPicks Watchlist · 自选涨跌")
+                    .font(.system(size: 24, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
             }
             Text("\(scope) · \(mode.rawValue) · \(rows.count) 只").font(.subheadline).foregroundStyle(.secondary)
             if let average {

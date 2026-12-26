@@ -5,6 +5,9 @@ import SwiftUI
 struct ContentView: View {
     @State private var viewModel = PortfolioViewModel()
     @State private var showsSplash = true
+    @State private var networkNotice: String?
+    @State private var showsVersionHighlights = false
+    @State private var checkUpdateAfterHighlights = false
     @State private var heatmapPresentation = HeatmapPresentation()
     @AppStorage(DashboardAppearanceMode.preferenceKey) private var appearance = DashboardAppearanceMode.system
     @SceneStorage("selectedDashboardSection") private var selectedSection = DashboardSection.overview
@@ -63,12 +66,60 @@ struct ContentView: View {
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             }
         }
+        .overlay(alignment: .top) {
+            if let networkNotice {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "network").foregroundStyle(.cyan)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("网络与行情").font(.subheadline.weight(.semibold))
+                        Text(networkNotice).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button { self.networkNotice = nil } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("关闭网络提示")
+                }
+                .padding(12)
+                .glassCard()
+                .frame(maxWidth: 470)
+                .padding(14)
+            }
+        }
         .preferredColorScheme(appearance.colorScheme)
+        .task {
+            guard !viewModel.isQuoteFetchingPaused,
+                  let region = await ColdStartMarketNetworkProbe.shared.runOnce() else { return }
+            let switched = viewModel.applyColdStartNetworkRegion(region)
+            guard region.prefersRegularQuotes else { return }
+            if switched {
+                networkNotice = "当前网络优先使用国内行情，已切换为「只看盘中」。可在「数据」切回高级行情。"
+            } else {
+                networkNotice = "当前网络已使用「只看盘中」。部分外媒和非盘中数据可能暂时无法更新。"
+            }
+            try? await Task.sleep(for: .seconds(6))
+            networkNotice = nil
+        }
         .task {
             try? await Task.sleep(for: .milliseconds(1150))
             withAnimation(.easeInOut(duration: 0.42)) {
                 showsSplash = false
             }
+        }
+        .task(id: showsSplash || viewModel.shouldAskCustomerName) {
+            guard !showsSplash, !viewModel.shouldAskCustomerName, MacVersionHighlights.claimLaunchPresentation() else { return }
+            checkUpdateAfterHighlights = true
+            showsVersionHighlights = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: MacVersionHighlights.openNotification)) { _ in
+            guard !viewModel.shouldAskCustomerName else { return }
+            showsVersionHighlights = true
+        }
+        .sheet(isPresented: $showsVersionHighlights, onDismiss: {
+            guard checkUpdateAfterHighlights else { return }
+            checkUpdateAfterHighlights = false
+            Task { await AppUpdateService.shared.checkAndPresent(automatic: true) }
+        }) {
+            MacVersionHighlights()
         }
         .onAppear {
             PortfolioStatusBarController.shared.start(viewModel: viewModel)
@@ -5285,20 +5336,11 @@ private struct MarkdownTableView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
                         GridRow {
                             ForEach(0..<columnCount, id: \.self) { columnIndex in
-                                Text(cellText(row, columnIndex))
-                                    .font(rowIndex == 0 ? .caption.weight(.semibold) : .caption)
-                                    .foregroundStyle(rowIndex == 0 ? Color.primary : Color.primary.opacity(0.82))
-                                    .lineLimit(rowIndex == 0 ? 3 : nil)
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(width: widths[columnIndex], alignment: .topLeading)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 7)
-                                    .background(rowIndex == 0 ? Color.cyan.opacity(0.14) : Color.white.opacity(rowIndex.isMultiple(of: 2) ? 0.045 : 0.025))
-                                    .overlay(
-                                        Rectangle()
-                                            .stroke(Color.primary.opacity(0.07), lineWidth: 1)
-                                    )
+                                MarkdownTableCell(
+                                    text: cellText(row, columnIndex),
+                                    width: widths[columnIndex],
+                                    rowIndex: rowIndex
+                                )
                             }
                         }
                     }
@@ -5355,6 +5397,30 @@ private struct MarkdownTableView: View {
         guard !trimmed.isEmpty else { return true }
         return trimmed.range(of: #"^[\d\s,.$¥%+\-−—/:()A-Za-z]+$"#, options: .regularExpression) != nil
             && readabilityScore(trimmed) <= 18
+    }
+}
+
+private struct MarkdownTableCell: View {
+    let text: String
+    let width: CGFloat
+    let rowIndex: Int
+
+    var body: some View {
+        let isHeader = rowIndex == 0
+        let font: Font = isHeader ? .caption.weight(.semibold) : .caption
+        let foreground = Color.primary.opacity(isHeader ? 1 : 0.82)
+        let background = isHeader ? Color.cyan.opacity(0.14) : Color.white.opacity(rowIndex.isMultiple(of: 2) ? 0.045 : 0.025)
+        return Text(text)
+            .font(font)
+            .foregroundStyle(foreground)
+            .lineLimit(isHeader ? 3 : nil)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: width, alignment: .topLeading)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(background)
+            .overlay { Rectangle().strokeBorder(Color.primary.opacity(0.07), lineWidth: 1) }
     }
 }
 
@@ -7026,7 +7092,8 @@ private struct TrendCard: View {
                             subtitle: chartSubtitle,
                             currency: viewModel.currency,
                             colorScheme: viewModel.marketColorScheme,
-                            cost: exportCost
+                            cost: exportCost,
+                            showsAmounts: viewModel.shareCardsShowAmounts
                         )
                     ),
                     compact: true
@@ -10382,8 +10449,6 @@ private struct FetchStatusCard: View {
                 .tint(.cyan)
                 .disabled(viewModel.isQuoteFetchingPaused)
 
-                QuoteSourcePicker(viewModel: viewModel)
-
                 Button {
                     withAnimation(.snappy) {
                         viewModel.toggleQuoteFetching()
@@ -10407,7 +10472,9 @@ private struct FetchStatusCard: View {
                 }
             }
 
-            Text("\(viewModel.quoteDataSourceMode.detail)。汇率来自腾讯外汇行情。")
+            QuoteModeCards(viewModel: viewModel)
+
+            Text("\(viewModel.quoteDataSourceMode.detail) 汇率来自腾讯外汇行情。")
                 .font(.caption2)
                 .foregroundStyle(Color.primary.opacity(0.66))
             if viewModel.isWeekendPerpWindow {
@@ -10498,27 +10565,6 @@ private struct DisplayCurrencyPicker: View {
         .controlSize(.small)
         .frame(width: 138)
         .help("切换全局显示货币")
-    }
-}
-
-private struct QuoteSourcePicker: View {
-    var viewModel: PortfolioViewModel
-
-    var body: some View {
-        Picker("数据源", selection: Binding(
-            get: { viewModel.quoteDataSourceMode },
-            set: { viewModel.setQuoteDataSourceMode($0) }
-        )) {
-            ForEach(PortfolioViewModel.QuoteDataSourceMode.allCases) { mode in
-                Text(mode.title).tag(mode)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.small)
-        .frame(width: 144)
-        .disabled(viewModel.isFetching)
-        .help("切换全局报价模式。单只持仓的显示时段可在明细卡片上切换。")
     }
 }
 

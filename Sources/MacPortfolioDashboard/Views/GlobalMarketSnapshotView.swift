@@ -250,9 +250,11 @@ private struct GlobalMarketSnapshotView: View {
                     .frame(width: 38, height: 38)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("环球市场GlobeView")
+                    Text("MarketIndex Watchlist · 环球市场")
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
                     Text(headerSubtitle)
                         .font(.system(size: 17, weight: .medium, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.62))
@@ -2165,7 +2167,8 @@ struct AdvisorContentSnapshotPayload {
             subtitle: String,
             currency: Currency,
             colorScheme: MarketColorScheme,
-            cost: Double?
+            cost: Double?,
+            showsAmounts: Bool = true
         )
     }
 
@@ -2191,8 +2194,8 @@ struct AdvisorContentSnapshotPayload {
         case .conversation: return "我的理财师 Bot · 今日对话"
         case .newsGuide: return "AI 理财师 · 持仓相关新闻摘要"
         case .newsImpact: return "持仓相关事件 · 48 小时本地证据池"
-        case let .assetTrend(_, _, _, subtitle, currency, _, _):
-            return "\(currency.rawValue) · \(subtitle)"
+        case let .assetTrend(_, _, _, subtitle, currency, _, _, showsAmounts):
+            return showsAmounts ? "\(currency.rawValue) · \(subtitle)" : subtitle
         }
     }
 
@@ -2204,7 +2207,7 @@ struct AdvisorContentSnapshotPayload {
             return guide != nil
         case let .newsImpact(score, _):
             return score != nil
-        case let .assetTrend(candles, _, _, _, _, _, _):
+        case let .assetTrend(candles, _, _, _, _, _, _, _):
             return !candles.isEmpty
         }
     }
@@ -2425,7 +2428,7 @@ private struct AdvisorContentSnapshotView: View {
             newsGuideContent(guide: guide, corpusCount: corpusCount)
         case let .newsImpact(score, colorScheme):
             newsImpactContent(score: score, colorScheme: colorScheme)
-        case let .assetTrend(candles, interval, chartStyle, subtitle, currency, colorScheme, cost):
+        case let .assetTrend(candles, interval, chartStyle, subtitle, currency, colorScheme, cost, showsAmounts):
             assetTrendContent(
                 candles: candles,
                 interval: interval,
@@ -2433,7 +2436,8 @@ private struct AdvisorContentSnapshotView: View {
                 subtitle: subtitle,
                 currency: currency,
                 colorScheme: colorScheme,
-                cost: cost
+                cost: cost,
+                showsAmounts: showsAmounts
             )
         }
     }
@@ -2687,113 +2691,101 @@ private struct AdvisorContentSnapshotView: View {
         subtitle: String,
         currency: Currency,
         colorScheme: MarketColorScheme,
-        cost: Double?
+        cost: Double?,
+        showsAmounts: Bool
     ) -> some View {
         let validCandles = candles.filter { candle in
             candle.open.isFinite && candle.high.isFinite
                 && candle.low.isFinite && candle.close.isFinite
         }
-        let latest = validCandles.last
-        let first = validCandles.first
-        let peak = validCandles.max { $0.high < $1.high }
-        let valley = validCandles.min { $0.low < $1.low }
-        let periodChange: Double?
-        if let first, let latest, first.close != 0 {
-            periodChange = (latest.close - first.close) / abs(first.close) * 100
-        } else {
-            periodChange = nil
+        let latest = validCandles.last?.close
+        let first = validCandles.first?.close
+        let peak = validCandles.map(\.high).max()
+        let valley = validCandles.map(\.low).min()
+        func relative(_ value: Double) -> Double? {
+            guard let first, first != 0 else { return nil }
+            let rate = (value - first) / abs(first) * 100
+            return rate.isFinite ? rate : nil
         }
-        return VStack(alignment: .leading, spacing: 12) {
+        func display(_ value: Double?) -> String {
+            guard let value else { return "—" }
+            return showsAmounts ? advisorSnapshotAssetAmount(value, currency: currency) :
+                relative(value).map(advisorSnapshotPercent) ?? "—"
+        }
+        let periodChange = latest.flatMap(relative)
+        let amplitude: Double? = if let peak, let valley, valley > 0 {
+            (peak - valley) / valley * 100
+        } else { nil }
+        let plotted = showsAmounts ? validCandles : validCandles.compactMap { candle -> AssetTrendCandle? in
+            guard let open = relative(candle.open), let high = relative(candle.high),
+                  let low = relative(candle.low), let close = relative(candle.close) else { return nil }
+            return AssetTrendCandle(
+                start: candle.start, end: candle.end, open: open, high: high, low: low,
+                close: close, sampleCount: candle.sampleCount
+            )
+        }
+
+        return VStack(alignment: .leading, spacing: 16) {
             sectionHeader(
-                title: "总资产走势",
-                subtitle: "\(currency.rawValue) · \(subtitle)"
+                title: "MyHoldings Watchlist · 持仓组合表现",
+                subtitle: showsAmounts ? "\(currency.rawValue) · \(subtitle)" : subtitle,
+                titleColor: .white
             )
 
-            if validCandles.isEmpty {
+            if plotted.isEmpty {
                 snapshotEmptyCard("当前周期暂无可导出的有效趋势样本。")
             } else {
-                HStack(spacing: 10) {
-                    advisorTrendMetric(
-                        title: "最新",
-                        value: advisorSnapshotAssetAmount(latest?.close ?? 0, currency: currency),
-                        tint: .cyan
-                    )
-                    advisorTrendMetric(
-                        title: "区间",
-                        value: periodChange.map { advisorSnapshotPercent($0) } ?? "—",
-                        tint: portfolioSnapshotMovementColor(periodChange ?? 0, scheme: colorScheme)
-                    )
-                    advisorTrendMetric(
-                        title: "峰值",
-                        value: advisorSnapshotAssetAmount(peak?.high ?? 0, currency: currency),
-                        tint: portfolioSnapshotMovementColor(1, scheme: colorScheme)
-                    )
-                    advisorTrendMetric(
-                        title: "谷值",
-                        value: advisorSnapshotAssetAmount(valley?.low ?? 0, currency: currency),
-                        tint: portfolioSnapshotMovementColor(-1, scheme: colorScheme)
-                    )
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(display(latest))
+                        .font(.system(size: 66, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(showsAmounts ? Color.white : portfolioSnapshotMovementColor(periodChange ?? 0, scheme: colorScheme))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                    Text(showsAmounts ? periodChange.map(advisorSnapshotPercent) ?? "—" : "相对区间起点涨跌")
+                        .font(.system(size: 21, weight: .medium, design: .monospaced))
+                        .foregroundStyle(showsAmounts ? portfolioSnapshotMovementColor(periodChange ?? 0, scheme: colorScheme) : .white.opacity(0.56))
                 }
 
-                ZStack(alignment: .bottomLeading) {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color.white.opacity(0.035))
-                    GeometryReader { proxy in
-                        Canvas(opaque: false, colorMode: .nonLinear, rendersAsynchronously: false) { context, size in
-                            var renderingContext = context
-                            drawAssetTrendChart(
-                                context: &renderingContext,
-                                size: size,
-                                candles: validCandles,
-                                interval: interval,
-                                chartStyle: chartStyle,
-                                currency: currency,
-                                colorScheme: colorScheme,
-                                cost: cost
-                            )
-                        }
-                        .padding(18)
-                    }
-                    .frame(height: 530)
+                Canvas(opaque: false, colorMode: .nonLinear, rendersAsynchronously: false) { context, size in
+                    var renderingContext = context
+                    drawAssetTrendChart(
+                        context: &renderingContext,
+                        size: size,
+                        candles: plotted,
+                        interval: interval,
+                        chartStyle: chartStyle,
+                        currency: currency,
+                        colorScheme: colorScheme,
+                        cost: showsAmounts ? cost : nil,
+                        showsAmounts: showsAmounts
+                    )
                 }
-                .frame(height: 566)
-                .advisorSnapshotCard(tint: .cyan)
+                .frame(height: 890)
 
-                HStack(spacing: 8) {
-                    Image(systemName: chartStyle == .candle ? "chart.bar.xaxis" : "chart.xyaxis.line")
-                    Text("展示 \(validCandles.count) 个\(interval.title)样本 · 已按 \(currency.rawValue) 折算")
-                    if cost != nil {
-                        Text("· 含成本线")
-                    }
+                Rectangle().fill(.white.opacity(0.16)).frame(height: 1)
+                HStack(spacing: 22) {
+                    advisorTrendMetric(title: "期间高点", value: display(peak))
+                    Rectangle().fill(.white.opacity(0.12)).frame(width: 1, height: 46)
+                    advisorTrendMetric(title: "期间低点", value: display(valley))
+                    Rectangle().fill(.white.opacity(0.12)).frame(width: 1, height: 46)
+                    advisorTrendMetric(title: "区间振幅", value: amplitude.map(advisorSnapshotPercent) ?? "—")
                 }
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(0.50))
             }
-
-            Text("资产走势来自本地持仓与行情快照；非实时或回填数据会随应用内标识保留，不代表未来收益。")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(0.48))
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func advisorTrendMetric(title: String, value: String, tint: Color) -> some View {
-        HStack(spacing: 7) {
-            Circle()
-                .fill(tint)
-                .frame(width: 8, height: 8)
+    private func advisorTrendMetric(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(0.52))
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(.white.opacity(0.54))
             Text(value)
-                .font(.system(size: 14, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.90))
+                .font(.system(size: 28, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.70)
+                .minimumScaleFactor(0.60)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(.white.opacity(0.045), in: Capsule())
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func drawAssetTrendChart(
@@ -2804,7 +2796,8 @@ private struct AdvisorContentSnapshotView: View {
         chartStyle: AssetTrendChartStyle,
         currency: Currency,
         colorScheme: MarketColorScheme,
-        cost: Double?
+        cost: Double?,
+        showsAmounts: Bool
     ) {
         guard !candles.isEmpty else { return }
 
@@ -2844,7 +2837,7 @@ private struct AdvisorContentSnapshotView: View {
             grid.addLine(to: CGPoint(x: plotFrame.maxX, y: y))
             context.stroke(grid, with: .color(.white.opacity(0.08)), style: StrokeStyle(lineWidth: 0.7))
             context.draw(
-                Text(advisorSnapshotAssetAmount(value, currency: currency))
+                Text(showsAmounts ? advisorSnapshotAssetAmount(value, currency: currency) : advisorSnapshotPercent(value))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.54)),
                 at: CGPoint(x: plotFrame.minX - 10, y: y),
@@ -2852,8 +2845,9 @@ private struct AdvisorContentSnapshotView: View {
             )
         }
 
-        let xAxisDates = [firstDate, candles[candles.count / 2].start, lastDate]
+        let xAxisDates = Set([firstDate, candles[candles.count / 2].start, lastDate]).sorted()
         for date in xAxisDates {
+            let anchor: UnitPoint = date == firstDate ? .leading : date == lastDate ? .trailing : .center
             let x = min(max(xPosition(date), plotFrame.minX), plotFrame.maxX)
             var grid = Path()
             grid.move(to: CGPoint(x: x, y: plotFrame.minY))
@@ -2864,7 +2858,7 @@ private struct AdvisorContentSnapshotView: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.52)),
                 at: CGPoint(x: x, y: plotFrame.maxY + 22),
-                anchor: .center
+                anchor: anchor
             )
         }
 

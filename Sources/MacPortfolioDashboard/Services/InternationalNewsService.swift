@@ -19,7 +19,7 @@ struct InternationalNewsService: Sendable {
     var session: URLSession = .shared
 
     static func bundled() throws -> Self {
-        guard let url = Bundle.module.url(forResource: "international-news-feeds", withExtension: "json") else {
+        guard let url = PortfolioResources.bundle.url(forResource: "international-news-feeds", withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
         return Self(sources: try JSONDecoder().decode([Source].self, from: Data(contentsOf: url)))

@@ -285,8 +285,10 @@ private struct HoldingsCollageHeader: View {
 
     private var metrics: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("持仓未实现收益")
-                .font(.system(size: 48, weight: .semibold))
+            Text("MyHoldings Watchlist · 持仓未实现收益")
+                .font(.system(size: 36, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.60)
                 .frame(height: 64)
             Text(payload.summary?.returnPct.map { PortfolioStatusBarStyle.signedPercent($0) } ?? "—")
                 .font(.system(size: 108, weight: .semibold).monospacedDigit())

@@ -133,7 +133,7 @@ final class PortfolioViewModel {
         var title: String {
             switch self {
             case .automatic:
-                return "默认"
+                return "高级行情"
             case .tencentOnly:
                 return "只看盘中"
             }
@@ -286,6 +286,7 @@ final class PortfolioViewModel {
             preferences.set(quoteDataSourceMode.rawValue, forKey: "quoteDataSourceMode")
         }
     }
+    private(set) var marketNetworkRegion: MarketNetworkRegion?
 
     // Test hooks keep quote refresh tests local and deterministic. Production uses the real services.
     @ObservationIgnored var quoteRefreshTencentFetcher: (([String]) async throws -> [Quote])?
@@ -1472,6 +1473,14 @@ final class PortfolioViewModel {
             return
         }
         Task { await fetchLatestQuotes() }
+    }
+
+    func applyColdStartNetworkRegion(_ region: MarketNetworkRegion) -> Bool {
+        marketNetworkRegion = region
+        guard region.prefersRegularQuotes else { return false }
+        let changed = quoteDataSourceMode != .tencentOnly
+        setQuoteDataSourceMode(.tencentOnly)
+        return changed
     }
 
     func setTradingUniverseMode(_ mode: TradingUniverseMode) {

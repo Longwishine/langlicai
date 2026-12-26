@@ -7,11 +7,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var backgroundActivity: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if Bundle.main.bundleURL.pathExtension == "app" {
-            Task { @MainActor in
-                await AppUpdateService.shared.checkAndPresent(automatic: true)
-            }
-        }
         if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
             ?? PortfolioResources.bundle.url(forResource: "AppIcon-Dark", withExtension: "icns"),
            let icon = NSImage(contentsOf: iconURL) {
@@ -412,6 +407,9 @@ struct MacPortfolioDashboardApp: App {
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(after: .appInfo) {
+                Button("版本亮点…") {
+                    NotificationCenter.default.post(name: MacVersionHighlights.openNotification, object: nil)
+                }
                 Button("检查更新…") {
                     Task { await AppUpdateService.shared.checkAndPresent() }
                 }
