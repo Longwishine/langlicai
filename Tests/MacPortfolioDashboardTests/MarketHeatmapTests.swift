@@ -44,23 +44,29 @@ import Testing
         try verify(expected: 0)
     }
 
-    @Test func indexMembershipIsStableAcrossBothLevels() throws {
+    @Test func indexMembershipIsStableAcrossThreeLevels() throws {
         let catalog = HeatmapCatalog.bundled
-        #expect(catalog.stocks.count == 143)
+        #expect(catalog.stocks.count == 500)
         #expect(catalog.one.count == 11)
         #expect(catalog.two.count == 25)
+        #expect(catalog.three.count == 128)
         for scope in HeatmapScope.allCases {
             let universe = catalog.symbols(in: scope)
-            for level in [catalog.one, catalog.two] {
+            for level in [catalog.one, catalog.two, catalog.three] {
                 let members = level.flatMap(\.tickers).filter(universe.contains)
                 #expect(members.count == universe.count)
                 #expect(Set(members) == universe)
             }
         }
-        for group in catalog.one {
-            let members = catalog.two.filter { $0.code.hasPrefix(group.code) }.flatMap(\.tickers)
-            #expect(group.tickers == members)
+        for group in catalog.one + catalog.two {
+            let members = catalog.children(of: group).flatMap(\.tickers)
+            #expect(group.tickers.count == members.count)
+            #expect(Set(group.tickers) == Set(members))
         }
+        let software = try #require(catalog.industry("45103020"))
+        #expect(catalog.path(to: software).map(\.code) == ["45", "4510", "45103020"])
+        #expect(software.tickers.contains("MSFT"))
+        #expect(catalog.children(of: software).isEmpty)
     }
 
     @Test func badgeCoverageAndContrast() throws {

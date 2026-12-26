@@ -1,7 +1,7 @@
 import Foundation
 
-struct HeatmapCatalog: Decodable {
-    struct Industry: Decodable, Identifiable {
+struct HeatmapCatalog {
+    struct Industry: Identifiable {
         let code: String
         let title: String
         let parentTitle: String?
@@ -9,36 +9,92 @@ struct HeatmapCatalog: Decodable {
         var id: String { code }
     }
 
-    struct Security: Decodable {
+    struct Security {
         let name: String
-        let nasdaq: Bool
-        let nasdaq100: Bool
-        let dow: Bool
-        let sp500: Bool
+        let industryCode: String
+    }
+
+    private struct Listing {
+        let symbol: String
+        let name: String
+        let group: String
+        let sectorTitle: String
+        let groupTitle: String
+        let subindustry: String
+        let subindustryTitle: String
+
+        var sector: String { String(group.prefix(2)) }
+
+        init?(_ fields: [String]) {
+            guard fields.count == 7, !fields[0].isEmpty, !fields[1].isEmpty,
+                  fields[2].count == 4, fields[5].count == 8,
+                  fields[5].hasPrefix(fields[2]), fields[5].allSatisfy(\.isNumber) else { return nil }
+            symbol = fields[0]
+            name = fields[1]
+            group = fields[2]
+            sectorTitle = fields[3]
+            groupTitle = fields[4]
+            subindustry = fields[5]
+            subindustryTitle = fields[6]
+        }
     }
 
     let one: [Industry]
     let two: [Industry]
+    let three: [Industry]
     let stocks: [String: Security]
+    let orderedSymbols: [String]
 
     static let bundled: Self = {
         guard let url = PortfolioResources.bundle.url(forResource: "market-heatmap-universe", withExtension: "json"),
               let data = try? Data(contentsOf: url),
-              let catalog = try? JSONDecoder().decode(Self.self, from: data) else {
-            return Self(one: [], two: [], stocks: [:])
+              let rows = try? JSONDecoder().decode([[String]].self, from: data) else {
+            return Self(rows: [])
         }
-        // The source's primary lists are abbreviated. Derive both levels from the same universe.
-        let majors = catalog.one.map { group in
-            let children = catalog.two.filter { $0.code.hasPrefix(group.code) }
-            let tickers = children.flatMap(\.tickers)
-            return Industry(code: group.code, title: group.title, parentTitle: group.parentTitle,
-                            tickers: tickers.isEmpty ? group.tickers : tickers)
-        }
-        return Self(one: majors, two: catalog.two, stocks: catalog.stocks)
+        return Self(rows: rows)
     }()
 
+    init(rows: [[String]]) {
+        var seen = Set<String>()
+        let listings = rows.compactMap(Listing.init).filter { seen.insert($0.symbol).inserted }
+        one = Self.industries(listings, code: \.sector, title: \.sectorTitle) { _ in nil }
+        two = Self.industries(listings, code: \.group, title: \.groupTitle) { $0.sectorTitle }
+        three = Self.industries(listings, code: \.subindustry, title: \.subindustryTitle) { $0.groupTitle }
+        stocks = Dictionary(uniqueKeysWithValues: listings.map {
+            ($0.symbol, Security(name: $0.name, industryCode: $0.group))
+        })
+        orderedSymbols = listings.map(\.symbol)
+    }
+
+    private static func industries(
+        _ listings: [Listing], code: KeyPath<Listing, String>, title: KeyPath<Listing, String>,
+        parentTitle: (Listing) -> String?
+    ) -> [Industry] {
+        Dictionary(grouping: listings) { $0[keyPath: code] }.compactMap { code, members in
+            guard let first = members.first else { return nil }
+            return Industry(code: code, title: first[keyPath: title], parentTitle: parentTitle(first), tickers: members.map(\.symbol))
+        }.sorted { $0.code < $1.code }
+    }
+
+    func children(of industry: Industry) -> [Industry] {
+        switch industry.code.count {
+        case 2: return two.filter { $0.code.hasPrefix(industry.code) }
+        case 4: return three.filter { $0.code.hasPrefix(industry.code) }
+        default: return []
+        }
+    }
+
+    func path(to industry: Industry) -> [Industry] {
+        [2, 4].filter { $0 < industry.code.count }
+            .compactMap { self.industry(String(industry.code.prefix($0))) } + [industry]
+    }
+
     func industry(_ code: String) -> Industry? {
-        (one + two).first { $0.code == code }
+        switch code.count {
+        case 2: return one.first { $0.code == code }
+        case 4: return two.first { $0.code == code }
+        default: return three.first { $0.code == code }
+        }
     }
 
     func symbols(in scope: HeatmapScope, holdings: [Holding] = []) -> Set<String> {

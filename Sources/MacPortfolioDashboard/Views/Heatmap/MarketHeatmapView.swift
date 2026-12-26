@@ -6,7 +6,7 @@ struct MarketHeatmapView: View {
     @State private var store = MarketHeatmapStore()
     @AppStorage("marketHeatmap.smartExplanationShown.v1") private var seenSmartExplanation = false
     @State private var scope: HeatmapScope = .all
-    @State private var grouping: HeatmapGrouping = .major
+    @State private var grouping: HeatmapGrouping = .minor
     @State private var weight: HeatmapWeight = .capitalization
     @State private var period: HeatmapPeriod = .day
     @State private var precise = true
@@ -27,7 +27,8 @@ struct MarketHeatmapView: View {
     private var scheme: MarketColorScheme { portfolio?.marketColorScheme ?? .american }
     private var pauseQuotes: Bool { portfolio?.isQuoteFetchingPaused == true }
     private var personal: Bool { scope == .holdings }
-    private var smartEnabled: Bool { (personal || precise || leaf) && period == .day }
+    private var overview: Bool { !personal && route == nil }
+    private var smartEnabled: Bool { (personal || precise || grouping == .flat || leaf) && period == .day }
     private var positions: [Holding] { portfolio?.holdings.filter { $0.shares > 0 } ?? [] }
     private var positionValues: [String: Double] {
         guard personal, let portfolio else { return [:] }
@@ -38,11 +39,17 @@ struct MarketHeatmapView: View {
     }
     private var useSmart: Bool { smart && smartEnabled }
     private var industry: HeatmapCatalog.Industry? { personal ? nil : route.flatMap(store.catalog.industry) }
-    private var leaf: Bool { industry?.code.count == 4 }
+    private var leaf: Bool { (industry?.code.count ?? 0) > 4 }
     private var scopeSymbols: Set<String> { store.catalog.symbols(in: scope, holdings: positions) }
     private var filteredSymbols: [String] {
         if let industry { return industry.tickers.filter { scopeSymbols.contains($0) } }
-        return scopeSymbols.sorted()
+        return personal ? scopeSymbols.sorted() : store.catalog.orderedSymbols
+    }
+
+    private var regularSymbols: [String] {
+        guard industry != nil else { return filteredSymbols }
+        let focused = Set(filteredSymbols)
+        return filteredSymbols + store.catalog.orderedSymbols.filter { !focused.contains($0) }
     }
 
     @Environment(HeatmapPresentation.self) private var presentation
@@ -158,24 +165,35 @@ struct MarketHeatmapView: View {
                 HeatmapEscapeHandler { escape() }
             }
         }
-        .task(id: RefreshKey(symbols: scopeSymbols.sorted(), enabled: !pauseQuotes, revision: refreshID)) {
+        .task(id: RefreshKey(symbols: regularSymbols, enabled: !pauseQuotes, revision: refreshID)) {
             guard !pauseQuotes else { return }
+            var cycle = 0
             while !Task.isCancelled {
-                await store.refreshRegular(symbols: scopeSymbols.sorted())
-                do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                let symbols: [String]
+                if personal || cycle.isMultiple(of: 3) {
+                    symbols = regularSymbols
+                } else if overview {
+                    symbols = Array(store.prioritizedSymbols(filteredSymbols, overview: true, starred: watchlist).prefix(180))
+                } else {
+                    symbols = filteredSymbols
+                }
+                await store.refreshRegular(symbols: symbols)
+                cycle += 1
+                do { try await Task.sleep(for: .seconds(20)) } catch { return }
             }
         }
         .task(id: RefreshKey(symbols: filteredSymbols, enabled: useSmart && !pauseQuotes, revision: refreshID)) {
             guard useSmart && !pauseQuotes else { return }
             while !Task.isCancelled {
-                await store.refreshSmart(for: filteredSymbols)
+                await store.refreshSmart(for: store.prioritizedSymbols(filteredSymbols, overview: overview, starred: watchlist))
                 do { try await Task.sleep(for: .seconds(24)) } catch { return }
             }
         }
         .task(id: HistoryKey(period: period, symbols: filteredSymbols, paused: pauseQuotes, revision: refreshID)) {
             guard !pauseQuotes else { return }
             while !Task.isCancelled {
-                await store.refreshHistory(period, symbols: filteredSymbols)
+                let symbols = store.prioritizedSymbols(filteredSymbols, overview: overview, starred: watchlist)
+                await store.refreshHistory(period, symbols: symbols)
                 guard period != .day else { return }
                 do { try await Task.sleep(for: .seconds(period == .fiveMinutes ? 45 : 120)) } catch { return }
             }
@@ -363,7 +381,7 @@ struct MarketHeatmapView: View {
         HStack(spacing: 8) {
             Button("全部") { navigate(nil) }.buttonStyle(.link)
             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-            if current.code.count == 4, let parent = store.catalog.industry(String(current.code.prefix(2))), parent.title != current.title {
+            ForEach(store.catalog.path(to: current).dropLast()) { parent in
                 Button(parent.title) { navigate(parent.code) }.buttonStyle(.link)
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }
@@ -417,24 +435,26 @@ struct MarketHeatmapView: View {
     }
 
     private var displayedGroups: [HeatmapCatalog.Industry] {
-        if let industry { return store.catalog.two.filter { $0.code.hasPrefix(industry.code) } }
+        if let industry { return store.catalog.children(of: industry) }
         return grouping == .major ? store.catalog.one : store.catalog.two
     }
 
     @ViewBuilder
     private func groupCell(_ group: HeatmapCatalog.Industry, tile: HeatmapRect, values: [String: Double], scale: CGFloat) -> some View {
         let rect = tile.projected(widthScale: scale).frame
-        let gap: CGFloat = presentation.expanded ? 1 : 1.5
-        if rect.width > gap * 2, rect.height > gap * 2 {
+        let gap = min(presentation.expanded ? 1 : 1.5, min(rect.width, rect.height) * 0.15)
+        if rect.width > 0, rect.height > 0 {
             let box = rect.insetBy(dx: gap, dy: gap)
             let percent = industryReturn(group.tickers)
             let selected = selection.highlights(.industry(group.code))
-            let detailed = precise && box.height >= 36 && tile.frame.width >= 35
-            let header = detailed ? min(24, box.height * 0.38) : box.height
+            let detailed = precise
+            let header = detailed ? min(22, box.height * 0.27) : box.height
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     Button { pick(.industry(group.code)) } label: {
-                        if detailed {
+                        if box.width < 16 || header < 10 {
+                            Color.clear
+                        } else if detailed {
                             HStack(spacing: 4) {
                                 if grouping == .minor, route == nil, let parent = group.parentTitle,
                                    parent != group.title, box.width > 240 {
@@ -462,9 +482,10 @@ struct MarketHeatmapView: View {
                         }
                     }
                     .lineLimit(1).minimumScaleFactor(0.7)
+                    .accessibilityLabel("\(group.title)，\(group.tickers.count) 只成分股")
                     .help("\(group.title) · \(group.tickers.count) 只 · 查看行业行情")
                     .accessibilityIdentifier("marketHeatmap.industry.\(group.code)")
-                    if detailed && box.width >= 90 {
+                    if detailed && box.width >= 90 && header >= 12 {
                         Button { navigate(group.code) } label: {
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
                                 .font(.system(size: 10, weight: .medium))
@@ -484,7 +505,7 @@ struct MarketHeatmapView: View {
                     mapCommands
                 }
                 if detailed {
-                    let canvas = CGRect(x: 0, y: 0, width: tile.frame.width - gap * 2, height: box.height - header)
+                    let canvas = CGRect(x: 0, y: 0, width: box.width / scale, height: box.height - header)
                     stocks(in: canvas, symbols: group.tickers, values: values, scale: box.width / canvas.width)
                         .frame(width: box.width, height: canvas.height, alignment: .topLeading)
                 }
@@ -510,14 +531,14 @@ struct MarketHeatmapView: View {
 
     @ViewBuilder
     private func stock(_ tile: HeatmapRect) -> some View {
-        let gap: CGFloat = presentation.expanded ? 0.35 : 0.65
+        let gap = min(presentation.expanded ? 0.35 : 0.65, min(tile.frame.width, tile.frame.height) * 0.16)
         let bounds = tile.frame.insetBy(dx: gap, dy: gap)
         let symbol = tile.id
         let name = stockName(symbol)
         let selected = selection.highlights(.stock(symbol))
         let percent = store.percent(symbol, period: period, smartMode: useSmart)
         let marked = highlightWatch && watchlist.contains(symbol)
-        if tile.frame.width > gap * 2, tile.frame.height > gap * 2 {
+        if tile.frame.width > 0, tile.frame.height > 0 {
             Button { pick(.stock(symbol)) } label: {
                 VStack(spacing: 4) {
                     if bounds.width > 65 && bounds.height > 82 {
@@ -604,14 +625,7 @@ struct MarketHeatmapView: View {
     }
 
     private func navigateToParent() {
-        if leaf, let route, grouping == .major {
-            let parent = String(route.prefix(2))
-            if store.catalog.two.filter({ $0.code.hasPrefix(parent) }).count > 1 {
-                navigate(parent)
-                return
-            }
-        }
-        navigate(nil)
+        navigate(industry.flatMap { store.catalog.path(to: $0).dropLast().last?.code })
     }
 
     private func hoverCard(_ symbol: String, name: String) -> some View {
@@ -662,13 +676,7 @@ struct MarketHeatmapView: View {
     private func closePanel() { clearHover(); selection.close() }
     private func navigate(_ code: String?) {
         closePanel()
-        // A sector with just one industry has no intermediate choice to make.
-        if let code, code.count == 2 {
-            let children = store.catalog.two.filter { $0.code.hasPrefix(code) }
-            route = children.count == 1 ? children.first?.code : code
-        } else {
-            route = code
-        }
+        route = code
     }
 
     private func escape() {

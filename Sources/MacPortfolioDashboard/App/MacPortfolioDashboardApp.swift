@@ -59,11 +59,11 @@ struct MacPortfolioDashboardApp: App {
     init() {
         if CommandLine.arguments.contains("--verify-heatmap-resources") {
             let catalog = MarketHeatmapStore().catalog
-            guard !catalog.stocks.isEmpty, !catalog.one.isEmpty, !catalog.two.isEmpty else {
+            guard !catalog.stocks.isEmpty, !catalog.one.isEmpty, !catalog.two.isEmpty, !catalog.three.isEmpty else {
                 print("FAIL 无法加载热力图行业和股票目录")
                 exit(1)
             }
-            print("PASS 热力图 \(catalog.stocks.count) 只股票，\(catalog.one.count) 个一级行业，\(catalog.two.count) 个二级行业")
+            print("PASS 热力图 \(catalog.stocks.count) 只股票，\(catalog.one.count) 个一级行业，\(catalog.two.count) 个二级行业，\(catalog.three.count) 个三级行业")
             exit(0)
         }
         if let flag = CommandLine.arguments.firstIndex(of: "--verify-speech-audio"),

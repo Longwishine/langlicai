@@ -1,1483 +1,502 @@
-{
-  "one": [
-    {
-      "code": "45",
-      "title": "信息技术",
-      "tickers": [
-        "AAPL",
-        "MSFT",
-        "NVDA",
-        "TSM",
-        "AVGO",
-        "AMD",
-        "ASML",
-        "PLTR",
-        "ORCL",
-        "INTC",
-        "CSCO",
-        "ANT"
-      ]
-    },
-    {
-      "code": "50",
-      "title": "通信服务",
-      "tickers": [
-        "GOOGL",
-        "META",
-        "TMUS",
-        "VZ",
-        "CMCSA",
-        "NFLX",
-        "DIS",
-        "CHTR",
-        "TTWO"
-      ]
-    },
-    {
-      "code": "40",
-      "title": "金融",
-      "tickers": [
-        "BRK.B",
-        "JPM",
-        "V",
-        "MA",
-        "BAC",
-        "WFC",
-        "C",
-        "GS",
-        "MS",
-        "BLK",
-        "AXP",
-        "PGR",
-        "MRSH"
-      ]
-    },
-    {
-      "code": "25",
-      "title": "可选消费",
-      "tickers": [
-        "AMZN",
-        "TSLA",
-        "HD",
-        "MCD",
-        "SBUX",
-        "NKE",
-        "LOW",
-        "TJX",
-        "BKNG",
-        "RCL"
-      ]
-    },
-    {
-      "code": "35",
-      "title": "医疗保健",
-      "tickers": [
-        "LLY",
-        "UNH",
-        "JNJ",
-        "ABBV",
-        "MRK",
-        "TMO",
-        "DHR",
-        "PFE",
-        "AMGN",
-        "BMY"
-      ]
-    },
-    {
-      "code": "20",
-      "title": "工业",
-      "tickers": [
-        "GE",
-        "CAT",
-        "BA",
-        "RTX",
-        "DE",
-        "UPS",
-        "SPCX",
-        "SPXC"
-      ]
-    },
-    {
-      "code": "30",
-      "title": "必需消费",
-      "tickers": [
-        "PG",
-        "KO",
-        "PEP",
-        "WMT",
-        "COST",
-        "PM"
-      ]
-    },
-    {
-      "code": "10",
-      "title": "能源",
-      "tickers": [
-        "XOM",
-        "CVX",
-        "COP",
-        "EOG",
-        "SLB",
-        "OXY"
-      ]
-    },
-    {
-      "code": "15",
-      "title": "原材料",
-      "tickers": [
-        "LIN",
-        "SHW",
-        "FCX",
-        "NEM",
-        "APD"
-      ]
-    },
-    {
-      "code": "60",
-      "title": "房地产",
-      "tickers": [
-        "PLD",
-        "AMT",
-        "EQIX",
-        "WELL",
-        "O",
-        "CBRE"
-      ]
-    },
-    {
-      "code": "55",
-      "title": "公用事业",
-      "tickers": [
-        "NEE",
-        "DUK",
-        "SO",
-        "AEP",
-        "EXC"
-      ]
-    }
-  ],
-  "two": [
-    {
-      "code": "4510",
-      "title": "软件与服务",
-      "parentTitle": "信息技术",
-      "tickers": [
-        "MSFT",
-        "PLTR",
-        "NOW",
-        "PANW",
-        "CRWD",
-        "FTNT",
-        "ADBE",
-        "ORCL",
-        "CRM",
-        "ACN",
-        "IBM",
-        "ANT"
-      ]
-    },
-    {
-      "code": "4520",
-      "title": "技术硬件与设备",
-      "parentTitle": "信息技术",
-      "tickers": [
-        "AAPL",
-        "CSCO",
-        "HPQ",
-        "ANET",
-        "DELL",
-        "STX"
-      ]
-    },
-    {
-      "code": "4530",
-      "title": "半导体与设备",
-      "parentTitle": "信息技术",
-      "tickers": [
-        "NVDA",
-        "TSM",
-        "AVGO",
-        "ASML",
-        "AMAT",
-        "LRCX",
-        "KLAC",
-        "ARM",
-        "MRVL",
-        "AMD",
-        "INTC",
-        "QCOM",
-        "TXN",
-        "MU",
-        "ADI",
-        "NXPI"
-      ]
-    },
-    {
-      "code": "5010",
-      "title": "电信服务",
-      "parentTitle": "通信服务",
-      "tickers": [
-        "TMUS",
-        "VZ",
-        "T"
-      ]
-    },
-    {
-      "code": "5020",
-      "title": "媒体与娱乐",
-      "parentTitle": "通信服务",
-      "tickers": [
-        "GOOGL",
-        "META",
-        "CMCSA",
-        "NFLX",
-        "DIS",
-        "CHTR",
-        "TTWO"
-      ]
-    },
-    {
-      "code": "4010",
-      "title": "银行",
-      "parentTitle": "金融",
-      "tickers": [
-        "JPM",
-        "BAC",
-        "WFC",
-        "C",
-        "USB",
-        "PNC"
-      ]
-    },
-    {
-      "code": "4020",
-      "title": "金融服务",
-      "parentTitle": "金融",
-      "tickers": [
-        "BRK.B",
-        "V",
-        "MA",
-        "GS",
-        "MS",
-        "BLK",
-        "AXP",
-        "SCHW"
-      ]
-    },
-    {
-      "code": "4030",
-      "title": "保险",
-      "parentTitle": "金融",
-      "tickers": [
-        "PGR",
-        "TRV",
-        "CB",
-        "AON",
-        "MRSH"
-      ]
-    },
-    {
-      "code": "2510",
-      "title": "汽车与零部件",
-      "parentTitle": "可选消费",
-      "tickers": [
-        "TSLA",
-        "GM",
-        "F"
-      ]
-    },
-    {
-      "code": "2520",
-      "title": "耐用消费品与服装",
-      "parentTitle": "可选消费",
-      "tickers": [
-        "NKE",
-        "LULU",
-        "RL"
-      ]
-    },
-    {
-      "code": "2530",
-      "title": "消费者服务",
-      "parentTitle": "可选消费",
-      "tickers": [
-        "MCD",
-        "SBUX",
-        "BKNG",
-        "RCL"
-      ]
-    },
-    {
-      "code": "2550",
-      "title": "非必需消费品经销与零售",
-      "parentTitle": "可选消费",
-      "tickers": [
-        "AMZN",
-        "HD",
-        "LOW",
-        "TJX"
-      ]
-    },
-    {
-      "code": "3510",
-      "title": "医疗设备与服务",
-      "parentTitle": "医疗保健",
-      "tickers": [
-        "UNH",
-        "ISRG",
-        "ABT",
-        "CVS",
-        "SYK"
-      ]
-    },
-    {
-      "code": "3520",
-      "title": "制药、生物技术与生命科学",
-      "parentTitle": "医疗保健",
-      "tickers": [
-        "LLY",
-        "JNJ",
-        "ABBV",
-        "MRK",
-        "TMO",
-        "DHR",
-        "PFE",
-        "AMGN",
-        "BMY"
-      ]
-    },
-    {
-      "code": "2010",
-      "title": "资本货物",
-      "parentTitle": "工业",
-      "tickers": [
-        "GE",
-        "CAT",
-        "BA",
-        "RTX",
-        "DE",
-        "SPCX",
-        "SPXC"
-      ]
-    },
-    {
-      "code": "2020",
-      "title": "商业与专业服务",
-      "parentTitle": "工业",
-      "tickers": [
-        "WM",
-        "ADP",
-        "RSG",
-        "CTAS"
-      ]
-    },
-    {
-      "code": "2030",
-      "title": "运输",
-      "parentTitle": "工业",
-      "tickers": [
-        "UPS",
-        "UNP",
-        "FDX",
-        "CSX"
-      ]
-    },
-    {
-      "code": "3010",
-      "title": "必需消费品经销与零售",
-      "parentTitle": "必需消费",
-      "tickers": [
-        "WMT",
-        "COST",
-        "KR",
-        "DG",
-        "DLTR"
-      ]
-    },
-    {
-      "code": "3020",
-      "title": "食品、饮料与烟草",
-      "parentTitle": "必需消费",
-      "tickers": [
-        "KO",
-        "PEP",
-        "PM",
-        "MDLZ"
-      ]
-    },
-    {
-      "code": "3030",
-      "title": "家庭与个人用品",
-      "parentTitle": "必需消费",
-      "tickers": [
-        "PG",
-        "CL",
-        "KMB",
-        "CHD",
-        "CLX"
-      ]
-    },
-    {
-      "code": "1010",
-      "title": "能源",
-      "parentTitle": "能源",
-      "tickers": [
-        "XOM",
-        "CVX",
-        "COP",
-        "EOG",
-        "SLB",
-        "OXY"
-      ]
-    },
-    {
-      "code": "1510",
-      "title": "原材料",
-      "parentTitle": "原材料",
-      "tickers": [
-        "LIN",
-        "SHW",
-        "FCX",
-        "NEM",
-        "APD"
-      ]
-    },
-    {
-      "code": "6010",
-      "title": "权益房地产投资信托",
-      "parentTitle": "房地产",
-      "tickers": [
-        "PLD",
-        "AMT",
-        "EQIX",
-        "WELL",
-        "O"
-      ]
-    },
-    {
-      "code": "6020",
-      "title": "房地产管理与开发",
-      "parentTitle": "房地产",
-      "tickers": [
-        "CBRE",
-        "JLL"
-      ]
-    },
-    {
-      "code": "5510",
-      "title": "公用事业",
-      "parentTitle": "公用事业",
-      "tickers": [
-        "NEE",
-        "DUK",
-        "SO",
-        "AEP",
-        "EXC"
-      ]
-    }
-  ],
-  "stocks": {
-    "MSFT": {
-      "name": "微软",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": true,
-      "sp500": true
-    },
-    "PLTR": {
-      "name": "帕兰提尔",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "NOW": {
-      "name": "ServiceNow企业软件",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "PANW": {
-      "name": "派拓网络",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CRWD": {
-      "name": "CrowdStrike网络安全",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "FTNT": {
-      "name": "飞塔信息",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "ADBE": {
-      "name": "奥多比",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "ORCL": {
-      "name": "甲骨文",
-      "nasdaq": false,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "CRM": {
-      "name": "赛富时",
-      "nasdaq": false,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "ACN": {
-      "name": "埃森哲",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "IBM": {
-      "name": "国际商业机器",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "ANT": {
-      "name": "Anthropic",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "AAPL": {
-      "name": "苹果",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": true,
-      "sp500": true
-    },
-    "CSCO": {
-      "name": "思科",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "HPQ": {
-      "name": "惠普",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "ANET": {
-      "name": "阿里斯塔网络",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "DELL": {
-      "name": "戴尔",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "STX": {
-      "name": "希捷科技",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "NVDA": {
-      "name": "英伟达",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": true,
-      "sp500": true
-    },
-    "TSM": {
-      "name": "台积电",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": false
-    },
-    "AVGO": {
-      "name": "博通",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "ASML": {
-      "name": "阿斯麦",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": false
-    },
-    "AMAT": {
-      "name": "应用材料",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "LRCX": {
-      "name": "泛林集团",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "KLAC": {
-      "name": "科磊",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "ARM": {
-      "name": "安谋",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": false
-    },
-    "MRVL": {
-      "name": "迈威尔科技",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "AMD": {
-      "name": "超威半导体",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "INTC": {
-      "name": "英特尔",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "QCOM": {
-      "name": "高通",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "TXN": {
-      "name": "德州仪器",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "MU": {
-      "name": "美光科技",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "ADI": {
-      "name": "亚德诺半导体",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "NXPI": {
-      "name": "恩智浦",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "TMUS": {
-      "name": "美国T-Mobile",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "VZ": {
-      "name": "威瑞森",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "T": {
-      "name": "美国电话电报",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "GOOGL": {
-      "name": "谷歌",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "META": {
-      "name": "Meta",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "CMCSA": {
-      "name": "康卡斯特",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "NFLX": {
-      "name": "奈飞",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "DIS": {
-      "name": "迪士尼",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CHTR": {
-      "name": "特许通讯",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "TTWO": {
-      "name": "Take-Two互动",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "JPM": {
-      "name": "摩根大通",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "BAC": {
-      "name": "美国银行",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "WFC": {
-      "name": "富国银行",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "C": {
-      "name": "花旗集团",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "USB": {
-      "name": "美国合众银行",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "PNC": {
-      "name": "PNC金融服务",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "BRK.B": {
-      "name": "伯克希尔·哈撒韦",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "V": {
-      "name": "维萨",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "MA": {
-      "name": "万事达",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "GS": {
-      "name": "高盛",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "MS": {
-      "name": "摩根士丹利",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "BLK": {
-      "name": "贝莱德",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "AXP": {
-      "name": "美国运通",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "SCHW": {
-      "name": "嘉信理财",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "PGR": {
-      "name": "前进保险",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "TRV": {
-      "name": "旅行者保险",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CB": {
-      "name": "安达保险",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "AON": {
-      "name": "怡安",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "MRSH": {
-      "name": "威达信",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "TSLA": {
-      "name": "特斯拉",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "GM": {
-      "name": "通用汽车",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "F": {
-      "name": "福特汽车",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "NKE": {
-      "name": "耐克",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "LULU": {
-      "name": "露露乐蒙",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "RL": {
-      "name": "拉夫劳伦",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "MCD": {
-      "name": "麦当劳",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "SBUX": {
-      "name": "星巴克",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "BKNG": {
-      "name": "缤客控股",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "RCL": {
-      "name": "皇家加勒比邮轮",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "AMZN": {
-      "name": "亚马逊",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": true,
-      "sp500": true
-    },
-    "HD": {
-      "name": "家得宝",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "LOW": {
-      "name": "劳氏",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "TJX": {
-      "name": "TJX零售集团",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "UNH": {
-      "name": "联合健康",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "ISRG": {
-      "name": "直觉外科",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "ABT": {
-      "name": "雅培",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CVS": {
-      "name": "西维斯健康",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "SYK": {
-      "name": "史赛克",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "LLY": {
-      "name": "礼来",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "JNJ": {
-      "name": "强生",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "ABBV": {
-      "name": "艾伯维",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "MRK": {
-      "name": "默沙东",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "TMO": {
-      "name": "赛默飞世尔",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "DHR": {
-      "name": "丹纳赫",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "PFE": {
-      "name": "辉瑞",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "AMGN": {
-      "name": "安进",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "BMY": {
-      "name": "百时美施贵宝",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "GE": {
-      "name": "通用电气航空航天",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "CAT": {
-      "name": "卡特彼勒",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "BA": {
-      "name": "波音",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "RTX": {
-      "name": "雷神技术",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "DE": {
-      "name": "迪尔",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "SPCX": {
-      "name": "太空探索技术公司",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "SPXC": {
-      "name": "SPX科技",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "WM": {
-      "name": "美国废物管理",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "ADP": {
-      "name": "自动数据处理",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "RSG": {
-      "name": "共和服务",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CTAS": {
-      "name": "信达思",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "UPS": {
-      "name": "联合包裹",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "UNP": {
-      "name": "联合太平洋",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "FDX": {
-      "name": "联邦快递",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CSX": {
-      "name": "CSX运输",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "WMT": {
-      "name": "沃尔玛",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "COST": {
-      "name": "好市多",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "KR": {
-      "name": "克罗格",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "DG": {
-      "name": "达乐",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "DLTR": {
-      "name": "美元树",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "KO": {
-      "name": "可口可乐",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "PEP": {
-      "name": "百事可乐",
-      "nasdaq": true,
-      "nasdaq100": true,
-      "dow": false,
-      "sp500": true
-    },
-    "PM": {
-      "name": "菲利普莫里斯",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "MDLZ": {
-      "name": "亿滋国际",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "PG": {
-      "name": "宝洁",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CL": {
-      "name": "高露洁",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "KMB": {
-      "name": "金佰利",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CHD": {
-      "name": "丘奇和德怀特",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CLX": {
-      "name": "高乐氏",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "XOM": {
-      "name": "埃克森美孚",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CVX": {
-      "name": "雪佛龙",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": true,
-      "sp500": true
-    },
-    "COP": {
-      "name": "康菲石油",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "EOG": {
-      "name": "EOG能源",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "SLB": {
-      "name": "斯伦贝谢",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "OXY": {
-      "name": "西方石油",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "LIN": {
-      "name": "林德",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "SHW": {
-      "name": "宣伟",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "FCX": {
-      "name": "自由港麦克莫兰",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "NEM": {
-      "name": "纽蒙特",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "APD": {
-      "name": "空气产品",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "PLD": {
-      "name": "普洛斯",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "AMT": {
-      "name": "美国电塔",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "EQIX": {
-      "name": "易昆尼克斯",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "WELL": {
-      "name": "惠尔塔",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "O": {
-      "name": "不动产收益",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "CBRE": {
-      "name": "世邦魏理仕",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "JLL": {
-      "name": "仲量联行",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "NEE": {
-      "name": "新纪元能源",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "DUK": {
-      "name": "杜克能源",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "SO": {
-      "name": "南方公司",
-      "nasdaq": false,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "AEP": {
-      "name": "美国电力",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    },
-    "EXC": {
-      "name": "爱克斯龙",
-      "nasdaq": true,
-      "nasdaq100": false,
-      "dow": false,
-      "sp500": true
-    }
-  }
-}
+[
+  ["AAPL", "苹果", "4520", "信息技术", "技术硬件与设备", "45202030", "硬件、存储与外设"],
+  ["GOOG", "谷歌", "5020", "通信服务", "媒体与娱乐", "50203010", "互动媒体与服务"],
+  ["MSFT", "微软", "4510", "信息技术", "软件与服务", "45103020", "系统软件"],
+  ["NVDA", "英伟达", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["AMZN", "亚马逊", "2550", "可选消费", "可选消费经销与零售", "25503030", "综合零售与电商"],
+  ["AVGO", "博通", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["META", "Meta", "5020", "通信服务", "媒体与娱乐", "50203010", "互动媒体与服务"],
+  ["TSLA", "特斯拉", "2510", "可选消费", "汽车与零部件", "25102010", "汽车制造"],
+  ["BRK.B", "伯克希尔·哈撒韦", "4020", "金融", "金融服务", "40201030", "多元控股集团"],
+  ["LLY", "礼来", "3520", "医疗保健", "制药、生物技术与生命科学", "35202010", "制药"],
+  ["WMT", "沃尔玛", "3010", "日常消费", "日常消费经销与零售", "30101040", "日用百货零售"],
+  ["MU", "美光科技", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["V", "维萨", "4020", "金融", "金融服务", "40201060", "支付与交易处理"],
+  ["JPM", "摩根大通", "4010", "金融", "银行", "40101010", "多元化银行"],
+  ["AMD", "超威半导体", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["XOM", "埃克森美孚", "1010", "能源", "能源", "10102010", "综合油气"],
+  ["JNJ", "强生", "3520", "医疗保健", "制药、生物技术与生命科学", "35202010", "制药"],
+  ["MA", "万事达", "4020", "金融", "金融服务", "40201060", "支付与交易处理"],
+  ["CSCO", "思科", "4520", "信息技术", "技术硬件与设备", "45201020", "通信设备"],
+  ["ABBV", "艾伯维", "3520", "医疗保健", "制药、生物技术与生命科学", "35201010", "生物技术"],
+  ["PLTR", "帕兰提尔", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["COST", "好市多", "3010", "日常消费", "日常消费经销与零售", "30101040", "日用百货零售"],
+  ["PANW", "派拓网络", "4510", "信息技术", "软件与服务", "45103020", "系统软件"],
+  ["CVX", "雪佛龙", "1010", "能源", "能源", "10102010", "综合油气"],
+  ["PG", "宝洁", "3030", "日常消费", "家庭与个人用品", "30302010", "个人护理用品"],
+  ["KO", "可口可乐", "3020", "日常消费", "食品、饮料与烟草", "30201030", "软饮料"],
+  ["ORCL", "甲骨文", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["GE", "通用电气航空航天", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["MRK", "默沙东", "3520", "医疗保健", "制药、生物技术与生命科学", "35202010", "制药"],
+  ["HD", "家得宝", "2550", "可选消费", "可选消费经销与零售", "25504030", "家居建材零售"],
+  ["BAC", "美国银行", "4010", "金融", "银行", "40101010", "多元化银行"],
+  ["UNH", "联合健康", "3510", "医疗保健", "医疗设备与服务", "35102030", "管理式医保"],
+  ["INTC", "英特尔", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["ANET", "阿里斯塔网络", "4520", "信息技术", "技术硬件与设备", "45201020", "通信设备"],
+  ["PM", "菲利普莫里斯", "3020", "日常消费", "食品、饮料与烟草", "30203010", "烟草"],
+  ["RTX", "雷神技术", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["TMO", "赛默飞世尔", "3520", "医疗保健", "制药、生物技术与生命科学", "35203010", "生命科学工具与服务"],
+  ["CAT", "卡特彼勒", "2010", "工业", "资本货物", "20106010", "工程与重型机械"],
+  ["NFLX", "奈飞", "5020", "通信服务", "媒体与娱乐", "50202010", "影视与娱乐"],
+  ["IBM", "国际商业机器", "4510", "信息技术", "软件与服务", "45102010", "IT 咨询与服务"],
+  ["TXN", "德州仪器", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["CRWD", "CrowdStrike网络安全", "4510", "信息技术", "软件与服务", "45103020", "系统软件"],
+  ["MS", "摩根士丹利", "4020", "金融", "金融服务", "40203020", "投行与经纪"],
+  ["AMGN", "安进", "3520", "医疗保健", "制药、生物技术与生命科学", "35201010", "生物技术"],
+  ["WFC", "富国银行", "4010", "金融", "银行", "40101010", "多元化银行"],
+  ["GS", "高盛", "4020", "金融", "金融服务", "40203020", "投行与经纪"],
+  ["AMAT", "应用材料", "4530", "信息技术", "半导体与设备", "45301010", "半导体材料与设备"],
+  ["LIN", "林德", "1510", "原材料", "原材料", "15101040", "工业气体"],
+  ["DIS", "迪士尼", "5020", "通信服务", "媒体与娱乐", "50202010", "影视与娱乐"],
+  ["DELL", "戴尔", "4520", "信息技术", "技术硬件与设备", "45202030", "硬件、存储与外设"],
+  ["LRCX", "泛林集团", "4530", "信息技术", "半导体与设备", "45301010", "半导体材料与设备"],
+  ["GEV", "GE Vernova", "2010", "工业", "资本货物", "20104020", "重型电气设备"],
+  ["VZ", "威瑞森", "5010", "通信服务", "电信服务", "50101020", "综合电信服务"],
+  ["AXP", "美国运通", "4020", "金融", "金融服务", "40202010", "消费金融"],
+  ["GILD", "吉利德科学", "3520", "医疗保健", "制药、生物技术与生命科学", "35201010", "生物技术"],
+  ["MCD", "麦当劳", "2530", "可选消费", "消费者服务", "25301040", "餐饮连锁"],
+  ["WELL", "惠尔塔", "6010", "房地产", "权益房地产投资信托", "60105010", "医疗健康 REITs"],
+  ["APH", "安费诺", "4520", "信息技术", "技术硬件与设备", "45203015", "电子元器件"],
+  ["PEP", "百事可乐", "3020", "日常消费", "食品、饮料与烟草", "30201030", "软饮料"],
+  ["ABT", "雅培", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["C", "花旗集团", "4010", "金融", "银行", "40101010", "多元化银行"],
+  ["TMUS", "美国T-Mobile", "5010", "通信服务", "电信服务", "50102010", "无线电信服务"],
+  ["KLAC", "科磊", "4530", "信息技术", "半导体与设备", "45301010", "半导体材料与设备"],
+  ["QCOM", "高通", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["BLK", "贝莱德", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["NEE", "新纪元能源", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["ADI", "亚德诺半导体", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["DE", "迪尔", "2010", "工业", "资本货物", "20106015", "农业机械"],
+  ["UNP", "联合太平洋", "2030", "工业", "运输", "20304010", "铁路运输"],
+  ["DHR", "丹纳赫", "3520", "医疗保健", "制药、生物技术与生命科学", "35203010", "生命科学工具与服务"],
+  ["APP", "Applovin", "5020", "通信服务", "媒体与娱乐", "50201010", "广告营销"],
+  ["SCHW", "嘉信理财", "4020", "金融", "金融服务", "40203020", "投行与经纪"],
+  ["T", "美国电话电报", "5010", "通信服务", "电信服务", "50101020", "综合电信服务"],
+  ["COP", "康菲石油", "1010", "能源", "能源", "10102020", "油气勘探与生产"],
+  ["TJX", "TJX零售集团", "2550", "可选消费", "可选消费经销与零售", "25504010", "服装零售"],
+  ["PFE", "辉瑞", "3520", "医疗保健", "制药、生物技术与生命科学", "35202010", "制药"],
+  ["ISRG", "直觉外科", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["FTNT", "飞塔信息", "4510", "信息技术", "软件与服务", "45103020", "系统软件"],
+  ["MRVL", "迈威尔科技", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["LMT", "洛克希德马丁", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["CB", "安达保险", "4030", "金融", "保险", "40301040", "财产与意外险"],
+  ["STX", "希捷科技", "4520", "信息技术", "技术硬件与设备", "45202030", "硬件、存储与外设"],
+  ["SPGI", "标普全球", "4020", "金融", "金融服务", "40203040", "金融交易所与数据"],
+  ["WDC", "西部数据", "4520", "信息技术", "技术硬件与设备", "45202030", "硬件、存储与外设"],
+  ["VRTX", "福泰制药", "3520", "医疗保健", "制药、生物技术与生命科学", "35201010", "生物技术"],
+  ["ACN", "埃森哲", "4510", "信息技术", "软件与服务", "45102010", "IT 咨询与服务"],
+  ["PGR", "前进保险", "4030", "金融", "保险", "40301040", "财产与意外险"],
+  ["ETN", "伊顿", "2010", "工业", "资本货物", "20104010", "电气零部件与设备"],
+  ["MO", "奥驰亚", "3020", "日常消费", "食品、饮料与烟草", "30203010", "烟草"],
+  ["BA", "波音", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["PLD", "普洛斯", "6010", "房地产", "权益房地产投资信托", "60102510", "工业 REITs"],
+  ["MCK", "麦克森", "3510", "医疗保健", "医疗设备与服务", "35102010", "医疗分销"],
+  ["UBER", "优步", "2030", "工业", "运输", "20304040", "陆路客运与出行"],
+  ["ADP", "自动数据处理", "2020", "工业", "商业与专业服务", "20202010", "人力资源服务"],
+  ["CRM", "赛富时", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["LOW", "劳氏", "2550", "可选消费", "可选消费经销与零售", "25504030", "家居建材零售"],
+  ["SBUX", "星巴克", "2530", "可选消费", "消费者服务", "25301040", "餐饮连锁"],
+  ["PH", "派克汉尼汾", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["MDT", "美敦力", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["BMY", "百时美施贵宝", "3520", "医疗保健", "制药、生物技术与生命科学", "35202010", "制药"],
+  ["CME", "芝加哥商品交易所", "4020", "金融", "金融服务", "40203040", "金融交易所与数据"],
+  ["SYK", "史赛克", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["BKNG", "缤客控股", "2530", "可选消费", "消费者服务", "25301020", "酒店、度假与邮轮"],
+  ["NEM", "纽蒙特", "1510", "原材料", "原材料", "15104030", "黄金开采"],
+  ["SO", "南方公司", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["REGN", "再生元制药公司", "3520", "医疗保健", "制药、生物技术与生命科学", "35201010", "生物技术"],
+  ["ABNB", "爱彼迎", "2530", "可选消费", "消费者服务", "25301020", "酒店、度假与邮轮"],
+  ["HCA", "HCA医疗", "3510", "医疗保健", "医疗设备与服务", "35102020", "医疗机构"],
+  ["EQIX", "易昆尼克斯", "6010", "房地产", "权益房地产投资信托", "60108050", "数据中心 REITs"],
+  ["MAR", "万豪酒店", "2530", "可选消费", "消费者服务", "25301020", "酒店、度假与邮轮"],
+  ["COF", "第一资本信贷", "4020", "金融", "金融服务", "40202010", "消费金融"],
+  ["GD", "通用动力", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["CVS", "西维斯健康", "3510", "医疗保健", "医疗设备与服务", "35102015", "医疗服务"],
+  ["VLO", "瓦莱罗能源", "1010", "能源", "能源", "10102030", "油气炼化与销售"],
+  ["MRSH", "威达信", "4030", "金融", "保险", "40301010", "保险经纪"],
+  ["ICE", "洲际交易所", "4020", "金融", "金融服务", "40203040", "金融交易所与数据"],
+  ["MRNA", "莫德纳", "3520", "医疗保健", "制药、生物技术与生命科学", "35201010", "生物技术"],
+  ["DUK", "杜克能源", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["PWR", "广达服务", "2010", "工业", "资本货物", "20103010", "建筑与工程"],
+  ["MPC", "马拉松石油", "1010", "能源", "能源", "10102030", "油气炼化与销售"],
+  ["SNDK", "闪迪", "4520", "信息技术", "技术硬件与设备", "45202030", "硬件、存储与外设"],
+  ["HWM", "Howmet Aerospace Inc.", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["CEG", "星座能源", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["PSX", "Phillips 66", "1010", "能源", "能源", "10102030", "油气炼化与销售"],
+  ["UPS", "联合包裹", "2030", "工业", "运输", "20301010", "航空货运与物流"],
+  ["CMCSA", "康卡斯特", "5020", "通信服务", "媒体与娱乐", "50201030", "有线与卫星电视"],
+  ["MMM", "3M Company", "2010", "工业", "资本货物", "20105010", "综合工业集团"],
+  ["WM", "美国废物管理", "2020", "工业", "商业与专业服务", "20201050", "环保与设施服务"],
+  ["BNY", "纽约梅隆银行", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["AMT", "美国电塔", "6010", "房地产", "权益房地产投资信托", "60108020", "通信铁塔 REITs"],
+  ["MSI", "摩托罗拉解决方案", "4520", "信息技术", "技术硬件与设备", "45201020", "通信设备"],
+  ["WMB", "威廉姆斯", "1010", "能源", "能源", "10102040", "油气储运"],
+  ["GLW", "康宁", "4520", "信息技术", "技术硬件与设备", "45203015", "电子元器件"],
+  ["BX", "黑石", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["CSX", "CSX运输", "2030", "工业", "运输", "20304010", "铁路运输"],
+  ["CTAS", "信达思", "2020", "工业", "商业与专业服务", "20201070", "综合商业支持"],
+  ["EMR", "艾默生电气", "2010", "工业", "资本货物", "20104010", "电气零部件与设备"],
+  ["MNST", "怪物饮料", "3020", "日常消费", "食品、饮料与烟草", "30201030", "软饮料"],
+  ["TT", "特灵科技", "2010", "工业", "资本货物", "20102010", "建筑产品"],
+  ["ECL", "艺康集团", "1510", "原材料", "原材料", "15101050", "特种化工"],
+  ["JCI", "江森自控", "2010", "工业", "资本货物", "20102010", "建筑产品"],
+  ["KKR", "Kkr & Co. Inc.", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["SHW", "宣伟", "1510", "原材料", "原材料", "15101050", "特种化工"],
+  ["ELV", "Elevance Health, Inc.", "3510", "医疗保健", "医疗设备与服务", "35102030", "管理式医保"],
+  ["MCO", "穆迪", "4020", "金融", "金融服务", "40203040", "金融交易所与数据"],
+  ["USB", "美国合众银行", "4010", "金融", "银行", "40101010", "多元化银行"],
+  ["NOW", "ServiceNow企业软件", "4510", "信息技术", "软件与服务", "45103020", "系统软件"],
+  ["RCL", "皇家加勒比邮轮", "2530", "可选消费", "消费者服务", "25301020", "酒店、度假与邮轮"],
+  ["NOC", "诺斯罗普格鲁曼", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["ADBE", "奥多比", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["SNPS", "新思科技", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["MDLZ", "亿滋国际", "3020", "日常消费", "食品、饮料与烟草", "30202030", "包装食品与肉类"],
+  ["PNC", "PNC金融服务", "4010", "金融", "银行", "40101010", "多元化银行"],
+  ["ITW", "伊利诺伊机械", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["HLT", "希尔顿酒店", "2530", "可选消费", "消费者服务", "25301020", "酒店、度假与邮轮"],
+  ["TRV", "旅行者保险", "4030", "金融", "保险", "40301040", "财产与意外险"],
+  ["GM", "通用汽车", "2510", "可选消费", "汽车与零部件", "25102010", "汽车制造"],
+  ["DASH", "Doordash, Inc.", "2530", "可选消费", "消费者服务", "25302020", "专业消费服务"],
+  ["CDNS", "铿腾电子", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["EOG", "EOG能源", "1010", "能源", "能源", "10102020", "油气勘探与生产"],
+  ["CL", "高露洁", "3030", "日常消费", "家庭与个人用品", "30301010", "家居日化用品"],
+  ["KMI", "金德尔摩根", "1010", "能源", "能源", "10102040", "油气储运"],
+  ["RSG", "共和服务", "2020", "工业", "商业与专业服务", "20201050", "环保与设施服务"],
+  ["INTU", "财捷", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["NSC", "诺福克南方", "2030", "工业", "运输", "20304010", "铁路运输"],
+  ["HON", "霍尼韦尔", "2010", "工业", "资本货物", "20105010", "综合工业集团"],
+  ["AJG", "亚瑟加拉格尔", "4030", "金融", "保险", "40301010", "保险经纪"],
+  ["FCX", "自由港麦克莫兰", "1510", "原材料", "原材料", "15104025", "铜矿开采"],
+  ["FDX", "联邦快递", "2030", "工业", "运输", "20301010", "航空货运与物流"],
+  ["SPG", "西蒙地产", "6010", "房地产", "权益房地产投资信托", "60107010", "零售商业 REITs"],
+  ["ORLY", "奥莱利", "2550", "可选消费", "可选消费经销与零售", "25504050", "汽车零售"],
+  ["TGT", "塔吉特", "3010", "日常消费", "日常消费经销与零售", "30101040", "日用百货零售"],
+  ["VRT", "维谛技术", "2010", "工业", "资本货物", "20104010", "电气零部件与设备"],
+  ["DDOG", "Datadog, Inc.", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["TDG", "Transdigm Group Incorporated", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["URI", "联合租赁", "2010", "工业", "资本货物", "20107010", "工业贸易与分销"],
+  ["MPWR", "美国芯源", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["AON", "怡安", "4030", "金融", "保险", "40301010", "保险经纪"],
+  ["CI", "信诺", "3510", "医疗保健", "医疗设备与服务", "35102015", "医疗服务"],
+  ["SLB", "斯伦贝谢", "1010", "能源", "能源", "10101020", "油气设备与服务"],
+  ["COR", "Cencora, Inc.", "3510", "医疗保健", "医疗设备与服务", "35102010", "医疗分销"],
+  ["HOOD", "Robinhood Markets, Inc.", "4020", "金融", "金融服务", "40203020", "投行与经纪"],
+  ["AEP", "美国电力", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["APO", "阿波罗全球管理", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["BSX", "波士顿科学", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["TRGP", "Targa Resources, Inc.", "1010", "能源", "能源", "10102040", "油气储运"],
+  ["NXPI", "恩智浦", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["GWW", "固安捷", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["HPE", "慧与", "4520", "信息技术", "技术硬件与设备", "45202030", "硬件、存储与外设"],
+  ["DLR", "数字房地产信托公司", "6010", "房地产", "权益房地产投资信托", "60108050", "数据中心 REITs"],
+  ["APD", "空气产品", "1510", "原材料", "原材料", "15101040", "工业气体"],
+  ["ALL", "好事达", "4030", "金融", "保险", "40301040", "财产与意外险"],
+  ["CAH", "卡地纳健康", "3510", "医疗保健", "医疗设备与服务", "35102010", "医疗分销"],
+  ["LNG", "Cheniere Energy, Inc.", "1010", "能源", "能源", "10102040", "油气储运"],
+  ["NDAQ", "纳斯达克", "4020", "金融", "金融服务", "40203040", "金融交易所与数据"],
+  ["KMB", "金佰利", "3030", "日常消费", "家庭与个人用品", "30301010", "家居日化用品"],
+  ["TEL", "泰科电子", "4520", "信息技术", "技术硬件与设备", "45203020", "电子制造服务"],
+  ["BE", "Bloom Energy", "2010", "工业", "资本货物", "20104010", "电气零部件与设备"],
+  ["CMI", "康明斯", "2010", "工业", "资本货物", "20106010", "工程与重型机械"],
+  ["NUE", "纽柯钢铁", "1510", "原材料", "原材料", "15104050", "钢铁"],
+  ["ROST", "罗斯百货", "2550", "可选消费", "可选消费经销与零售", "25504010", "服装零售"],
+  ["PSA", "公共存储公司", "6010", "房地产", "权益房地产投资信托", "60108040", "自助仓储 REITs"],
+  ["EW", "爱德华生命科学", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["FAST", "快扣", "2010", "工业", "资本货物", "20107010", "工业贸易与分销"],
+  ["OKE", "欧尼克(万欧卡)", "1010", "能源", "能源", "10102040", "油气储运"],
+  ["D", "道明尼资源", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["CRH", "CRH水泥", "1510", "原材料", "原材料", "15102010", "建筑材料"],
+  ["CVNA", "Carvana Co.", "2550", "可选消费", "可选消费经销与零售", "25504050", "汽车零售"],
+  ["MET", "大都会人寿", "4030", "金融", "保险", "40301020", "人寿与健康保险"],
+  ["BDX", "碧迪医疗", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["IDXX", "爱德士", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["AFL", "美国家庭寿险", "4030", "金融", "保险", "40301020", "人寿与健康保险"],
+  ["LITE", "Lumentum", "4520", "信息技术", "技术硬件与设备", "45201020", "通信设备"],
+  ["O", "不动产收益", "6010", "房地产", "权益房地产投资信托", "60107010", "零售商业 REITs"],
+  ["PCAR", "帕卡", "2010", "工业", "资本货物", "20106010", "工程与重型机械"],
+  ["DAL", "达美航空", "2030", "工业", "运输", "20302010", "客运航空"],
+  ["AME", "阿美特克", "2010", "工业", "资本货物", "20104010", "电气零部件与设备"],
+  ["HONA", "Honeywell Aerospace Inc.", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["GRMN", "佳明", "2520", "可选消费", "耐用消费品与服装", "25201010", "消费电子"],
+  ["VMRK", "Vivmark Residential", "6010", "房地产", "权益房地产投资信托", "60106010", "多户住宅 REITs"],
+  ["OXY", "西方石油", "1010", "能源", "能源", "10102020", "油气勘探与生产"],
+  ["KEYS", "是德科技", "4520", "信息技术", "技术硬件与设备", "45203010", "电子仪器设备"],
+  ["HUM", "哈门那", "3510", "医疗保健", "医疗设备与服务", "35102030", "管理式医保"],
+  ["A", "安捷伦科技", "3520", "医疗保健", "制药、生物技术与生命科学", "35203010", "生命科学工具与服务"],
+  ["SRE", "桑普拉能源", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["FANG", "Diamondback Energy, Inc.", "1010", "能源", "能源", "10102020", "油气勘探与生产"],
+  ["XEL", "埃克西尔能源", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["TFC", "Truist Financial Corporation", "4010", "金融", "银行", "40101010", "多元化银行"],
+  ["LHX", "L3哈里斯技术公司", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["ETR", "安特吉", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["F", "福特汽车", "2510", "可选消费", "汽车与零部件", "25102010", "汽车制造"],
+  ["COHR", "Coherent Corp.", "4520", "信息技术", "技术硬件与设备", "45203015", "电子元器件"],
+  ["VST", "瑞致达", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["DVN", "戴文能源", "1010", "能源", "能源", "10102020", "油气勘探与生产"],
+  ["NKE", "耐克", "2520", "可选消费", "耐用消费品与服装", "25203010", "服饰与奢侈品"],
+  ["VTR", "芬塔公司", "6010", "房地产", "权益房地产投资信托", "60105010", "医疗健康 REITs"],
+  ["WAB", "美国西屋制动", "2010", "工业", "资本货物", "20106010", "工程与重型机械"],
+  ["AZO", "汽车地带", "2550", "可选消费", "可选消费经销与零售", "25504050", "汽车零售"],
+  ["BKR", "贝克休斯", "1010", "能源", "能源", "10101020", "油气设备与服务"],
+  ["WAT", "沃特世", "3520", "医疗保健", "制药、生物技术与生命科学", "35203010", "生命科学工具与服务"],
+  ["KDP", "胡椒博士集团", "3020", "日常消费", "食品、饮料与烟草", "30201030", "软饮料"],
+  ["PYPL", "Paypal", "4020", "金融", "金融服务", "40201060", "支付与交易处理"],
+  ["P", "Everpure, Inc.", "4520", "信息技术", "技术硬件与设备", "45202030", "硬件、存储与外设"],
+  ["CMG", "奇波雷墨西哥烧烤", "2530", "可选消费", "消费者服务", "25301040", "餐饮连锁"],
+  ["FERG", "Ferguson Enterprises Inc.", "2010", "工业", "资本货物", "20107010", "工业贸易与分销"],
+  ["MSCI", "明晟", "4020", "金融", "金融服务", "40203040", "金融交易所与数据"],
+  ["LYV", "Live Nation Entertainment, Inc.", "5020", "通信服务", "媒体与娱乐", "50202010", "影视与娱乐"],
+  ["IQV", "艾昆纬", "3520", "医疗保健", "制药、生物技术与生命科学", "35203010", "生命科学工具与服务"],
+  ["EXC", "爱克斯龙", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["ADSK", "欧特克", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["VYLR", "Vylor Inc.", "3020", "日常消费", "食品、饮料与烟草", "30202010", "农产品与服务"],
+  ["YUM", "Yum! Brands", "2530", "可选消费", "消费者服务", "25301040", "餐饮连锁"],
+  ["BIIB", "渤健公司", "3520", "医疗保健", "制药、生物技术与生命科学", "35201010", "生物技术"],
+  ["XYZ", "Block, Inc.", "4020", "金融", "金融服务", "40201060", "支付与交易处理"],
+  ["VEEV", "Veeva Systems Inc.", "3510", "医疗保健", "医疗设备与服务", "35103010", "医疗科技"],
+  ["ROP", "儒博实业", "4520", "信息技术", "技术硬件与设备", "45203010", "电子仪器设备"],
+  ["RKT", "Rocket Companies, Inc.", "4020", "金融", "金融服务", "40201050", "抵押贷款金融"],
+  ["ROK", "罗克韦尔自动化", "2010", "工业", "资本货物", "20104010", "电气零部件与设备"],
+  ["SKYD", "Skydance Corporation", "5020", "通信服务", "媒体与娱乐", "50202010", "影视与娱乐"],
+  ["ED", "爱迪生联合电气", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["EBAY", "eBay", "2550", "可选消费", "可选消费经销与零售", "25503030", "综合零售与电商"],
+  ["STT", "道富银行", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["FITB", "五三银行", "4010", "金融", "银行", "40101015", "区域性银行"],
+  ["AMP", "阿莫斯莱斯金融", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["FOXA", "福克斯公司", "5020", "通信服务", "媒体与娱乐", "50201020", "广播电视"],
+  ["CARR", "开利全球", "2010", "工业", "资本货物", "20102010", "建筑产品"],
+  ["FIX", "美国舒适系统", "2010", "工业", "资本货物", "20103010", "建筑与工程"],
+  ["CCL", "嘉年华邮轮", "2530", "可选消费", "消费者服务", "25301020", "酒店、度假与邮轮"],
+  ["OKTA", "Okta, Inc.", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["KR", "克罗格", "3010", "日常消费", "日常消费经销与零售", "30101030", "食品零售"],
+  ["NTAP", "美国网存", "4520", "信息技术", "技术硬件与设备", "45202030", "硬件、存储与外设"],
+  ["CBRE", "世邦魏理仕", "6020", "房地产", "房地产管理与开发", "60201040", "房地产服务"],
+  ["MLM", "马丁-玛丽埃塔材料", "1510", "原材料", "原材料", "15102010", "建筑材料"],
+  ["PAYX", "沛齐", "2020", "工业", "商业与专业服务", "20202010", "人力资源服务"],
+  ["AIG", "美国国际集团", "4030", "金融", "保险", "40301030", "综合保险"],
+  ["WDAY", "Workday", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["TTWO", "Take-Two互动", "5020", "通信服务", "媒体与娱乐", "50202020", "互动游戏娱乐"],
+  ["CCI", "冠城国际", "6010", "房地产", "权益房地产投资信托", "60108020", "通信铁塔 REITs"],
+  ["CBOE", "芝加哥期权交易所", "4020", "金融", "金融服务", "40203040", "金融交易所与数据"],
+  ["WEC", "威州能源", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["SYY", "西斯科", "3010", "日常消费", "日常消费经销与零售", "30101020", "食品分销"],
+  ["PRU", "保德信金融", "4030", "金融", "保险", "40301020", "人寿与健康保险"],
+  ["CIEN", "Ciena科技", "4520", "信息技术", "技术硬件与设备", "45201020", "通信设备"],
+  ["EL", "雅诗兰黛", "3030", "日常消费", "家庭与个人用品", "30302010", "个人护理用品"],
+  ["PEG", "公务集团", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["IBKR", "盈透证券", "4020", "金融", "金融服务", "40203020", "投行与经纪"],
+  ["VMC", "火神材料", "1510", "原材料", "原材料", "15102010", "建筑材料"],
+  ["MCHP", "微芯科技", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["GEHC", "GE医疗", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["AXON", "Axon Enterprise, Inc.", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["ODFL", "Old Dominion Freight Line, Inc.", "2030", "工业", "运输", "20304030", "陆路货运"],
+  ["ILMN", "因美纳", "3520", "医疗保健", "制药、生物技术与生命科学", "35203010", "生命科学工具与服务"],
+  ["UAL", "联合大陆航空", "2030", "工业", "运输", "20302010", "客运航空"],
+  ["DHI", "霍顿房屋", "2520", "可选消费", "耐用消费品与服装", "25201030", "住宅建造"],
+  ["HSY", "好时", "3020", "日常消费", "食品、饮料与烟草", "30202030", "包装食品与肉类"],
+  ["SN", "尚科宁家", "2520", "可选消费", "耐用消费品与服装", "25201040", "家用电器"],
+  ["HIG", "美国哈特福德金融", "4030", "金融", "保险", "40301040", "财产与意外险"],
+  ["IRM", "铁山", "6010", "房地产", "权益房地产投资信托", "60108010", "特种 REITs"],
+  ["TER", "泰瑞达", "4530", "信息技术", "半导体与设备", "45301010", "半导体材料与设备"],
+  ["ZTS", "硕腾", "3520", "医疗保健", "制药、生物技术与生命科学", "35202010", "制药"],
+  ["RMD", "瑞思迈", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["MTD", "梅特勒-托利多", "3520", "医疗保健", "制药、生物技术与生命科学", "35203010", "生命科学工具与服务"],
+  ["ACGL", "艾奇资本", "4030", "金融", "保险", "40301040", "财产与意外险"],
+  ["EXR", "Extra Space Storage Inc", "6010", "房地产", "权益房地产投资信托", "60108040", "自助仓储 REITs"],
+  ["PCG", "太平洋煤气电力", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["WTW", "韦莱韬悦", "4030", "金融", "保险", "40301010", "保险经纪"],
+  ["IR", "英格索兰", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["CNC", "康西哥", "3510", "医疗保健", "医疗设备与服务", "35102030", "管理式医保"],
+  ["STLD", "Steel Dynamics, Inc.", "1510", "原材料", "原材料", "15104050", "钢铁"],
+  ["ROIV", "Roivant Sciences Ltd.", "3520", "医疗保健", "制药、生物技术与生命科学", "35201010", "生物技术"],
+  ["FLEX", "伟创力", "4520", "信息技术", "技术硬件与设备", "45203020", "电子制造服务"],
+  ["LH", "徕博科", "3510", "医疗保健", "医疗设备与服务", "35102015", "医疗服务"],
+  ["JBL", "捷普科技", "4520", "信息技术", "技术硬件与设备", "45203020", "电子制造服务"],
+  ["TDY", "Teledyne Technologies Incorporated", "4520", "信息技术", "技术硬件与设备", "45203010", "电子仪器设备"],
+  ["VRSN", "威瑞信", "4510", "信息技术", "软件与服务", "45102030", "互联网基础设施"],
+  ["AWK", "美国水务", "5510", "公用事业", "公用事业", "55104010", "水务公用事业"],
+  ["EQT", "EQT能源", "1010", "能源", "能源", "10102020", "油气勘探与生产"],
+  ["DG", "达乐", "3010", "日常消费", "日常消费经销与零售", "30101040", "日用百货零售"],
+  ["DXCM", "德康医疗", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["AEE", "阿曼瑞恩", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["EME", "Emcor Group, Inc.", "2010", "工业", "资本货物", "20103010", "建筑与工程"],
+  ["CPAY", "Corpay, Inc.", "4020", "金融", "金融服务", "40201060", "支付与交易处理"],
+  ["ARES", "Ares Management Corporation", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["ECHO", "回声星通信", "5010", "通信服务", "电信服务", "50102010", "无线电信服务"],
+  ["DGX", "奎斯特诊疗", "3510", "医疗保健", "医疗设备与服务", "35102015", "医疗服务"],
+  ["CPRT", "科帕特", "2020", "工业", "商业与专业服务", "20201070", "综合商业支持"],
+  ["RJF", "瑞杰金融", "4020", "金融", "金融服务", "40203020", "投行与经纪"],
+  ["ADM", "Archer Daniels Midland", "3020", "日常消费", "食品、饮料与烟草", "30202010", "农产品与服务"],
+  ["HPQ", "惠普", "4520", "信息技术", "技术硬件与设备", "45202030", "硬件、存储与外设"],
+  ["KHC", "卡夫亨氏", "3020", "日常消费", "食品、饮料与烟草", "30202030", "包装食品与肉类"],
+  ["CASY", "Caseys General Stores, Inc.", "3010", "日常消费", "日常消费经销与零售", "30101030", "食品零售"],
+  ["DTE", "DTE能源", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["VLTO", "Veralto Corp", "2020", "工业", "商业与专业服务", "20201050", "环保与设施服务"],
+  ["ATO", "ATMOS能源公司", "5510", "公用事业", "公用事业", "55102010", "燃气公用事业"],
+  ["NTRS", "北方信托", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["EXPE", "亿客行", "2530", "可选消费", "消费者服务", "25301020", "酒店、度假与邮轮"],
+  ["WRB", "WR柏克利", "4030", "金融", "保险", "40301040", "财产与意外险"],
+  ["CINF", "辛市金融", "4030", "金融", "保险", "40301040", "财产与意外险"],
+  ["DRI", "达登饭店", "2530", "可选消费", "消费者服务", "25301040", "餐饮连锁"],
+  ["VRSK", "Verisk分析", "2020", "工业", "商业与专业服务", "20202020", "研究与咨询服务"],
+  ["MTB", "美国制商银行", "4010", "金融", "银行", "40101015", "区域性银行"],
+  ["HBAN", "亨廷顿银行", "4010", "金融", "银行", "40101015", "区域性银行"],
+  ["DLTR", "美元树", "3010", "日常消费", "日常消费经销与零售", "30101040", "日用百货零售"],
+  ["TWLO", "Twilio Inc.", "4510", "信息技术", "软件与服务", "45103020", "系统软件"],
+  ["OTIS", "奥的斯", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["CTSH", "高知特", "4510", "信息技术", "软件与服务", "45102010", "IT 咨询与服务"],
+  ["CNP", "中点能源", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["FISV", "费哲金融服务", "4020", "金融", "金融服务", "40201060", "支付与交易处理"],
+  ["COIN", "Coinbase", "4020", "金融", "金融服务", "40203040", "金融交易所与数据"],
+  ["ON", "安森美半导体", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["FE", "第一能源", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["WST", "West Pharmaceutical Services, Inc.", "3510", "医疗保健", "医疗设备与服务", "35101020", "医疗耗材"],
+  ["VICI", "Vici Properties Inc.", "6010", "房地产", "权益房地产投资信托", "60103010", "酒店度假 REITs"],
+  ["ES", "能源方案", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["EXPD", "康捷国际物流", "2030", "工业", "运输", "20301010", "航空货运与物流"],
+  ["CHD", "丘奇和德怀特", "3030", "日常消费", "家庭与个人用品", "30301010", "家居日化用品"],
+  ["DOV", "都福集团", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["PPG", "PPG工业", "1510", "原材料", "原材料", "15101050", "特种化工"],
+  ["ULTA", "犹他美容", "2550", "可选消费", "可选消费经销与零售", "25504040", "专业零售"],
+  ["HAL", "哈里伯顿", "1010", "能源", "能源", "10101020", "油气设备与服务"],
+  ["FFIV", "F5", "4520", "信息技术", "技术硬件与设备", "45201020", "通信设备"],
+  ["TPR", "Tapestry, Inc.", "2520", "可选消费", "耐用消费品与服装", "25203010", "服饰与奢侈品"],
+  ["PPL", "宾州电力", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["EIX", "爱迪生国际", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["OMC", "宏盟集团", "5020", "通信服务", "媒体与娱乐", "50201010", "广告营销"],
+  ["BRO", "布朗保险经纪", "4030", "金融", "保险", "40301010", "保险经纪"],
+  ["STE", "思泰瑞医疗", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["GPN", "环汇有限公司", "4020", "金融", "金融服务", "40201060", "支付与交易处理"],
+  ["HUBB", "哈勃集团", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["CDW", "Cdw Corporation", "4520", "信息技术", "技术硬件与设备", "45203030", "科技分销商"],
+  ["CFG", "公民金融", "4010", "金融", "银行", "40101015", "区域性银行"],
+  ["INCY", "因塞特", "3520", "医疗保健", "制药、生物技术与生命科学", "35201010", "生物技术"],
+  ["NRG", "NRG Energy", "5510", "公用事业", "公用事业", "55105010", "独立发电商"],
+  ["STZ", "星座品牌", "3020", "日常消费", "食品、饮料与烟草", "30201020", "烈酒与葡萄酒"],
+  ["XYL", "赛莱默", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["Q", "Qnity Electronics, Inc.", "4530", "信息技术", "半导体与设备", "45301010", "半导体材料与设备"],
+  ["RL", "拉夫劳伦", "2520", "可选消费", "耐用消费品与服装", "25203010", "服饰与奢侈品"],
+  ["VTRS", "晖致", "3520", "医疗保健", "制药、生物技术与生命科学", "35202010", "制药"],
+  ["BR", "Broadridge 金融解决方案", "2020", "工业", "商业与专业服务", "20202030", "数据处理与外包"],
+  ["RDDT", "红迪网", "5020", "通信服务", "媒体与娱乐", "50203010", "互动媒体与服务"],
+  ["CMS", "CMS能源", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["LVS", "金沙集团", "2530", "可选消费", "消费者服务", "25301010", "博彩与娱乐场"],
+  ["TSN", "泰森食品", "3020", "日常消费", "食品、饮料与烟草", "30202030", "包装食品与肉类"],
+  ["L", "洛斯公司", "4030", "金融", "保险", "40301030", "综合保险"],
+  ["PTC", "Ptc Inc.", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["LUV", "西南航空", "2030", "工业", "运输", "20302010", "客运航空"],
+  ["PFG", "信安金融", "4030", "金融", "保险", "40301020", "人寿与健康保险"],
+  ["CHTR", "特许通讯", "5020", "通信服务", "媒体与娱乐", "50201030", "有线与卫星电视"],
+  ["PHM", "普得集团", "2520", "可选消费", "耐用消费品与服装", "25201030", "住宅建造"],
+  ["NI", "印北瓦电", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["JBHT", "JB亨特运输服务", "2030", "工业", "运输", "20304030", "陆路货运"],
+  ["RF", "地区金融", "4010", "金融", "银行", "40101015", "区域性银行"],
+  ["PKG", "美国包装公司", "1510", "原材料", "原材料", "15103020", "纸塑包装材料"],
+  ["WSM", "Williams-Sonoma, Inc.", "2550", "可选消费", "可选消费经销与零售", "25504060", "家居用品零售"],
+  ["SW", "Smurfit Westrock Plc", "1510", "原材料", "原材料", "15103020", "纸塑包装材料"],
+  ["TROW", "普信集团", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["EFX", "艾可菲", "2020", "工业", "商业与专业服务", "20202020", "研究与咨询服务"],
+  ["ZBH", "齐默巴奥米特控股", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["DD", "杜邦", "2010", "工业", "资本货物", "20105010", "综合工业集团"],
+  ["SBAC", "SBA通信公司", "6010", "房地产", "权益房地产投资信托", "60108020", "通信铁塔 REITs"],
+  ["SYF", "Synchrony Financial", "4020", "金融", "金融服务", "40202010", "消费金融"],
+  ["EXE", "Expand Energy Corporation", "1010", "能源", "能源", "10102020", "油气勘探与生产"],
+  ["EVRG", "Evergy, Inc.", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["IFF", "国际香料香精", "1510", "原材料", "原材料", "15101050", "特种化工"],
+  ["GEN", "Gen Digital Inc.", "4510", "信息技术", "软件与服务", "45103020", "系统软件"],
+  ["FTV", "Fortive Corporation", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["BBY", "百思买", "2550", "可选消费", "可选消费经销与零售", "25504020", "电脑与电子零售"],
+  ["TPL", "Texas Pacific Land Corporation", "1010", "能源", "能源", "10102020", "油气勘探与生产"],
+  ["KEY", "科凯国际", "4010", "金融", "银行", "40101015", "区域性银行"],
+  ["AMCR", "Amcor Plc", "1510", "原材料", "原材料", "15103020", "纸塑包装材料"],
+  ["TSCO", "拖拉机供应公司", "2550", "可选消费", "可选消费经销与零售", "25504040", "专业零售"],
+  ["DOW", "陶氏化学", "1510", "原材料", "原材料", "15101010", "基础化工"],
+  ["FDXF", "Fedex Freight Holding Company, Inc.", "2030", "工业", "运输", "20304030", "陆路货运"],
+  ["LNT", "美国联合能源", "5510", "公用事业", "公用事业", "55101010", "电力公用事业"],
+  ["ROL", "Rollins, Inc.", "2020", "工业", "商业与专业服务", "20201050", "环保与设施服务"],
+  ["SWKS", "思佳讯", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["SMCI", "超微电脑", "4520", "信息技术", "技术硬件与设备", "45202030", "硬件、存储与外设"],
+  ["SNA", "实耐宝", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["ESS", "埃塞克斯信托", "6010", "房地产", "权益房地产投资信托", "60106010", "多户住宅 REITs"],
+  ["NDSN", "诺信", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["RVTY", "Revvity, Inc.", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["CRL", "查尔斯河实验室", "3520", "医疗保健", "制药、生物技术与生命科学", "35203010", "生命科学工具与服务"],
+  ["J", "雅各布工程", "2010", "工业", "资本货物", "20103010", "建筑与工程"],
+  ["AKAM", "阿克迈", "4510", "信息技术", "软件与服务", "45102030", "互联网基础设施"],
+  ["CHRW", "罗宾逊物流", "2030", "工业", "运输", "20301010", "航空货运与物流"],
+  ["LDOS", "Leidos Holdings, Inc.", "2020", "工业", "商业与专业服务", "20201070", "综合商业支持"],
+  ["IEX", "Idex Corporation", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["BG", "邦吉", "3020", "日常消费", "食品、饮料与烟草", "30202010", "农产品与服务"],
+  ["BALL", "鲍尔包装", "1510", "原材料", "原材料", "15103010", "金属与玻璃容器"],
+  ["KIM", "金科", "6010", "房地产", "权益房地产投资信托", "60107010", "零售商业 REITs"],
+  ["GIS", "通用磨坊", "3020", "日常消费", "食品、饮料与烟草", "30202030", "包装食品与肉类"],
+  ["GPC", "Genuine Parts", "2550", "可选消费", "可选消费经销与零售", "25501010", "消费品分销"],
+  ["TKO", "Tko Group Holdings, Inc.", "5020", "通信服务", "媒体与娱乐", "50202010", "影视与娱乐"],
+  ["HST", "美国豪斯特酒店", "6010", "房地产", "权益房地产投资信托", "60103010", "酒店度假 REITs"],
+  ["INVH", "Invitation Homes Inc.", "6010", "房地产", "权益房地产投资信托", "60106020", "独栋住宅 REITs"],
+  ["TYL", "泰勒科技", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["CF", "CF工业控股", "1510", "原材料", "原材料", "15101030", "化肥与农化"],
+  ["FSLR", "第一太阳能", "4530", "信息技术", "半导体与设备", "45301020", "半导体"],
+  ["BEN", "富兰克林邓普顿", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["IP", "国际纸业", "1510", "原材料", "原材料", "15103020", "纸塑包装材料"],
+  ["ALLE", "Allegion Plc", "2010", "工业", "资本货物", "20102010", "建筑产品"],
+  ["ZBRA", "斑马技术", "4520", "信息技术", "技术硬件与设备", "45203010", "电子仪器设备"],
+  ["SOLV", "Solventum Corporation", "3510", "医疗保健", "医疗设备与服务", "35103010", "医疗科技"],
+  ["LYB", "利安德巴塞尔", "1510", "原材料", "原材料", "15101050", "特种化工"],
+  ["SWK", "美国史丹利公司", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["HAS", "孩之宝", "2520", "可选消费", "耐用消费品与服装", "25202010", "休闲用品"],
+  ["LEN", "莱纳建筑", "2520", "可选消费", "耐用消费品与服装", "25201030", "住宅建造"],
+  ["AIZ", "安信龙保险", "4030", "金融", "保险", "40301030", "综合保险"],
+  ["MAS", "马斯科", "2010", "工业", "资本货物", "20102010", "建筑产品"],
+  ["EG", "Everest Group, Ltd.", "4030", "金融", "保险", "40301050", "再保险"],
+  ["DOC", "Healthpeak Properties, Inc.", "6010", "房地产", "权益房地产投资信托", "60105010", "医疗健康 REITs"],
+  ["NWSA", "新闻集团", "5020", "通信服务", "媒体与娱乐", "50201040", "出版传媒"],
+  ["MAA", "MAA房产信托", "6010", "房地产", "权益房地产投资信托", "60106010", "多户住宅 REITs"],
+  ["GNRC", "Generac控股", "2010", "工业", "资本货物", "20104020", "重型电气设备"],
+  ["APA", "阿帕奇石油", "1010", "能源", "能源", "10102020", "油气勘探与生产"],
+  ["TXT", "德事隆", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["WY", "惠好", "6010", "房地产", "权益房地产投资信托", "60108030", "林地 REITs"],
+  ["SJM", "斯马克", "3020", "日常消费", "食品、饮料与烟草", "30202030", "包装食品与肉类"],
+  ["BAX", "百特国际", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["FICO", "Fair Isaac Corporation", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["REG", "Regency Centers Corporation", "6010", "房地产", "权益房地产投资信托", "60107010", "零售商业 REITs"],
+  ["TRMB", "天宝导航公司", "4510", "信息技术", "软件与服务", "45103010", "应用软件"],
+  ["AVY", "艾利丹尼森", "1510", "原材料", "原材料", "15103020", "纸塑包装材料"],
+  ["ERIE", "伊瑞保险", "4030", "金融", "保险", "40301010", "保险经纪"],
+  ["MKC", "味好美", "3020", "日常消费", "食品、饮料与烟草", "30202030", "包装食品与肉类"],
+  ["CSGP", "科斯塔", "6020", "房地产", "房地产管理与开发", "60201040", "房地产服务"],
+  ["FIS", "繁德信息技术", "4020", "金融", "金融服务", "40201060", "支付与交易处理"],
+  ["NVR", "Nvr, Inc.", "2520", "可选消费", "耐用消费品与服装", "25201030", "住宅建造"],
+  ["CLX", "高乐氏", "3030", "日常消费", "家庭与个人用品", "30301010", "家居日化用品"],
+  ["BF.B", "百富门", "3020", "日常消费", "食品、饮料与烟草", "30201020", "烈酒与葡萄酒"],
+  ["HII", "亨廷顿英格尔斯工业", "2010", "工业", "资本货物", "20101010", "航空航天与国防"],
+  ["DPZ", "达美乐比萨", "2530", "可选消费", "消费者服务", "25301040", "餐饮连锁"],
+  ["IVZ", "景顺", "4020", "金融", "金融服务", "40203010", "资产管理与托管"],
+  ["UDR", "UDR不动产信托", "6010", "房地产", "权益房地产投资信托", "60106010", "多户住宅 REITs"],
+  ["LII", "雷诺士", "2010", "工业", "资本货物", "20102010", "建筑产品"],
+  ["PNW", "西帕纳卡资本", "5510", "公用事业", "公用事业", "55103010", "综合公用事业"],
+  ["GDDY", "Godaddy Inc.", "4510", "信息技术", "软件与服务", "45102030", "互联网基础设施"],
+  ["UHS", "环球健康", "3510", "医疗保健", "医疗设备与服务", "35102020", "医疗机构"],
+  ["COO", "库珀医疗", "3510", "医疗保健", "医疗设备与服务", "35101020", "医疗耗材"],
+  ["JKHY", "杰克亨利", "4020", "金融", "金融服务", "40201060", "支付与交易处理"],
+  ["IT", "加特纳", "4510", "信息技术", "软件与服务", "45102010", "IT 咨询与服务"],
+  ["FDS", "慧甚", "4020", "金融", "金融服务", "40203040", "金融交易所与数据"],
+  ["GL", "Globe Life Inc.", "4030", "金融", "保险", "40301020", "人寿与健康保险"],
+  ["PNR", "滨特尔", "2010", "工业", "资本货物", "20106020", "工业机械与零部件"],
+  ["DVA", "德维特", "3510", "医疗保健", "医疗设备与服务", "35102015", "医疗服务"],
+  ["LULU", "露露乐蒙", "2520", "可选消费", "耐用消费品与服装", "25203010", "服饰与奢侈品"],
+  ["ALGN", "艾利科技", "3510", "医疗保健", "医疗设备与服务", "35101020", "医疗耗材"],
+  ["HRL", "荷美尔食品", "3020", "日常消费", "食品、饮料与烟草", "30202030", "包装食品与肉类"],
+  ["BXP", "波士顿物产", "6010", "房地产", "权益房地产投资信托", "60104010", "写字楼 REITs"],
+  ["DECK", "Deckers Outdoor Corporation", "2520", "可选消费", "耐用消费品与服装", "25203020", "鞋类"],
+  ["CPT", "卡姆登物业信托", "6010", "房地产", "权益房地产投资信托", "60106010", "多户住宅 REITs"],
+  ["PODD", "银休特", "3510", "医疗保健", "医疗设备与服务", "35101010", "医疗设备"],
+  ["ALB", "雅保", "1510", "原材料", "原材料", "15101050", "特种化工"],
+  ["HSIC", "亨利香恩服务", "3510", "医疗保健", "医疗设备与服务", "35102010", "医疗分销"],
+  ["FRT", "FRT信托", "6010", "房地产", "权益房地产投资信托", "60107010", "零售商业 REITs"],
+  ["NCLH", "挪威邮轮", "2530", "可选消费", "消费者服务", "25301020", "酒店、度假与邮轮"],
+  ["MGM", "美高梅", "2530", "可选消费", "消费者服务", "25301010", "博彩与娱乐场"],
+  ["WYNN", "永利度假村", "2530", "可选消费", "消费者服务", "25301010", "博彩与娱乐场"],
+  ["AOS", "A.O.史密斯", "2010", "工业", "资本货物", "20102010", "建筑产品"],
+  ["APTV", "Aptiv Plc", "2510", "可选消费", "汽车与零部件", "25101010", "汽车零部件"]
+]
