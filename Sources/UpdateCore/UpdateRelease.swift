@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 public enum UpdateTrust {
-    public static let publicKey = "WM41UwJkzAwssbhu5/iizkOuaPXDj1QDgrdI4/R4q0M="
+    public static let publicKey = "mkoQwqrmaIzoaeLt7yWKfWTF/eS4HwNft2txgp7K2dA="
 }
 
 public struct UpdateRelease: Codable, Equatable, Sendable {

@@ -32,8 +32,8 @@ VERIFY_DIR="$(mktemp -d "$PORTFOLIO_DIST_DIR/verify.XXXXXX")"
 ditto -x -k "$ARCHIVE" "$VERIFY_DIR"
 VERIFIED_APP="$VERIFY_DIR/浪理财.app"
 codesign --verify --deep --strict --verbose=2 "$VERIFIED_APP"
-lipo -verify_arch arm64 x86_64 "$VERIFIED_APP/Contents/MacOS/MacPortfolioDashboard"
-lipo -verify_arch arm64 x86_64 "$VERIFIED_APP/Contents/MacOS/MacUpdateInstaller"
+lipo "$VERIFIED_APP/Contents/MacOS/MacPortfolioDashboard" -verify_arch arm64 x86_64
+lipo "$VERIFIED_APP/Contents/MacOS/MacUpdateInstaller" -verify_arch arm64 x86_64
 "$VERIFIED_APP/Contents/MacOS/MacPortfolioDashboard" --verify-heatmap-resources
 python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1])' "$VERIFY_DIR"
 cp "$PORTFOLIO_DIST_DIR/浪理财-$APP_VERSION.dmg" "$OUT/langlicai-macos-$APP_VERSION.dmg"
