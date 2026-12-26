@@ -607,6 +607,60 @@ final class PortfolioViewModel {
     var totalPnl: Double { totalAssets - totalCost }
     var totalPnlPct: Double { totalCost == 0 ? 0 : totalPnl / totalCost * 100 }
 
+    func portfolioAssetSnapshot(at capturedAt: Date = Date()) throws -> Data {
+        let positions = holdings.filter { $0.shares > 0 }
+        let holdings = positions.map { holding -> PortfolioAssetSnapshot.Position in
+            let market: String
+            switch holding.market {
+            case .us: market = "US"
+            case .chinaA: market = "CN"
+            case .hongKong: market = "HK"
+            }
+            let code = holding.code
+            let validCode = code.range(of: #"^(?:HK[0-9]{5}|[0-9]{6}|[A-Z][A-Z0-9.-]{0,19})$"#, options: .regularExpression) != nil
+            return PortfolioAssetSnapshot.Position(
+                market: market, symbol: code, currency: holding.currency.rawValue, quantity: holding.shares,
+                tencentQuoteCode: validCode ? TencentQuoteService.tencentCode(for: code) : nil
+            )
+        }
+        return try PortfolioAssetSnapshot.encode(
+            positions: holdings, cash: Dictionary(uniqueKeysWithValues: cashBalances.map { ($0.key.rawValue, $0.value) }),
+            reference: portfolioAssetReference(positions: positions, at: capturedAt),
+            capturedAt: capturedAt, extendedQuotes: quoteDataSourceMode == .automatic
+        )
+    }
+
+    private func portfolioAssetReference(positions: [Holding], at time: Date) -> PortfolioAssetSnapshot.Reference? {
+        guard !transactions.isEmpty else { return nil }
+        var amounts: [Currency: Decimal] = [:]
+        for (currency, amount) in cashBalances where amount != 0 {
+            guard let value = PortfolioAssetSnapshot.decimal(amount) else { return nil }
+            amounts[currency] = value
+        }
+        var oldestQuoteAt: Date?
+        for holding in positions {
+            guard let quote = displayQuote(for: holding.code), quote.availability != .stale,
+                  quote.sessionPhase != .manual, quote.sourceTime <= time.addingTimeInterval(300),
+                  quote.price > 0, let price = PortfolioAssetSnapshot.decimal(quote.price),
+                  let shares = PortfolioAssetSnapshot.decimal(holding.shares) else { return nil }
+            amounts[holding.currency, default: 0] += shares * price
+            let quoteTime = quote.pricedThrough ?? quote.sourceTime
+            oldestQuoteAt = min(oldestQuoteAt ?? quoteTime, quoteTime)
+        }
+        var amountCNY = amounts[.cny] ?? 0
+        var fxAt: Date?
+        for (currency, symbol) in [(Currency.usd, "USDCNY"), (.hkd, "HKDCNY")] {
+            guard let amount = amounts[currency], amount != 0 else { continue }
+            guard let quote = quotes[symbol], quote.availability != .stale, quote.price > 0,
+                  quote.sourceTime <= time.addingTimeInterval(300),
+                  let rate = PortfolioAssetSnapshot.decimal(quote.price) else { return nil }
+            amountCNY += amount * rate
+            fxAt = min(fxAt ?? quote.sourceTime, quote.sourceTime)
+        }
+        guard !amountCNY.isNaN else { return nil }
+        return PortfolioAssetSnapshot.Reference(amountCNY: amountCNY, oldestQuoteAt: oldestQuoteAt, fxAt: fxAt)
+    }
+
     func realizedGroupsByProfit() -> [PortfolioRealizedSaleGroup] {
         PortfolioRealizedSaleGroup.group(realizedSaleDetails).sorted { leftGroup, rightGroup in
             let left = leftGroup.pnl.map { valueInBaseCurrency($0, currency: leftGroup.id.currency) }

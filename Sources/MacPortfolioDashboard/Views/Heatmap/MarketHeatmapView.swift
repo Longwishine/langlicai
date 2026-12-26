@@ -18,6 +18,10 @@ struct MarketHeatmapView: View {
     @State private var hovered: String?
     @State private var hoverTask: Task<Void, Never>?
     @State private var pendingHover: String?
+    @State private var isSearching = false
+    @State private var searchText = ""
+    @State private var shareCopied = false
+    @State private var shareError: String?
     @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var colorScheme
 
@@ -138,6 +142,17 @@ struct MarketHeatmapView: View {
                                 .disabled(pauseQuotes)
                                 .help("刷新热力图行情")
                                 Button {
+                                    searchText = ""
+                                    isSearching = true
+                                } label: {
+                                    Label("搜索成分股", systemImage: "list.bullet.rectangle")
+                                }
+                                .help("搜索当前范围内的成分股")
+                                Button(action: copyShareCard) {
+                                    Label("分享热力图", systemImage: "square.and.arrow.up")
+                                }
+                                .disabled(filteredSymbols.isEmpty || personal && positionValues.isEmpty)
+                                Button {
                                     presentation.expand(in: NSApp.mainWindow, mode: .window)
                                 } label: {
                                     Label("窗口铺满", systemImage: "rectangle.inset.filled")
@@ -217,6 +232,16 @@ struct MarketHeatmapView: View {
         }
         .onChange(of: weight) { clearHover() }
         .onDisappear { clearHover() }
+        .sheet(isPresented: $isSearching) { stockSearch }
+        .popover(isPresented: $shareCopied) { ShareCopyConfirmationPopover() }
+        .alert("热力图分享未完成", isPresented: Binding(
+            get: { shareError != nil },
+            set: { if !$0 { shareError = nil } }
+        )) {
+            Button("好", role: .cancel) { shareError = nil }
+        } message: {
+            Text(shareError ?? "")
+        }
         .alert("智能时段", isPresented: $showSmartExplanation) {
             Button("知道了", role: .cancel) {}
         } message: {
@@ -407,8 +432,8 @@ struct MarketHeatmapView: View {
     }
 
     @ViewBuilder
-    private func map(size: CGSize) -> some View {
-        let fullWidth = size.width + (selection.current == nil ? 0 : panelWidth + panelGap)
+    private func map(size: CGSize, snapshot: Bool = false) -> some View {
+        let fullWidth = size.width + (snapshot || selection.current == nil ? 0 : panelWidth + panelGap)
         let bounds = CGRect(x: 0, y: 0, width: fullWidth, height: size.height)
         let scale = size.width / max(1, fullWidth)
         if !personal && store.catalog.stocks.isEmpty {
@@ -438,6 +463,114 @@ struct MarketHeatmapView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var stockSearch: some View {
+        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = filteredSymbols.filter {
+            term.isEmpty || $0.localizedCaseInsensitiveContains(term) || stockName($0).localizedCaseInsensitiveContains(term)
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("搜索成分股").font(.headline)
+                Spacer()
+                Button("关闭") { isSearching = false }.keyboardShortcut(.cancelAction)
+            }
+            TextField("输入证券代码或名称", text: $searchText)
+                .textFieldStyle(.roundedBorder)
+            if matches.isEmpty {
+                ContentUnavailableView.search(text: term)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(matches, id: \.self) { symbol in
+                            Button {
+                                isSearching = false
+                                openPanel(.stock(symbol))
+                            } label: {
+                                HStack {
+                                    HeatmapLogo(symbol: symbol).frame(width: 22, height: 22)
+                                    Text(stockName(symbol)).lineLimit(1)
+                                    Text(symbol).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                    if watchlist.contains(symbol) {
+                                        Image(systemName: "star.fill").foregroundStyle(.yellow)
+                                    }
+                                    Spacer()
+                                    Text(heatmapPercent(store.percent(symbol, period: period, smartMode: useSmart)))
+                                        .monospacedDigit()
+                                }
+                                .padding(7)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 430, height: 490)
+    }
+
+    private func copyShareCard() {
+        let symbols = personal ? positionValues.keys.sorted() : filteredSymbols
+        let moves = symbols.compactMap { store.percent($0, period: period, smartMode: useSmart) }
+        let up = moves.filter { $0 > 0 }.count
+        let flat = moves.filter { $0 == 0 }.count
+        let down = moves.filter { $0 < 0 }.count
+        let palette = DashboardPalette(colorScheme: colorScheme)
+        let time = store.refreshedAt ?? Date()
+        let path = industry.map { store.catalog.path(to: $0).map(\.title) } ?? []
+        let caption = ([scope.rawValue, period.rawValue, useSmart ? "智能时段" : "盘中"] + path + ["\(symbols.count) 只"])
+            .joined(separator: " · ")
+        let mapSize = CGSize(width: 492, height: 788)
+        let card = VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                if let brand = HoldingShareBrandArtwork.image {
+                    Image(decorative: brand, scale: 1).resizable().frame(width: 32, height: 32)
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                Text("市场热力图").font(.title2.bold())
+                Spacer()
+                Text(time.formatted(.dateTime.month().day().hour().minute())).font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack {
+                Text("上涨 \(up)").foregroundStyle(scheme == .american ? Color.green : Color.red)
+                Text("持平 \(flat)").foregroundStyle(.secondary)
+                Text("下跌 \(down)").foregroundStyle(scheme == .american ? Color.red : Color.green)
+                if symbols.count > moves.count {
+                    Text("待报价 \(symbols.count - moves.count)").foregroundStyle(.secondary)
+                }
+            }
+            .font(.caption.monospacedDigit())
+            map(size: mapSize, snapshot: true)
+                .frame(width: mapSize.width, height: mapSize.height, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+            HStack {
+                Text("浪理财 Langlicai").font(.caption.weight(.semibold))
+                Spacer()
+                Text(personal ? "面积按持仓市值" : weight.rawValue).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(24)
+        .frame(width: 540, height: 960, alignment: .top)
+        .background(palette.window)
+        .environment(\.colorScheme, colorScheme)
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = 2
+        do {
+            guard let image = renderer.cgImage,
+                  let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+                throw ShareClipboard.CopyError.invalidImage
+            }
+            try ShareClipboard.copyPNG(data)
+            shareCopied = true
+        } catch {
+            shareError = error.localizedDescription
         }
     }
 
@@ -606,6 +739,9 @@ struct MarketHeatmapView: View {
     @ViewBuilder
     private var mapCommands: some View {
         Divider()
+        if !filteredSymbols.isEmpty, !personal || !positionValues.isEmpty {
+            Button("分享热力图", systemImage: "square.and.arrow.up", action: copyShareCard)
+        }
         if route != nil {
             Button("返回上一级", systemImage: "chevron.left", action: navigateToParent)
         }

@@ -194,6 +194,15 @@ actor LedgerOneDriveClient {
         }
     }
 
+    func publishPortfolioSnapshot(_ snapshot: Data) async throws {
+        guard (1...Self.jsonLimit).contains(snapshot.count) else {
+            throw Failure(message: "持仓快照大小超出限制。")
+        }
+        let folderID = try await folder()
+        let path = "/me/drive/items/\(Self.escape(folderID)):/\(PortfolioAssetSnapshot.filename):/content"
+        let _: DriveItem = try await graphJSON(Self.graphURL(path), method: "PUT", body: snapshot)
+    }
+
     func download(_ item: Snapshot) async throws -> Data {
         let limit = OneDriveLedgerBackup.maximumArchiveSize
         guard item.isBackup, item.size.map({ (1...limit).contains($0) }) != false else {
