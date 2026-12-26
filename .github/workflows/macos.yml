@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_only && 'macos-15-intel' || 'macos-26' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_only && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 120
     permissions:
       contents: write
