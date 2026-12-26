@@ -23,6 +23,7 @@ struct ParityPreviewFixtureTests {
 
         let storage = output.appendingPathComponent("synthetic-model", isDirectory: true)
         try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: storage) }
         let emptySnapshot = PortfolioSnapshot(
             cash: 0,
             holdings: [],
