@@ -78,10 +78,24 @@ struct OneDriveLedgerTests {
         }
     }
 
-    @Test("Android 无法重放的现金透支不会生成云快照")
+    @Test("负现金和融资买入可以随 OneDrive 备份恢复")
+    func roundTripsFinancing() throws {
+        let ledger = [
+            PortfolioTransaction(sequence: 2, kind: .withdrawal, amount: 1.25),
+            PortfolioTransaction(sequence: 1, kind: .buy, symbol: "TEST", shares: 1, price: 75, amount: 75)
+        ]
+        let archive = try OneDriveLedgerBackup.make(ledger, forUpload: true)
+        let restored = try OneDriveLedgerBackup.restore(archive)
+        #expect(restored.map(\.amount) == [1.25, 75])
+        #expect(restored.map(\.kind) == [.withdrawal, .buy])
+    }
+
+    @Test("Android 无法重放的超量卖出不会生成云备份")
     func rejectsUnportableReplay() {
-        let ledger = [PortfolioTransaction(sequence: 1, kind: .deposit, amount: 1),
-                      PortfolioTransaction(sequence: 2, kind: .withdrawal, amount: 1.00000001)]
+        let ledger = [
+            PortfolioTransaction(sequence: 2, kind: .sell, symbol: "TEST", shares: 1.0000001, price: 10, amount: 10.000001),
+            PortfolioTransaction(sequence: 1, kind: .buy, symbol: "TEST", shares: 1, price: 10, amount: 10)
+        ]
         #expect(throws: OneDriveLedgerBackup.Failure.self) {
             try OneDriveLedgerBackup.make(ledger, forUpload: true)
         }

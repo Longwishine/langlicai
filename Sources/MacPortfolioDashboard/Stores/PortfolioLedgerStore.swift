@@ -155,9 +155,9 @@ struct PortfolioLedgerStore {
                 guard next.isFinite else { return false }
                 cashByCurrency[transaction.currency] = next
             case .withdrawal:
-                let available = cashByCurrency[transaction.currency, default: 0]
-                guard transaction.amount <= available + 0.000_001 else { return false }
-                cashByCurrency[transaction.currency] = available - transaction.amount
+                let next = cashByCurrency[transaction.currency, default: 0] - transaction.amount
+                guard next.isFinite else { return false }
+                cashByCurrency[transaction.currency] = next
             case .buy, .sell:
                 let normalizedSymbol = TradingMarket.normalizedSymbol(transaction.symbol)
                 guard !normalizedSymbol.isEmpty,
@@ -175,10 +175,11 @@ struct PortfolioLedgerStore {
                 }
 
                 if transaction.kind == .buy {
-                    let available = cashByCurrency[transaction.currency, default: 0]
-                    guard transaction.amount <= available + 0.000_001 else { return false }
-                    cashByCurrency[transaction.currency] = available - transaction.amount
-                    sharesBySymbol[normalizedSymbol, default: 0] += transaction.shares
+                    let nextCash = cashByCurrency[transaction.currency, default: 0] - transaction.amount
+                    let nextShares = sharesBySymbol[normalizedSymbol, default: 0] + transaction.shares
+                    guard nextCash.isFinite, nextShares.isFinite else { return false }
+                    cashByCurrency[transaction.currency] = nextCash
+                    sharesBySymbol[normalizedSymbol] = nextShares
                 } else {
                     let available = sharesBySymbol[normalizedSymbol, default: 0]
                     guard transaction.shares <= available + 0.000_001 else { return false }
