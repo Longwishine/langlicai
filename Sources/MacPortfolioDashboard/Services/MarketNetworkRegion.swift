@@ -71,6 +71,7 @@ actor ColdStartMarketNetworkProbe {
         defer { session.finishTasksAndInvalidate() }
         let region = await MarketNetworkRegion.detect(session: session)
         if Task.isCancelled { hasRun = false; return nil }
+        await MarketFeedActivity.shared.record(.region, region == .unknown ? .failed : .data)
         return region
     }
 }

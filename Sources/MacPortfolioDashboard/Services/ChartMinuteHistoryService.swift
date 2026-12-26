@@ -30,11 +30,18 @@ actor ChartMinuteHistoryService {
     private static func load(_ symbol: String, now: Date) async -> Series {
         let market = TradingMarket.inferred(from: symbol)
         let cutoff = now.addingTimeInterval(-7 * 86_400)
-        let tencent = (try? await TencentMinuteHistoryService().fetch(symbol: symbol, allowsHongKong: true)) ?? []
+        let tencent = (try? await MarketFeedActivity.track(
+            .chart, hasData: { !$0.isEmpty }, sourceTime: { $0.last?.timestamp }
+        ) { try await TencentMinuteHistoryService().fetch(symbol: symbol, allowsHongKong: true) }) ?? []
         let latest = latestSession(tencent.filter { $0.timestamp >= cutoff && $0.timestamp <= now }, market: market)
-        guard market == .us && (latest.isEmpty || (latest.count >= 10 && Set(latest.map(\.price)).count <= 1)),
-              let data = try? await fetchBaidu(symbol), !Task.isCancelled else { return Series(points: latest, source: "腾讯行情") }
-        let alternative = latestSession(BaiduExtendedQuote.regularMinutes(data, symbol: symbol, now: now), market: .us)
+        guard market == .us && (latest.isEmpty || (latest.count >= 10 && Set(latest.map(\.price)).count <= 1))
+        else { return Series(points: latest, source: "腾讯行情") }
+        let alternative = (try? await MarketFeedActivity.track(
+            .baiduMinutes, hasData: { !$0.isEmpty }, sourceTime: { $0.last?.timestamp }
+        ) {
+            let data = try await fetchBaidu(symbol)
+            return latestSession(BaiduExtendedQuote.regularMinutes(data, symbol: symbol, now: now), market: .us)
+        }) ?? []
         if let last = alternative.last,
            latest.last.map({ last.timestamp >= $0.timestamp.addingTimeInterval(-300) }) ?? true,
            latest.isEmpty || Set(alternative.map(\.price)).count > 1 {

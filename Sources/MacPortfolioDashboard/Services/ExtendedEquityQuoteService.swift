@@ -63,6 +63,7 @@ struct ExtendedEquityQuoteService {
                           let url = URL(string: "https://finance.pae.baidu.com/sapi/v1/quotation?financeType=\(kind)&market=us&code=\(symbol)&period=overnight&nightSource=\(source)&quoteMode=realtime"),
                           let data = await request(url, 3) else { break }
                     if let trade = BaiduExtendedQuote.overnightTrade(data, symbol: symbol, now: .now, regular: regular) {
+                        await MarketFeedActivity.shared.record(.baiduOvernight, .data, sourceTime: trade.sourceTime)
                         if trade.availability == .live { return trade }
                         if trade.sourceTime > (cachedBaidu?.sourceTime ?? .distantPast) { cachedBaidu = trade }
                     }
@@ -80,8 +81,14 @@ struct ExtendedEquityQuoteService {
                     guard let marketText = secid?.split(separator: ".").first, let market = Int(marketText),
                           let data = await request(url, 3) else { continue }
                     if let quote = EastmoneyExtendedQuote.parse(data, symbol: symbol, market: market, now: .now, regular: regular) {
+                        if let feed = MarketFeed.extended(sessionAtStart, eastmoney: true) {
+                            await MarketFeedActivity.shared.record(feed, .data)
+                        }
                         return quote
                     }
+                }
+                if !Task.isCancelled, let feed = MarketFeed.extended(sessionAtStart, eastmoney: true) {
+                    await MarketFeedActivity.shared.record(feed, .empty)
                 }
                 return nil
             },
@@ -97,7 +104,11 @@ struct ExtendedEquityQuoteService {
             ["BOATS:\(symbol)"] + (USSecurityIdentity.primaryTicker(for: symbol).map { [$0] }
                 ?? ["NASDAQ:\(symbol)", "NYSE:\(symbol)", "AMEX:\(symbol)"])
         }
-        guard let snapshots = try? await TradingViewOvernightService(session: session).fetch(tickers: tickers),
+        guard let snapshots = try? await MarketFeedActivity.track(
+            .boats, hasData: { $0.contains { $0.ticker.hasPrefix("BOATS:") } },
+            sourceTime: { $0.filter { $0.ticker.hasPrefix("BOATS:") }.map(\.time).max() },
+            action: { try await TradingViewOvernightService(session: session).fetch(tickers: tickers) }
+        ),
               USMarketHours.session() == .overnight else { return rows }
         var result = initial
         let now = Date()
@@ -119,9 +130,14 @@ struct ExtendedEquityQuoteService {
         guard session != .regular, !Task.isCancelled else { return nil }
         if session != .closed,
            let url = URL(string: "https://finance.pae.baidu.com/selfselect/getstockquotation?group=quotation_minute_us&market_type=us&code=\(symbol)&newFormat=1&all=1"),
-           let data = await request(url, 3), !Task.isCancelled, USMarketHours.session(at: now()) == session,
-           let quote = BaiduExtendedQuote.parse(data, symbol: symbol, now: now(), regular: regular) {
-            return quote
+           let feed = MarketFeed.extended(session, eastmoney: false) {
+            let data = await request(url, 3)
+            guard !Task.isCancelled, USMarketHours.session(at: now()) == session else { return nil }
+            if let data, let quote = BaiduExtendedQuote.parse(data, symbol: symbol, now: now(), regular: regular) {
+                await MarketFeedActivity.shared.record(feed, .data, sourceTime: quote.sourceTime)
+                return quote
+            }
+            await MarketFeedActivity.shared.record(feed, data == nil ? .failed : .empty)
         }
         if session != .closed, let quote = await readSupplemental(),
            !Task.isCancelled, USMarketHours.session(at: now()) == session { return quote }

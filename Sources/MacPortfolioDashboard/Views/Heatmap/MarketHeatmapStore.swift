@@ -40,6 +40,7 @@ final class MarketHeatmapStore {
         }
         var pending = ArraySlice(batches)
         var received = false
+        var sourceTime: Date?
         await withTaskGroup(of: [String: HeatmapQuote].self) { group in
             for _ in 0..<3 {
                 guard let batch = pending.popFirst() else { break }
@@ -53,6 +54,7 @@ final class MarketHeatmapStore {
                 let valid = batch.filter { $0.value.quote.sourceTime <= cutoff }
                 if !valid.isEmpty {
                     received = true
+                    sourceTime = max(sourceTime ?? .distantPast, valid.values.map(\.quote.sourceTime).max() ?? .distantPast)
                     regular.merge(valid) { old, new in new.quote.sourceTime >= old.quote.sourceTime ? new : old }
                     refreshedAt = Date()
                     regularUnavailable = false
@@ -64,6 +66,9 @@ final class MarketHeatmapStore {
         }
         guard !Task.isCancelled else { return }
         regularUnavailable = !received
+        if !symbols.isEmpty {
+            await MarketFeedActivity.shared.record(.map, received ? .data : .empty, sourceTime: sourceTime)
+        }
     }
 
     func prioritizedSymbols(_ symbols: [String], overview: Bool, starred: Set<String>) -> [String] {
@@ -111,6 +116,7 @@ final class MarketHeatmapStore {
         let current = regular
         let now = Date()
         var pending = ArraySlice(symbols)
+        var received = false
         await withTaskGroup(of: (String, HeatmapHistory?).self) { group in
             for _ in 0..<5 {
                 guard let symbol = pending.popFirst() else { break }
@@ -121,11 +127,17 @@ final class MarketHeatmapStore {
                     group.cancelAll()
                     break
                 }
-                if let value { periods[period, default: [:]][symbol] = value }
+                if let value {
+                    received = true
+                    periods[period, default: [:]][symbol] = value
+                }
                 if let next = pending.popFirst() {
                     group.addTask { (next, await service.performance(symbol: next, quote: current[next], period: period, now: now)) }
                 }
             }
+        }
+        if !symbols.isEmpty, !Task.isCancelled, historyGeneration == generation {
+            await MarketFeedActivity.shared.record(period == .fiveMinutes ? .mapMinutes : .mapDaily, received ? .data : .empty)
         }
     }
 
@@ -155,7 +167,9 @@ final class MarketHeatmapStore {
         if !refresh, case .ready(let report)? = news[symbol], Date().timeIntervalSince(report.checked) < 15 { return }
         news[symbol] = .loading
         do {
-            let report = try await finviz.fetch(symbol)
+            let report = try await MarketFeedActivity.track(
+                .finviz, hasData: { $0 != nil }, sourceTime: { $0?.checked }
+            ) { try await finviz.fetch(symbol) }
             if let report { news[symbol] = .ready(report) }
             else { news[symbol] = .empty }
         } catch {

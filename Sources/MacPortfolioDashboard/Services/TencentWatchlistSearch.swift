@@ -17,10 +17,12 @@ enum TencentWatchlistSearch {
         components.queryItems = [URLQueryItem(name: "v", value: "2"), URLQueryItem(name: "q", value: query),
                                  URLQueryItem(name: "t", value: "all")]
         guard let url = components.url else { return [] }
-        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 5))
-        guard (response as? HTTPURLResponse)?.statusCode == 200,
-              data.count <= 64_000, let text = String(data: data, encoding: .utf8) else { throw URLError(.badServerResponse) }
-        return parse(text)
+        return try await MarketFeedActivity.track(.search, hasData: { !$0.isEmpty }) {
+            let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 5))
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  data.count <= 64_000, let text = String(data: data, encoding: .utf8) else { throw URLError(.badServerResponse) }
+            return parse(text)
+        }
     }
 
     static func parse(_ response: String) -> [Match] {

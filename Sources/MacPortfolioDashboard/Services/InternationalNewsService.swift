@@ -26,6 +26,12 @@ struct InternationalNewsService: Sendable {
     }
 
     func fetch(onBatch: @Sendable ([FinanceFeedItem]) async -> Void) async -> Int {
+        await MarketFeedActivity.track(.press, hasData: { $0 > 0 }) {
+            await fetchFeeds(onBatch: onBatch)
+        }
+    }
+
+    private func fetchFeeds(onBatch: @Sendable ([FinanceFeedItem]) async -> Void) async -> Int {
         await withTaskGroup(of: [FinanceFeedItem].self) { group in
             var pending = sources.makeIterator()
             for source in sources.prefix(8) {
@@ -183,8 +189,13 @@ struct FinanceHeadlineTranslator: Sendable {
 
     func translate(_ item: FinanceFeedItem) async -> String? {
         guard item.kind == .press, item.hasEnglishHeadline else { return nil }
+        return await MarketFeedActivity.track(.translator, hasData: { $0 != nil }) {
+            await translateHeadline(item.title)
+        }
+    }
 
-        let text = String(item.title.prefix(400))
+    private func translateHeadline(_ title: String) async -> String? {
+        let text = String(title.prefix(400))
         var components = URLComponents()
         components.queryItems = [URLQueryItem(name: "inputtext", value: text), URLQueryItem(name: "type", value: "EN2ZH_CN")]
         if let body = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") {

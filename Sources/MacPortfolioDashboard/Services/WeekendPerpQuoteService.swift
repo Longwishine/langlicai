@@ -56,7 +56,9 @@ actor WeekendPerpQuoteService {
             guard !missing.isEmpty, !Task.isCancelled, clock() < window.end else { break }
             let marks: [String: WeekendPerpMark]
             if provider == .polymarket {
-                marks = (try? await polymarket.fetch(symbols: missing.keys.sorted())) ?? [:]
+                marks = (try? await MarketFeedActivity.track(
+                    .polymarket, hasData: { !$0.isEmpty }, sourceTime: { $0.values.map(\.sourceTime).max() }
+                ) { try await polymarket.fetch(symbols: missing.keys.sorted()) }) ?? [:]
             } else {
                 marks = await snapshot(for: provider)
             }
@@ -89,14 +91,20 @@ actor WeekendPerpQuoteService {
         do {
             let marks = try await task.value
             snapshots[provider] = (clock(), marks)
+            await MarketFeedActivity.shared.record(
+                .weekend(provider), marks.isEmpty ? .empty : .data,
+                checkedAt: now, sourceTime: marks.values.map(\.sourceTime).max()
+            )
             return marks
         } catch let failure as HTTPFailure {
+            await MarketFeedActivity.shared.record(.weekend(provider), .failed, checkedAt: now)
             switch failure.status {
             case 451: cooldown[provider] = clock().addingTimeInterval(300)
             case 403, 429: cooldown[provider] = clock().addingTimeInterval(60)
             default: break
             }
         } catch {
+            if !Task.isCancelled { await MarketFeedActivity.shared.record(.weekend(provider), .failed, checkedAt: now) }
             return [:]
         }
         return [:]

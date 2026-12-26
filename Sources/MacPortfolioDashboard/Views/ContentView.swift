@@ -10427,12 +10427,14 @@ private struct WeatherObservationRow: View {
 
 private struct FetchStatusCard: View {
     var viewModel: PortfolioViewModel
+    @State private var showsDataStatus = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 CardTitle(systemName: "antenna.radiowaves.left.and.right", title: "行情同步", subtitle: "全局报价模式")
                 Spacer()
+                Button("数据状态", systemImage: "waveform.path.ecg") { showsDataStatus = true }
                 if viewModel.isFetching {
                     ProgressView()
                         .tint(.cyan)
@@ -10489,6 +10491,7 @@ private struct FetchStatusCard: View {
                 .foregroundStyle(.secondary)
             }
         }
+        .sheet(isPresented: $showsDataStatus) { MarketDataStatusView(viewModel: viewModel) }
         .padding(16)
         .glassCard()
     }

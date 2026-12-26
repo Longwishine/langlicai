@@ -9,10 +9,10 @@ struct MarketNewsService {
 
     func fetchLatest(limit: Int = 100) async throws -> [MarketNewsItem] {
         let batches = await withTaskGroup(of: [MarketNewsItem].self) { group in
-            group.addTask { (try? await fetchTHSNews(limit: limit)) ?? [] }
-            group.addTask { (try? await fetchJin10News(limit: limit)) ?? [] }
-            group.addTask { (try? await fetchWallstreetCNNews(limit: limit)) ?? [] }
-            group.addTask { (try? await fetchCLSNews(limit: limit)) ?? [] }
+            group.addTask { (try? await MarketFeedActivity.news(.ths) { try await fetchTHSNews(limit: limit) }) ?? [] }
+            group.addTask { (try? await MarketFeedActivity.news(.jin10) { try await fetchJin10News(limit: limit) }) ?? [] }
+            group.addTask { (try? await MarketFeedActivity.news(.wallstreet) { try await fetchWallstreetCNNews(limit: limit) }) ?? [] }
+            group.addTask { (try? await MarketFeedActivity.news(.cls) { try await fetchCLSNews(limit: limit) }) ?? [] }
 
             var result: [[MarketNewsItem]] = []
             for await batch in group {

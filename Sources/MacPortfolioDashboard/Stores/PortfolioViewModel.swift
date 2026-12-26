@@ -1631,6 +1631,11 @@ final class PortfolioViewModel {
             && USMarketCalendar.calendar.isDate(quote.sourceTime, equalTo: close, toGranularity: .minute) {
             weekendTencentCloses[quote.symbol] = quote
         }
+        if !missingCloses.isEmpty {
+            let spotTimes = symbols.compactMap { weekendReferenceQuote(for: $0)?.sourceTime }
+            await MarketFeedActivity.shared.record(.weekendSpot, spotTimes.isEmpty ? .empty : .data, sourceTime: spotTimes.max())
+        }
+        guard !Task.isCancelled, !isQuoteFetchingPaused, generation == quoteRefreshGeneration else { return }
         let marks: [String: WeekendPerpMark]?
         if let fetcher = quoteRefreshPerpFetcher {
             marks = try? await fetcher(symbols.sorted())
@@ -1901,7 +1906,9 @@ final class PortfolioViewModel {
         if let fetcher = quoteRefreshExchangeRateFetcher {
             rateQuotes = try await fetcher(symbols)
         } else {
-            rateQuotes = try await quoteService.fetchExchangeRates(symbols: symbols)
+            rateQuotes = try await MarketFeedActivity.quotes(.fx) {
+                try await quoteService.fetchExchangeRates(symbols: symbols)
+            }
         }
         guard !rateQuotes.isEmpty else {
             throw URLError(.cannotParseResponse)
@@ -3200,7 +3207,9 @@ final class PortfolioViewModel {
     }
 
     func refreshHoldingForum(onBatch: @Sendable ([FinanceFeedItem]) async -> Void) async -> Int {
-        await eastmoneyLiveContextService.fetchForum(for: eastmoneyHoldingReferences(), onBatch: onBatch)
+        await MarketFeedActivity.track(.forum, hasData: { $0 > 0 }) {
+            await eastmoneyLiveContextService.fetchForum(for: eastmoneyHoldingReferences(), onBatch: onBatch)
+        }
     }
 
     var financeFeedFlashItems: [FinanceFeedItem] {
@@ -3208,7 +3217,11 @@ final class PortfolioViewModel {
     }
 
     func refreshTencentHoldingNews() async -> [FinanceFeedItem] {
-        await newsService.fetchTencentHoldingNews(eastmoneyHoldingReferences())
+        let references = eastmoneyHoldingReferences()
+        guard !references.isEmpty else { return [] }
+        return await MarketFeedActivity.track(.tencentNews, hasData: { !$0.isEmpty }, sourceTime: { $0.map(\.publishedAt).max() }) {
+            await newsService.fetchTencentHoldingNews(references)
+        }
     }
 
     private func eastmoneyPortfolioSearchReferences() -> [EastmoneySecurityReference] {
@@ -3476,7 +3489,9 @@ final class PortfolioViewModel {
 
         isGlobalIndexFetching = true
         defer { isGlobalIndexFetching = false }
-        let latest = await quoteService.fetchGlobalIndices()
+        let latest = await MarketFeedActivity.track(.indices, hasData: { !$0.isEmpty }) {
+            await quoteService.fetchGlobalIndices()
+        }
         guard !latest.isEmpty else { return false }
         let refreshedAt = Date()
         updateGlobalIndexSnapshot(latest, refreshedAt: refreshedAt)
@@ -3638,7 +3653,7 @@ final class PortfolioViewModel {
 
     private func fetchTencentQuotes(symbols: [String]) async throws -> [Quote] {
         if let fetcher = quoteRefreshTencentFetcher { return try await fetcher(symbols) }
-        return try await quoteService.fetch(symbols: symbols)
+        return try await MarketFeedActivity.quotes(.regular) { try await quoteService.fetch(symbols: symbols) }
     }
 
     private func fetchExtendedQuotes(
