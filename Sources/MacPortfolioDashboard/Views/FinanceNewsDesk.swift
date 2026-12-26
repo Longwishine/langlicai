@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if canImport(Translation)
+import Translation
+#endif
 
 @MainActor
 struct FinanceNewsDesk: View {
@@ -37,6 +40,7 @@ struct FinanceNewsDesk: View {
     @State private var rows: [ArchivedFinanceFeedItem] = []
     @State private var limit = 30
     @State private var lastLoaded: [FinanceFeedKind: Date] = [:]
+    @State private var lastForumSymbols: [String] = []
     @State private var activeLoads: Set<FinanceFeedKind> = []
     @State private var updatedAt: Date?
     @State private var loadID = UUID()
@@ -48,6 +52,7 @@ struct FinanceNewsDesk: View {
     @State private var sourceTitles: Set<String> = []
     @State private var translating: Set<String> = []
     @State private var failedTranslations: Set<String> = []
+    @State private var offlineItem: FinanceFeedItem?
     @State private var confirmingArchiveClear = false
     @State private var actionError: String?
     @State private var copiedShare = false
@@ -104,14 +109,17 @@ struct FinanceNewsDesk: View {
             guard channel == .forum else { return }
             await reload(force: false)
         }
-        .task(id: rows.prefix(8).map(\.id)) {
-            guard translatesTitles else { return }
-            for row in rows.prefix(8) {
-                guard !Task.isCancelled else { return }
-                if row.translatedTitle == nil, !failedTranslations.contains(row.id) {
-                    await translate(row, userRequested: false)
+        .background {
+            #if canImport(Translation)
+            if #available(macOS 15.0, *), let offlineItem {
+                FinanceLocalTranslationHost(item: offlineItem) { translation in
+                    completeOfflineTranslation(translation, for: offlineItem)
                 }
+                .id(offlineItem.id)
+                .frame(width: 1, height: 1)
+                .accessibilityHidden(true)
             }
+            #endif
         }
         .confirmationDialog("清除本频道归档？", isPresented: $confirmingArchiveClear, titleVisibility: .visible) {
             Button("清除未收藏条目", role: .destructive) {
@@ -219,14 +227,7 @@ struct FinanceNewsDesk: View {
             Toggle("自动翻译外媒标题", isOn: $translatesTitles)
                 .onChange(of: translatesTitles) { _, enabled in
                     if !enabled { sourceTitles.removeAll() }
-                    else {
-                        failedTranslations.removeAll()
-                        Task {
-                            for row in rows.prefix(8) where row.translatedTitle == nil {
-                                await translate(row, userRequested: false)
-                            }
-                        }
-                    }
+                    else { failedTranslations.removeAll() }
                 }
             TextField("屏蔽关键词（逗号间隔）", text: $blockedTerms)
             TextField("屏蔽来源（逗号间隔）", text: $blockedOutlets)
@@ -287,6 +288,10 @@ struct FinanceNewsDesk: View {
             ForEach(Array(rows.prefix(limit))) { row in
                 Divider()
                 articleRow(row)
+                    .task(id: translatesTitles) {
+                        guard translatesTitles, row.translatedTitle == nil, !failedTranslations.contains(row.id) else { return }
+                        await translate(row, userRequested: false)
+                    }
             }
             if rows.count > limit {
                 Button("加载更多") { limit += archivePageSize }
@@ -457,8 +462,10 @@ struct FinanceNewsDesk: View {
     }
 
     private func refresh(_ kind: FinanceFeedKind, force: Bool) async {
+        let forumSymbols = kind == .forum ? viewModel.holdings.map(\.code).sorted() : []
+        let changedForumSymbols = kind == .forum && lastForumSymbols != forumSymbols
         guard !activeLoads.contains(kind),
-              force || lastLoaded[kind].map({ Date().timeIntervalSince($0) >= 600 }) ?? true else { return }
+              force || changedForumSymbols || (lastLoaded[kind].map { Date().timeIntervalSince($0) >= 600 } ?? true) else { return }
         activeLoads.insert(kind)
         defer { activeLoads.remove(kind) }
         if kind == .flash {
@@ -493,6 +500,7 @@ struct FinanceNewsDesk: View {
             guard !Task.isCancelled else { return }
             if successes > 0 {
                 lastLoaded[kind] = .now
+                if kind == .forum { lastForumSymbols = forumSymbols }
                 updatedAt = .now
                 sourceWarning = nil
             } else if channel.kind == kind {
@@ -520,13 +528,35 @@ struct FinanceNewsDesk: View {
         guard let translated = await FinanceHeadlineTranslator().translate(row.item) else {
             guard !Task.isCancelled else { return }
             failedTranslations.insert(row.id)
-            if userRequested { actionError = "目前无法获取译文，可以稍后重试。" }
+            if userRequested {
+                #if canImport(Translation)
+                if #available(macOS 15.0, *) {
+                    offlineItem = row.item
+                    return
+                }
+                #endif
+                actionError = "目前无法获取译文，可以稍后重试。"
+            }
             return
         }
         if userRequested {
             if translatesTitles { sourceTitles.remove(row.id) } else { sourceTitles.insert(row.id) }
         }
         await perform { try await archive.setTranslation(translated, for: row.id) }
+    }
+
+    private func completeOfflineTranslation(_ translation: String?, for item: FinanceFeedItem) {
+        guard offlineItem?.id == item.id else { return }
+        offlineItem = nil
+        guard let translation, translation.range(of: #"\p{Han}"#, options: .regularExpression) != nil else {
+            actionError = "目前无法获取译文，可以稍后重试。"
+            return
+        }
+        if translatesTitles { sourceTitles.remove(item.id) } else { sourceTitles.insert(item.id) }
+        Task {
+            await MarketFeedActivity.shared.record(.translator, .data)
+            await perform { try await archive.setTranslation(translation, for: item.id) }
+        }
     }
 
     private struct QuerySelection: Hashable, Sendable {
@@ -565,3 +595,27 @@ struct FinanceNewsDesk: View {
         }
     }
 }
+
+#if canImport(Translation)
+@available(macOS 15.0, *)
+private struct FinanceLocalTranslationHost: View {
+    let item: FinanceFeedItem
+    let complete: @MainActor (String?) -> Void
+
+    @State private var configuration: TranslationSession.Configuration?
+
+    var body: some View {
+        Color.clear
+            .task(id: item.id) {
+                configuration = TranslationSession.Configuration(
+                    source: Locale.Language(identifier: "en"),
+                    target: Locale.Language(identifier: "zh-Hans")
+                )
+            }
+            .translationTask(configuration) { session in
+                let result = try? await session.translate(item.title)
+                await complete(result?.targetText)
+            }
+    }
+}
+#endif

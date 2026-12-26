@@ -37,9 +37,10 @@ actor ChartMinuteHistoryService {
         let latest = latestSession(tencent.filter { $0.timestamp >= cutoff && $0.timestamp <= now }, market: market, days: days)
         guard market == .us && (latest.isEmpty || (latest.count >= 10 && Set(latest.map(\.price)).count <= 1))
         else { return Series(points: latest, source: "腾讯行情") }
-        let alternative = (try? await MarketFeedActivity.track(
-            .baiduMinutes, hasData: { !$0.isEmpty }, sourceTime: { $0.last?.timestamp }
-        ) {
+        let alternative: [TencentMinutePricePoint] = (try? await MarketFeedActivity.track(
+            .baiduMinutes, hasData: { (points: [TencentMinutePricePoint]) in !points.isEmpty },
+            sourceTime: { $0.last?.timestamp }
+        ) { () async throws -> [TencentMinutePricePoint] in
             let data = try await fetchBaidu(symbol)
             return latestSession(BaiduExtendedQuote.regularMinutes(data, symbol: symbol, now: now), market: .us, days: days)
         }) ?? []

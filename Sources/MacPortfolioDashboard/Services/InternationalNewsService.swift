@@ -185,7 +185,14 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
 }
 
 struct FinanceHeadlineTranslator: Sendable {
-    var session: URLSession = .shared
+    private static let headlineSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpMaximumConnectionsPerHost = 2
+        configuration.timeoutIntervalForResource = 9
+        return URLSession(configuration: configuration)
+    }()
+
+    var session: URLSession = Self.headlineSession
 
     func translate(_ item: FinanceFeedItem) async -> String? {
         guard item.kind == .press, item.hasEnglishHeadline else { return nil }
