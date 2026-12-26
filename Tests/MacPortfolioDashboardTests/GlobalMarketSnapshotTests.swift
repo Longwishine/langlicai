@@ -75,7 +75,9 @@ struct GlobalMarketSnapshotTests {
     }
 
     private func samplePayload() -> GlobalMarketSnapshotPayload {
-        let generatedAt = Calendar.current.date(
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let generatedAt = calendar.date(
             from: DateComponents(
                 year: 2026,
                 month: 7,
