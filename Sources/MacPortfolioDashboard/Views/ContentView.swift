@@ -1732,7 +1732,7 @@ private struct NewsDashboardView: View {
 	                        NewsStatusCard(viewModel: viewModel)
 		                        NewsImpactScoreSection(viewModel: viewModel, showsAlgorithmEntry: true)
 	                        AINewsGuideCard(viewModel: viewModel)
-	                        NewsListCard(viewModel: viewModel)
+	                        FinanceNewsDesk(viewModel: viewModel)
                         NewsHistoryEntryCard(viewModel: viewModel)
                     }
                     .padding(.horizontal, 16)
@@ -12197,63 +12197,6 @@ private struct ClockBadge: View {
         formatter.timeZone = TimeZone(identifier: timeZoneID)
         formatter.dateFormat = "HH:mm:ss"
         return formatter.string(from: date)
-    }
-}
-
-private struct NewsListCard: View {
-    var viewModel: PortfolioViewModel
-    private var items: [MarketNewsItem] { viewModel.displayedNewsItems }
-    private var lastItemID: String? { items.last?.id }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(systemName: "newspaper", title: "最新新闻", subtitle: subtitle)
-
-            if items.isEmpty {
-                Text(emptyText)
-                    .font(.callout)
-                    .foregroundStyle(Color.primary.opacity(0.70))
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
-            } else {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(items) { item in
-                        NewsRow(
-                            item: item,
-                            matchedKeywords: viewModel.isNewsHoldingsFilterEnabled ? viewModel.holdingNewsMatchedKeywords(for: item) : []
-                        )
-                        if item.id != lastItemID {
-                            Divider().overlay(Color.primary.opacity(0.06))
-                        }
-                    }
-                }
-            }
-        }
-        .padding(16)
-        .glassCard()
-    }
-
-    private var subtitle: String {
-        if viewModel.isNewsHoldingsFilterEnabled {
-            return "持仓归档 \(viewModel.visibleHoldingNewsItemCount) 条 / 上限 100 条"
-        }
-        if viewModel.blockedNewsItemCount > 0 {
-            return "按发布时间倒序显示 \(viewModel.visibleNewsItemCount) 条，已屏蔽 \(viewModel.blockedNewsItemCount) 条"
-        }
-        return "按发布时间倒序显示最近 \(viewModel.visibleNewsItemCount) 条"
-    }
-
-    private var emptyText: String {
-        if viewModel.isNewsFetching {
-            return "正在抓取新闻..."
-        }
-        if viewModel.isNewsHoldingsFilterEnabled {
-            return "持仓相关新闻归档暂无内容，刷新后会按白名单关键词累计保存。"
-        }
-        if !viewModel.newsItems.isEmpty, viewModel.visibleNewsItemCount == 0 {
-            return "当前新闻均被地缘关键词规则屏蔽。"
-        }
-        return "暂无可显示新闻，可点击刷新重试。"
     }
 }
 

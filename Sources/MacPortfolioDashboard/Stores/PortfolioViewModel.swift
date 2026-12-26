@@ -344,6 +344,7 @@ final class PortfolioViewModel {
     private let ledgerStore: PortfolioLedgerStore
     private let analysisMessageStore: AnalysisMessageStore
     private let newsCorpusStore: MarketNewsCorpusStore
+    let financeFeedArchive: FinanceFeedArchive
     private let holdingNewsCorpusStore: MarketNewsCorpusStore
     private let newsCorpusDigestStore: NewsCorpusDigestStore
     private let usesSharedSpeechCache: Bool
@@ -428,6 +429,7 @@ final class PortfolioViewModel {
         self.ledgerStore = PortfolioLedgerStore(directoryURL: storageDirectory)
         self.analysisMessageStore = AnalysisMessageStore(directoryURL: storageDirectory)
         self.newsCorpusStore = MarketNewsCorpusStore(directoryURL: storageDirectory)
+        self.financeFeedArchive = FinanceFeedArchive(directoryURL: storageDirectory)
         self.holdingNewsCorpusStore = MarketNewsCorpusStore(filename: "holding-news-corpus.json", directoryURL: storageDirectory)
         self.newsCorpusDigestStore = NewsCorpusDigestStore(directoryURL: storageDirectory)
         self.usesSharedSpeechCache = storageDirectory == nil
@@ -3132,6 +3134,18 @@ final class PortfolioViewModel {
                 isHolding: true
             )
         }
+    }
+
+    func refreshHoldingForum(onBatch: @Sendable ([FinanceFeedItem]) async -> Void) async -> Int {
+        await eastmoneyLiveContextService.fetchForum(for: eastmoneyHoldingReferences(), onBatch: onBatch)
+    }
+
+    var financeFeedFlashItems: [FinanceFeedItem] {
+        newsCorpusItems.lazy.filter { !Self.isBlockedGeopoliticalNews($0) }.map(FinanceFeedItem.init(flash:))
+    }
+
+    func refreshTencentHoldingNews() async -> [FinanceFeedItem] {
+        await newsService.fetchTencentHoldingNews(eastmoneyHoldingReferences())
     }
 
     private func eastmoneyPortfolioSearchReferences() -> [EastmoneySecurityReference] {

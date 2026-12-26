@@ -569,7 +569,7 @@ enum EastmoneyLiveContextPlanner {
     }
 }
 
-final class EastmoneyLiveContextService {
+final class EastmoneyLiveContextService: Sendable {
     private let session: URLSession
     private let calendar: Calendar
     private let allowsQuoteFallback: Bool
@@ -582,6 +582,120 @@ final class EastmoneyLiveContextService {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
         self.calendar = calendar
+    }
+
+    func fetchForum(
+        for references: [EastmoneySecurityReference],
+        now: Date = Date(),
+        onBatch: @Sendable ([FinanceFeedItem]) async -> Void
+    ) async -> Int {
+        let references = EastmoneyLiveContextPlanner.mergeReferencesPreservingOrder(references)
+        return await withTaskGroup(of: [FinanceFeedItem].self) { group in
+            var pending = references.makeIterator()
+            for reference in references.prefix(2) {
+                _ = pending.next()
+                group.addTask { await self.fetchForumBoard(reference, now: now) }
+            }
+            var boards = 0
+            for await items in group {
+                guard !Task.isCancelled else { group.cancelAll(); break }
+                if !items.isEmpty {
+                    boards += 1
+                    await onBatch(items)
+                }
+                if let reference = pending.next() {
+                    group.addTask { await self.fetchForumBoard(reference, now: now) }
+                }
+            }
+            return boards
+        }
+    }
+
+    private func fetchForumBoard(_ reference: EastmoneySecurityReference, now: Date) async -> [FinanceFeedItem] {
+        let descriptor = eastmoneyGubaDescriptor(for: reference)
+        guard descriptor.requestCode.range(of: #"^[a-z0-9.-]+$"#, options: .regularExpression) != nil else { return [] }
+
+        var items: [FinanceFeedItem] = []
+        if let board = try? await fetchGuba(for: reference, now: now), board.isValidForRequestedCode {
+            items = board.posts.compactMap { post in
+                forumItem(id: post.id, code: descriptor.requestCode, reference: reference,
+                          title: post.text, author: "", comments: post.comments, time: post.publishedAt, now: now)
+            }
+        }
+        if items.count < 6, !Task.isCancelled {
+            items += await fetchMobileForum(reference, descriptor: descriptor, now: now)
+        }
+        var ids = Set<String>()
+        return Array(items.sorted { $0.publishedAt > $1.publishedAt }.filter { ids.insert($0.id).inserted }.prefix(15))
+    }
+
+    private func fetchMobileForum(
+        _ reference: EastmoneySecurityReference,
+        descriptor: (requestCode: String, url: String, acceptedCodes: Set<String>),
+        now: Date
+    ) async -> [FinanceFeedItem] {
+        var form = URLComponents()
+        form.queryItems = [
+            URLQueryItem(name: "param", value: "code=\(descriptor.requestCode)&ps=40&p=1&type=0&sort=1"),
+            URLQueryItem(name: "path", value: "webarticlelist/api/Article/ArticleListForMobile"),
+            URLQueryItem(name: "env", value: "2")
+        ]
+        var request = URLRequest(url: URL(string: "https://guba.eastmoney.com/interface/GetData.aspx")!, timeoutInterval: 9)
+        request.httpMethod = "POST"
+        request.httpBody = form.percentEncodedQuery.map { Data($0.utf8) }
+        request.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        request.setValue(descriptor.url, forHTTPHeaderField: "Referer")
+        request.setValue("https://guba.eastmoney.com", forHTTPHeaderField: "Origin")
+        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              data.count <= 2_000_000,
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let rows = root["re"] as? [[String: Any]] else { return [] }
+
+        return rows.compactMap { row in
+            let board = row["post_guba"] as? [String: Any] ?? [:]
+            let rawCode = stringValue(row["post_guba_code"]).nilIfEmpty ?? stringValue(board["stockbar_code"])
+            let code = rawCode.lowercased()
+            guard gubaCodesOverlap(code, descriptor.acceptedCodes),
+                  row["post_type"] != nil, [0, 20].contains(integerValue(row["post_type"])),
+                  integerValue(row["post_top_status"]) == 0, integerValue(row["post_state"]) == 0 else { return nil }
+            let user = row["post_user"] as? [String: Any] ?? [:]
+            let author = cleanText(stringValue(row["user_nickname"]).nilIfEmpty ?? stringValue(user["user_nickname"]))
+            let title = cleanText(stringValue(row["post_title"]))
+            let content = cleanText(stringValue(row["post_content"]))
+            return forumItem(
+                id: stringValue(row["post_id"]), code: code, reference: reference,
+                title: isUseful(title, minimumLength: 6) ? title : content, author: author,
+                comments: integerValue(row["post_comment_count"]),
+                time: stringValue(row["post_publish_time"]).nilIfEmpty ?? stringValue(row["post_display_time"]), now: now
+            )
+        }
+    }
+
+    private func forumItem(
+        id: String, code: String, reference: EastmoneySecurityReference,
+        title: String, author: String, comments: Int, time: String, now: Date
+    ) -> FinanceFeedItem? {
+        let authorSuffixes = ["资讯", "公告", "快讯", "研报", "播报", "早报", "晚报", "官方", "财经", "证券", "日报"]
+        guard !authorSuffixes.contains(where: { author.hasSuffix($0) }),
+              id.range(of: #"^[1-9][0-9]*$"#, options: .regularExpression) != nil,
+              code.range(of: #"^[a-z0-9._-]+$"#, options: .regularExpression) != nil,
+              let publishedAt = parseDate(time), publishedAt <= now, isRecent(time, now: now),
+              let url = URL(string: "https://guba.eastmoney.com/news,\(code),\(id).html") else { return nil }
+        var core = title.replacingOccurrences(of: #"\$[^$]{1,40}\$"#, with: "", options: .regularExpression)
+        core = core.replacingOccurrences(of: reference.code, with: "", options: .caseInsensitive)
+        if !reference.name.isEmpty { core = core.replacingOccurrences(of: reference.name, with: "") }
+        core = core.replacingOccurrences(of: #"[\p{P}\p{S}\s]+"#, with: "", options: .regularExpression)
+        guard core.count >= 5, isUseful(title, minimumLength: 6) else { return nil }
+        var outlet = "东财股吧"
+        if !author.isEmpty { outlet += " · " + String(author.prefix(12)) }
+        if comments > 0 { outlet += " · \(comments)评" }
+        return FinanceFeedItem(
+            id: "forum|\(reference.market.rawValue)|\(reference.code)|\(id)", kind: .forum,
+            title: String(title.prefix(160)), summary: nil, outlet: outlet,
+            url: url, publishedAt: publishedAt, symbol: reference.code
+        )
     }
 
     func fetch(

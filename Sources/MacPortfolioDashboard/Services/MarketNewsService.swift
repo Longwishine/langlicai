@@ -32,6 +32,64 @@ struct MarketNewsService {
             .map { $0 }
     }
 
+    func fetchTencentHoldingNews(_ references: [EastmoneySecurityReference]) async -> [FinanceFeedItem] {
+        let symbols = EastmoneyLiveContextPlanner.mergeReferencesPreservingOrder(references).prefix(8)
+        return await withTaskGroup(of: [FinanceFeedItem].self) { group in
+            for reference in symbols {
+                group.addTask { await fetchTencentHoldingNews(for: reference) }
+            }
+            var items: [FinanceFeedItem] = []
+            for await result in group { items.append(contentsOf: result) }
+            return items
+        }
+    }
+
+    private func fetchTencentHoldingNews(for reference: EastmoneySecurityReference) async -> [FinanceFeedItem] {
+        let code = reference.code.lowercased()
+        let venueCode: String
+        switch reference.market {
+        case .us:
+            venueCode = "us" + code
+        case .hongKong:
+            venueCode = code
+        case .chinaA:
+            let prefix = code.first.map { ["5", "6", "9"].contains($0) ? "sh" : "sz" } ?? "sz"
+            venueCode = prefix + code
+        }
+        var endpoint = URLComponents(string: "https://proxy.finance.qq.com/ifzqgtimg/appstock/news/info/search")!
+        endpoint.queryItems = [
+            URLQueryItem(name: "symbol", value: venueCode), URLQueryItem(name: "page", value: "1"),
+            URLQueryItem(name: "n", value: "6"), URLQueryItem(name: "type", value: "3")
+        ]
+        guard let url = endpoint.url, let response = try? await data(from: url, referer: "https://gu.qq.com/"),
+              let root = (try? JSONSerialization.jsonObject(with: response)) as? [String: Any],
+              root["code"] as? Int == 0,
+              let payload = root["data"] as? [String: Any],
+              let records = payload["data"] as? [[String: Any]] else { return [] }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let now = Date()
+
+        return records.compactMap { record in
+            let title = clean(record["title"] as? String ?? "")
+            guard title.count >= 6, let rawLink = record["url"] as? String,
+                  var link = URLComponents(string: rawLink), link.host != nil,
+                  let scheme = link.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                  let rawDate = record["time"] as? String, let date = formatter.date(from: rawDate),
+                  date.timeIntervalSince1970 >= 946_684_800, date <= now.addingTimeInterval(300) else { return nil }
+            link.scheme = "https"
+            guard let destination = link.url else { return nil }
+            let source = clean(record["source"] as? String ?? "")
+            return FinanceFeedItem(
+                id: "flash|tencent|\(destination.absoluteString)|\(title)", kind: .flash,
+                title: title, summary: nil, outlet: source.isEmpty || source == "腾讯自选股" ? "腾讯自选股" : "自选股 · " + source,
+                url: destination, publishedAt: date, symbol: reference.code
+            )
+        }
+    }
+
     private func fetchTHSNews(limit: Int) async throws -> [MarketNewsItem] {
         let allURLs = [
             "http://stock.10jqka.com.cn/usstock/mggsxw_list/",
