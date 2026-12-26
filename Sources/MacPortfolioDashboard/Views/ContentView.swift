@@ -12396,7 +12396,7 @@ private struct ShareAmountSettingsCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             CardTitle(systemName: "square.and.arrow.up", title: "分享卡片是否展示金额",
-                      subtitle: "在时段收益、总收益和个股分享图中展示金额。周末的时段收益显示为周末变动。")
+                      subtitle: "在时段收益、总收益、个股和已实现收益分享图中展示金额。周末的时段收益显示为周末变动。")
             Spacer(minLength: 12)
             Toggle("分享卡片是否展示金额", isOn: $viewModel.shareCardsShowAmounts)
                 .toggleStyle(.switch).labelsHidden()

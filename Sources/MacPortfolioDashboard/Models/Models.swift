@@ -374,10 +374,27 @@ struct PortfolioRealizedPerformance: Equatable {
     var unavailableCount: Int = 0
 
     var netAmount: Double { gainAmount - lossAmount }
-    var saleCount: Int { profitableCount + losingCount + flatCount + unavailableCount }
+    var calculatedSaleCount: Int { profitableCount + losingCount + flatCount }
+    var saleCount: Int { calculatedSaleCount + unavailableCount }
+
+    var winRate: Double? {
+        let decided = profitableCount + losingCount
+        guard decided > 0 else { return nil }
+        return Double(profitableCount) / Double(decided)
+    }
+
+    var profitAmountShare: Double? {
+        let total = gainAmount + lossAmount
+        guard total.isFinite, total > 0 else { return nil }
+        return gainAmount / total
+    }
 
     mutating func recordSale(_ sale: PortfolioRealizedSale) {
-        guard let result = sale.pnl else {
+        recordResult(sale.pnl)
+    }
+
+    mutating func recordResult(_ result: Double?) {
+        guard let result else {
             unavailableCount += 1
             return
         }

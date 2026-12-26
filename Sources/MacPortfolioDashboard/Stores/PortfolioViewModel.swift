@@ -596,10 +596,28 @@ final class PortfolioViewModel {
     var totalPnl: Double { totalAssets - totalCost }
     var totalPnlPct: Double { totalCost == 0 ? 0 : totalPnl / totalCost * 100 }
 
-    func realizedPerformance() -> PortfolioRealizedPerformance {
+    func realizedGroupsByProfit() -> [PortfolioRealizedSaleGroup] {
+        PortfolioRealizedSaleGroup.group(realizedSaleDetails).sorted { leftGroup, rightGroup in
+            let left = leftGroup.pnl.map { valueInBaseCurrency($0, currency: leftGroup.id.currency) }
+            let right = rightGroup.pnl.map { valueInBaseCurrency($0, currency: rightGroup.id.currency) }
+            return (left ?? -.infinity) > (right ?? -.infinity)
+        }
+    }
+
+    func realizedPerformance(bySymbol: Bool = false) -> PortfolioRealizedPerformance {
+        let source: [Currency: PortfolioRealizedPerformance]
+        if bySymbol {
+            var grouped: [Currency: PortfolioRealizedPerformance] = [:]
+            for group in PortfolioRealizedSaleGroup.group(realizedSaleDetails) {
+                grouped[group.id.currency, default: PortfolioRealizedPerformance()].recordResult(group.pnl)
+            }
+            source = grouped
+        } else {
+            source = realizedSalesByCurrency
+        }
         var result = PortfolioRealizedPerformance()
         for currency in Currency.allCases {
-            guard let sales = realizedSalesByCurrency[currency] else { continue }
+            guard let sales = source[currency] else { continue }
             result.gainAmount += valueInBaseCurrency(sales.gainAmount, currency: currency)
             result.lossAmount += valueInBaseCurrency(sales.lossAmount, currency: currency)
             result.profitableCount += sales.profitableCount

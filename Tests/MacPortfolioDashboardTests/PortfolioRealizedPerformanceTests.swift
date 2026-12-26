@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import MacPortfolioDashboard
@@ -32,6 +33,11 @@ struct PortfolioRealizedPerformanceTests {
             #expect(summary.flatCount == 1)
             #expect(summary.unavailableCount == 0)
             #expect(summary.saleCount == 4)
+            #expect(summary.winRate == 2.0 / 3.0)
+            #expect(summary.profitAmountShare == 57.0 / 107.0)
+            let grouped = model.realizedPerformance(bySymbol: true)
+            #expect(grouped.saleCount == 1 && grouped.profitableCount == 1)
+            #expect(grouped.netAmount == 7 && grouped.winRate == 1)
 
             let sales = model.realizedSaleDetails
             let recordedSales = model.transactions.filter { $0.kind == .sell }
@@ -109,6 +115,7 @@ struct PortfolioRealizedPerformanceTests {
             #expect(groups.map(\.id.symbol) == ["600111", "AAPL", "HK00700"])
             #expect(groups.map(\.id.currency) == [.cny, .usd, .hkd])
             #expect(groups.map(\.pnl)[0] == 7)
+            #expect(model.realizedGroupsByProfit().map(\.id.symbol) == ["AAPL", "600111", "HK00700"])
             model.currentUsdCnyRate = 3.5
             #expect(abs(model.realizedPerformance().netAmount - 9) < 0.000_001)
             #expect(model.realizedSaleDetails == sales)
@@ -126,6 +133,8 @@ struct PortfolioRealizedPerformanceTests {
             #expect(summary.saleCount == 1)
             #expect(summary.unavailableCount == 1)
             #expect(summary.netAmount == 0)
+            #expect(summary.winRate == nil)
+            #expect(summary.profitAmountShare == nil)
             let sale = try #require(model.realizedSaleDetails.first)
             #expect(sale.id == unmatched.id)
             #expect(sale.proceeds == unmatched.amount)
@@ -138,6 +147,46 @@ struct PortfolioRealizedPerformanceTests {
             let group = try #require(PortfolioRealizedSaleGroup.group([sale, matched]).first)
             #expect(group.sales.count == 2 && group.proceeds == 20 + unmatched.amount)
             #expect(group.releasedCost == nil && group.pnl == nil)
+        }
+    }
+
+    @Test("胜率和盈亏占比区分持平、仅盈利和仅亏损")
+    func outcomeRatios() {
+        let flat = PortfolioRealizedPerformance(flatCount: 1, unavailableCount: 1)
+        #expect(flat.winRate == nil)
+        #expect(flat.profitAmountShare == nil)
+
+        let profitable = PortfolioRealizedPerformance(gainAmount: 100, profitableCount: 1, unavailableCount: 1)
+        #expect(profitable.winRate == 1)
+        #expect(profitable.profitAmountShare == 1)
+
+        let losing = PortfolioRealizedPerformance(lossAmount: 25, losingCount: 1)
+        #expect(losing.winRate == 0)
+        #expect(losing.profitAmountShare == 0)
+    }
+
+    @Test("收益汇总和交割单遵循分享金额设置，汇总能导出图片")
+    func sharesRealizedReturns() throws {
+        try withModel { model in
+            #expect(RealizedReturnShareSnapshot.summary(model.realizedPerformance(), countUnit: "笔", viewModel: model) == nil)
+            try trade(model, .buy, "AAPL", shares: 4, price: 100)
+            try trade(model, .sell, "AAPL", shares: 2, price: 125)
+            let performance = model.realizedPerformance()
+            let sale = try #require(model.realizedSaleDetails.first)
+            let privateSummary = try #require(RealizedReturnShareSnapshot.summary(performance, countUnit: "笔", viewModel: model))
+            let privateSettlement = RealizedReturnShareSnapshot.settlement(sale, viewModel: model)
+            #expect(privateSummary.metrics.map(\.title) == ["胜率", "盈利笔数", "亏损笔数"])
+            #expect(privateSettlement.metrics.map(\.title) == ["已实现收益率"])
+
+            model.shareCardsShowAmounts = true
+            let summaryWithAmounts = try #require(RealizedReturnShareSnapshot.summary(performance, countUnit: "笔", viewModel: model))
+            let settlementWithAmounts = RealizedReturnShareSnapshot.settlement(sale, viewModel: model)
+            #expect(summaryWithAmounts.metrics.first { $0.title == "累计净盈亏" }?.value == model.displayAmount(50))
+            #expect(settlementWithAmounts.metrics.first { $0.title == "卖出金额" }?.value == model.displayNativeAmount(250, currency: .usd))
+            let png = try summaryWithAmounts.pngData()
+            let bitmap = try #require(NSBitmapImageRep(data: png))
+            #expect(bitmap.pixelsWide == 1080)
+            #expect(bitmap.pixelsHigh == 1920)
         }
     }
 

@@ -6,15 +6,24 @@ struct RealizedSaleDetailsView: View {
     @State private var selectedSaleID: UUID?
     @State private var selectedGroupID: PortfolioRealizedSaleGroup.Key?
     @State private var detailedGroupID: PortfolioRealizedSaleGroup.Key?
-    @State private var mode = Mode.grouped
+    @State private var mode: Mode
 
     private enum Mode: Hashable {
         case grouped, individual
     }
 
+    init(viewModel: PortfolioViewModel, prefersGroupedSales: Bool = true) {
+        self.viewModel = viewModel
+        _mode = State(initialValue: prefersGroupedSales ? .grouped : .individual)
+    }
+
     var body: some View {
-        let sales = viewModel.realizedSaleDetails
-        let groups = PortfolioRealizedSaleGroup.group(sales)
+        let sales = viewModel.realizedSaleDetails.sorted { leftSale, rightSale in
+            let left = leftSale.pnl.map { viewModel.valueInBaseCurrency($0, currency: leftSale.currency) }
+            let right = rightSale.pnl.map { viewModel.valueInBaseCurrency($0, currency: rightSale.currency) }
+            return (left ?? -.infinity) > (right ?? -.infinity)
+        }
+        let groups = viewModel.realizedGroupsByProfit()
         let selectedGroup = groups.first { $0.id == selectedGroupID }
         let detailedGroup = groups.first { $0.id == detailedGroupID }
 
@@ -53,7 +62,7 @@ struct RealizedSaleDetailsView: View {
             }
 
             if let detailedGroup {
-                individualSales(detailedGroup.sales)
+                individualSales(sales.filter { $0.symbol == detailedGroup.id.symbol && $0.currency == detailedGroup.id.currency })
             } else if mode == .individual {
                 individualSales(sales)
             } else {
@@ -195,6 +204,7 @@ struct RealizedSaleDetailsView: View {
                 value: money(sale.pnl, currency: sale.currency, signed: true),
                 tint: amountTint(sale.pnl)
             )
+            RealizedReturnShareButton(snapshot: .settlement(sale, viewModel: viewModel))
         }
         .font(.caption2)
         .padding(.horizontal, 12)
