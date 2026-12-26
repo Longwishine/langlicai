@@ -1341,18 +1341,6 @@ final class PortfolioViewModel {
                 return false
             }
         }
-        if kind == .withdrawal {
-            guard transactionAmount <= cashBalance(for: transactionCurrency) + 0.000001 else {
-                transactionErrorMessage = "出金金额超过当前 \(transactionCurrency.rawValue) 可用现金。"
-                return false
-            }
-        }
-        if kind == .buy {
-            guard transactionAmount <= cashBalance(for: transactionCurrency) + 0.000001 else {
-                transactionErrorMessage = "买入金额超过当前 \(transactionCurrency.rawValue) 可用现金。"
-                return false
-            }
-        }
         if kind == .sell {
             let currentShares = holdings.first(where: { $0.code == normalizedSymbol })?.shares ?? 0
             guard shares <= currentShares + 0.000001 else {
@@ -3213,7 +3201,10 @@ final class PortfolioViewModel {
     }
 
     var financeFeedFlashItems: [FinanceFeedItem] {
-        newsCorpusItems.lazy.filter { !Self.isBlockedGeopoliticalNews($0) }.map(FinanceFeedItem.init(flash:))
+        newsCorpusItems.lazy.filter {
+            guard let scheme = $0.url.scheme?.lowercased(), ["https", "http"].contains(scheme), $0.url.host != nil else { return false }
+            return !Self.isBlockedGeopoliticalNews($0)
+        }.map(FinanceFeedItem.init(flash:))
     }
 
     func refreshTencentHoldingNews() async -> [FinanceFeedItem] {
@@ -4528,23 +4519,20 @@ final class PortfolioViewModel {
                 guard nextCash.isFinite else { return "流水金额超出可计算范围。" }
                 cashByCurrency[transaction.currency] = nextCash
             case .withdrawal:
-                let availableCash = cashByCurrency[transaction.currency, default: 0]
-                guard transaction.amount <= availableCash + 0.000001 else {
-                    return "该操作会让 \(transaction.currency.rawValue) 现金不足，请先处理相关后续流水。"
-                }
-                cashByCurrency[transaction.currency] = availableCash - transaction.amount
+                let nextCash = cashByCurrency[transaction.currency, default: 0] - transaction.amount
+                guard nextCash.isFinite else { return "流水金额超出可计算范围。" }
+                cashByCurrency[transaction.currency] = nextCash
             case .buy:
                 guard !transaction.symbol.isEmpty,
                       transaction.shares.isFinite, transaction.shares > 0,
                       transaction.price.isFinite, transaction.price > 0 else {
                     return "买入流水包含无效的代码、股数或成交价。"
                 }
-                let availableCash = cashByCurrency[transaction.currency, default: 0]
-                guard transaction.amount <= availableCash + 0.000001 else {
-                    return "该操作会让 \(transaction.currency.rawValue) 现金不足，请先处理相关后续流水。"
-                }
-                cashByCurrency[transaction.currency] = availableCash - transaction.amount
-                sharesBySymbol[transaction.symbol, default: 0] += transaction.shares
+                let nextCash = cashByCurrency[transaction.currency, default: 0] - transaction.amount
+                let nextShares = sharesBySymbol[transaction.symbol, default: 0] + transaction.shares
+                guard nextCash.isFinite, nextShares.isFinite else { return "流水金额超出可计算范围。" }
+                cashByCurrency[transaction.currency] = nextCash
+                sharesBySymbol[transaction.symbol] = nextShares
             case .sell:
                 guard !transaction.symbol.isEmpty,
                       transaction.shares.isFinite, transaction.shares > 0,
@@ -4557,8 +4545,9 @@ final class PortfolioViewModel {
                 }
                 sharesBySymbol[transaction.symbol] = max(0, availableShares - transaction.shares)
                 let proceeds = transaction.shares * transaction.price
-                guard proceeds.isFinite else { return "流水金额超出可计算范围。" }
-                cashByCurrency[transaction.currency, default: 0] += proceeds
+                let nextCash = cashByCurrency[transaction.currency, default: 0] + proceeds
+                guard nextCash.isFinite else { return "流水金额超出可计算范围。" }
+                cashByCurrency[transaction.currency] = nextCash
             }
         }
         return nil

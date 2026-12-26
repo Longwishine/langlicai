@@ -625,6 +625,9 @@ final class EastmoneyLiveContextService: Sendable {
         if items.count < 6, !Task.isCancelled {
             items += await fetchMobileForum(reference, descriptor: descriptor, now: now)
         }
+        if Set(items.map(\.id)).count < 6, !Task.isCancelled {
+            items += await fetchDesktopForum(reference, descriptor: descriptor, now: now)
+        }
         var ids = Set<String>()
         return Array(items.sorted { $0.publishedAt > $1.publishedAt }.filter { ids.insert($0.id).inserted }.prefix(15))
     }
@@ -653,11 +656,40 @@ final class EastmoneyLiveContextService: Sendable {
               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let rows = root["re"] as? [[String: Any]] else { return [] }
 
-        return rows.compactMap { row in
+        return forumRows(rows, reference: reference, acceptedCodes: descriptor.acceptedCodes, now: now)
+    }
+
+    private func fetchDesktopForum(
+        _ reference: EastmoneySecurityReference,
+        descriptor: (requestCode: String, url: String, acceptedCodes: Set<String>),
+        now: Date
+    ) async -> [FinanceFeedItem] {
+        let pattern = #"(?s)var\s+article_list\s*=\s*(\{.*?\});"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        var items: [FinanceFeedItem] = []
+        for page in 1...3 {
+            guard !Task.isCancelled,
+                  let url = URL(string: "https://guba.eastmoney.com/list,\(descriptor.requestCode),f_\(page).html"),
+                  let data = try? await requestData(url: url, referer: descriptor.url), data.count <= 2_000_000,
+                  let html = String(data: data, encoding: .utf8),
+                  let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+                  let range = Range(match.range(at: 1), in: html),
+                  let root = (try? JSONSerialization.jsonObject(with: Data(html[range].utf8))) as? [String: Any],
+                  let rows = root["re"] as? [[String: Any]] else { break }
+            items += forumRows(rows, reference: reference, acceptedCodes: descriptor.acceptedCodes, now: now)
+            if Set(items.map(\.id)).count >= 6 { break }
+        }
+        return items
+    }
+
+    private func forumRows(
+        _ rows: [[String: Any]], reference: EastmoneySecurityReference, acceptedCodes: Set<String>, now: Date
+    ) -> [FinanceFeedItem] {
+        rows.compactMap { row in
             let board = row["post_guba"] as? [String: Any] ?? [:]
             let rawCode = stringValue(row["post_guba_code"]).nilIfEmpty ?? stringValue(board["stockbar_code"])
             let code = rawCode.lowercased()
-            guard gubaCodesOverlap(code, descriptor.acceptedCodes),
+            guard gubaCodesOverlap(code, acceptedCodes),
                   row["post_type"] != nil, [0, 20].contains(integerValue(row["post_type"])),
                   integerValue(row["post_top_status"]) == 0, integerValue(row["post_state"]) == 0 else { return nil }
             let user = row["post_user"] as? [String: Any] ?? [:]

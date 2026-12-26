@@ -33,6 +33,9 @@ struct TransactionInputFields: View {
                     field("股数", text: $shares, placeholder: "0", numeric: true)
                     field("成交价", text: $price, placeholder: "0.00", numeric: true)
                 }
+                Text(estimatedTotal)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
             } else {
                 Picker("币种", selection: $currency) {
                     ForEach(Currency.allCases) { Text($0.rawValue).tag($0) }
@@ -41,6 +44,16 @@ struct TransactionInputFields: View {
             }
             field("备注", text: $note, placeholder: "选填")
         }
+    }
+
+    private var estimatedTotal: String {
+        let locale = Locale(identifier: "en_US_POSIX")
+        guard let quantity = Decimal(string: shares, locale: locale), quantity > 0,
+              let unitPrice = Decimal(string: price, locale: locale), unitPrice > 0 else { return "预估成交总额 —" }
+        let total = quantity * unitPrice
+        guard !total.isNaN else { return "预估成交总额 —" }
+        let currency = TradingMarket.inferred(from: symbol).currency.rawValue
+        return "预估成交总额 \(currency) \(total.formatted(.number.precision(.fractionLength(2))))"
     }
 
     private func field(_ title: String, text: Binding<String>, placeholder: String, numeric: Bool = false) -> some View {
@@ -243,10 +256,6 @@ struct VoiceLedgerSheet: View {
             }
         }
         guard amount.isFinite, amount > 0 else { return "成交金额无效，请检查输入。" }
-        if draft.kind == .buy || draft.kind == .withdrawal,
-           amount > viewModel.cashBalance(for: resolvedCurrency) + 0.000001 {
-            return "\(resolvedCurrency.rawValue) 可用现金不足。"
-        }
         return nil
     }
 

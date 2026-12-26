@@ -153,6 +153,7 @@ struct MarketDataStatusView: View {
             Row(id: .regular, title: "持仓与自选报价", provider: "腾讯"),
             Row(id: .chart, title: "盘中分时", provider: "腾讯", idle: "按需"),
             Row(id: .baiduMinutes, title: "美股分时补盲", provider: "百度", idle: "缺价或平盘触发"),
+            Row(id: .kline, title: "个股 K 线", provider: "腾讯", idle: "按需"),
             Row(id: .search, title: "自选搜索联想", provider: "腾讯 Smartbox", idle: "按需")
         ]),
         Group(title: "美股盘前、盘后与夜盘", rows: [

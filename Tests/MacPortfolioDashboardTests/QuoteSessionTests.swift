@@ -627,6 +627,26 @@ struct AdvisorBubbleSegmentationTests {
     #expect(model.transactionErrorMessage?.contains("卖出超过持仓") == true)
 }
 
+@Test @MainActor func portfolioRecordsLiteCompatibleFinancingWithoutRejectingValidSales() {
+    let directory = temporaryStorageDirectory(prefix: "ledger-financing")
+    let preferences = temporaryPreferences(prefix: "ledger-financing")
+    #expect(PortfolioLedgerStore(directoryURL: directory).save([]))
+    let model = PortfolioViewModel(storageDirectory: directory, preferences: preferences)
+    if !model.isQuoteFetchingPaused { model.toggleQuoteFetching() }
+
+    #expect(model.addTransaction(kind: .buy, symbol: "TEST", name: "Sample", shares: 2, price: 50, amount: 0))
+    #expect(model.cashBalance(for: .usd) == -100)
+    #expect(model.addTransaction(kind: .withdrawal, symbol: "", name: "", shares: 0, price: 0, amount: 25, currency: .usd))
+    #expect(model.cashBalance(for: .usd) == -125)
+    #expect(model.addTransaction(kind: .sell, symbol: "TEST", name: "Sample", shares: 1, price: 65, amount: 0))
+    #expect(model.cashBalance(for: .usd) == -60)
+    #expect(model.holdings.first { $0.code == "TEST" }?.shares == 1)
+    #expect(!model.addTransaction(kind: .sell, symbol: "TEST", name: "Sample", shares: 2, price: 65, amount: 0))
+
+    let reloaded = PortfolioViewModel(storageDirectory: directory, preferences: preferences)
+    #expect(reloaded.cashBalance(for: .usd) == -60)
+}
+
 @Test @MainActor func portfolioRejectsNonFiniteDeposit() {
     let directory = temporaryStorageDirectory(prefix: "ledger-nonfinite")
     let preferences = temporaryPreferences(prefix: "ledger-nonfinite")

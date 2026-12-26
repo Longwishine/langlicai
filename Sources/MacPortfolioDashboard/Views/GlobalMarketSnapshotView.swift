@@ -3123,7 +3123,7 @@ struct CashBalancesPopover: View {
                 Image(systemName: "banknote")
                     .foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("可用现金")
+                    Text(viewModel.cash < 0 ? "融资余额" : "可用现金")
                         .font(.headline.weight(.bold))
                         .foregroundStyle(.white)
                     Text("按原币种展示，合计按当前汇率换算")
@@ -3142,7 +3142,7 @@ struct CashBalancesPopover: View {
                         .frame(width: 42, alignment: .leading)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(currency.symbol)
+                        Text(nativeValue < 0 ? "融资" : currency.symbol)
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(.white.opacity(0.48))
                         Text(viewModel.displayNativeAmount(nativeValue, currency: currency))

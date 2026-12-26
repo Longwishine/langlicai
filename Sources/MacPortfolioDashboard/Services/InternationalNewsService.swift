@@ -205,21 +205,24 @@ struct FinanceHeadlineTranslator: Sendable {
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             if let data = await requestData(request),
                let html = String(data: data, encoding: .utf8),
-               let results = html.range(of: #"<ul[^>]*id=['"]translateResult['"][^>]*>.*?</ul>"#, options: [.regularExpression, .caseInsensitive]),
+               let results = html.range(of: #"(?s)<ul[^>]*id=['"]translateResult['"][^>]*>.*?</ul>"#, options: [.regularExpression, .caseInsensitive]),
                let translation = validated(String(html[results]), source: text) {
                 return translation
             }
         }
 
-        var google = URLComponents(string: "https://translate.googleapis.com/translate_a/single")!
-        google.queryItems = [URLQueryItem(name: "client", value: "it"), URLQueryItem(name: "sl", value: "en"),
-                             URLQueryItem(name: "tl", value: "zh-CN"), URLQueryItem(name: "dt", value: "t"),
-                             URLQueryItem(name: "q", value: text)]
-        google.percentEncodedQuery = google.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        guard let url = google.url, let data = await requestData(URLRequest(url: url, timeoutInterval: 7)),
-              let payload = (try? JSONSerialization.jsonObject(with: data)) as? [Any],
-              let segments = payload.first as? [[Any]] else { return nil }
-        return validated(segments.compactMap { $0.first as? String }.joined(), source: text)
+        for client in ["it", "at"] {
+            var google = URLComponents(string: "https://translate.googleapis.com/translate_a/single")!
+            google.queryItems = [URLQueryItem(name: "client", value: client), URLQueryItem(name: "sl", value: "en"),
+                                 URLQueryItem(name: "tl", value: "zh-CN"), URLQueryItem(name: "dt", value: "t"),
+                                 URLQueryItem(name: "q", value: text)]
+            google.percentEncodedQuery = google.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+            guard let url = google.url, let data = await requestData(URLRequest(url: url, timeoutInterval: 7)),
+                  let payload = (try? JSONSerialization.jsonObject(with: data)) as? [Any],
+                  let segments = payload.first as? [[Any]] else { continue }
+            if let translated = validated(segments.compactMap { $0.first as? String }.joined(), source: text) { return translated }
+        }
+        return nil
     }
 
     private func requestData(_ request: URLRequest) async -> Data? {

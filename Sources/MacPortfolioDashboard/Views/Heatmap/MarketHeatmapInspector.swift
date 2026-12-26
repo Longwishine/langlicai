@@ -106,7 +106,10 @@ struct MarketHeatmapInspector: View {
             }
             Divider()
             let cost = portfolio?.holdings.first { $0.code == symbol && $0.shares > 0 }?.cost
-            HeatmapIntradayChart(symbol: symbol, cost: cost, paused: portfolio?.isQuoteFetchingPaused == true).id(symbol)
+            MarketSecurityHistoryChart(
+                subject: .stock(symbol, vendor: portfolio?.displayQuote(for: symbol)?.vendorSymbol),
+                color: .cyan, paused: portfolio?.isQuoteFetchingPaused == true, cost: cost, colorScheme: scheme
+            ).id(symbol)
             if let portfolio, let quote = store.regular[symbol]?.quote {
                 let watched = portfolio.trackedSecurities.first { $0.symbol == symbol }
                 Button {
@@ -340,51 +343,6 @@ struct HeatmapFinvizContent: View {
                     }
                 }
             }
-        }
-    }
-}
-
-struct HeatmapIntradayChart: View {
-    let symbol: String
-    var cost: Double? = nil
-    var paused = false
-    @State private var points: [TencentMinutePricePoint] = []
-    @State private var source = ""
-    @State private var finished = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Label("常规分时", systemImage: "chart.xyaxis.line")
-                .font(.callout.weight(.semibold))
-            if points.isEmpty {
-                Text(finished ? "暂无分时数据" : "正在查询分时…").font(.caption).foregroundStyle(.secondary)
-            } else {
-                Chart {
-                    ForEach(points, id: \.timestamp) { point in
-                        LineMark(x: .value("时间", point.timestamp), y: .value("价格", point.price))
-                            .foregroundStyle(.cyan)
-                    }
-                    if let cost, cost.isFinite, cost > 0 {
-                        RuleMark(y: .value("成本", cost))
-                            .foregroundStyle(.secondary)
-                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                            .annotation(position: .trailing) { Text("成本").font(.caption2) }
-                    }
-                }
-                .chartYScale(domain: .automatic(includesZero: false))
-                .frame(height: 100)
-                Text(source).font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-        .task(id: paused ? nil : symbol) {
-            guard !paused else { finished = true; return }
-            points = []
-            finished = false
-            let data = await ChartMinuteHistoryService.shared.fetch(symbol)
-            guard !Task.isCancelled else { return }
-            points = data.points
-            source = data.source
-            finished = true
         }
     }
 }

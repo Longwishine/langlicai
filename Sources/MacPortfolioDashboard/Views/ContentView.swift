@@ -5637,6 +5637,7 @@ private struct TencentSymbolSearchCard: View {
     @State private var holdingFilter = WatchlistHoldingFilter.all
     @State private var listMarket: TradingMarket?
     @State private var isCollapsed = false
+    @State private var selectedWatchlistItem: TrackedSecurity?
 
     private let marketChoices: [TradingMarket] = [.chinaA, .hongKong, .us]
 
@@ -5687,6 +5688,9 @@ private struct TencentSymbolSearchCard: View {
             }
         }
         .task(id: symbolInput) { await updateSearchMatches(symbolInput) }
+        .sheet(item: $selectedWatchlistItem) { item in
+            WatchlistSecurityDetail(item: item, viewModel: viewModel)
+        }
         .onChange(of: viewModel.trackedSecuritiesMarket) { _, _ in
             symbolInput = ""
             viewModel.clearTencentSymbolSearch()
@@ -5872,10 +5876,17 @@ private struct TencentSymbolSearchCard: View {
                     .background(color.opacity(0.12), in: Capsule())
             }
             .frame(minWidth: 88, alignment: .trailing)
+            Button { selectedWatchlistItem = item } label: {
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                    .frame(width: 22, height: 24)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("查看 \(item.symbol) 走势图")
         }
         .padding(.horizontal, 7).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Divider() }
         .contextMenu {
+            Button("查看个股走势") { selectedWatchlistItem = item }
             Button(item.isFavorite ? "取消星标" : "星标收藏") { viewModel.toggleTrackedSecurityFavorite(item.symbol) }
             Button("从自选中删除", role: .destructive) { _ = viewModel.removeTrackedSecurity(item.symbol) }
                 .disabled(item.isFavorite)
@@ -6010,6 +6021,12 @@ private struct TencentSymbolSearchCard: View {
             }
 
             HStack(spacing: 10) {
+                TrackedSecurityActionButton(
+                    systemName: "chart.xyaxis.line", tint: .cyan,
+                    helpText: "查看个股走势", accessibilityLabel: "查看 \(item.symbol) 走势图"
+                ) {
+                    selectedWatchlistItem = item
+                }
                 TrackedSecurityActionButton(
                     systemName: item.isFavorite ? "star.fill" : "star",
                     tint: item.isFavorite ? .yellow : .cyan,
@@ -6926,10 +6943,10 @@ private struct HeaderView: View {
                     isShowingCashBreakdown.toggle()
                 } label: {
                     MetricPill(
-                        title: "可用现金",
+                        title: viewModel.cash < 0 ? "融资余额" : "可用现金",
                         value: viewModel.displayAmount(viewModel.cash),
-                        footnote: "\(viewModel.displayRatio(viewModel.cashWeight)) 占比",
-                        tint: .cyan
+                        footnote: viewModel.cash < 0 ? "融资买入中" : "\(viewModel.displayRatio(viewModel.cashWeight)) 占比",
+                        tint: viewModel.cash < 0 ? movementColor(-1, scheme: viewModel.marketColorScheme) : .cyan
                     )
                 }
                 .buttonStyle(.plain)
@@ -6938,7 +6955,7 @@ private struct HeaderView: View {
                     CashBalancesPopover(viewModel: viewModel)
                 }
                 .help("查看 USD、CNY、HKD 分币种可用现金")
-                .accessibilityLabel("可用现金，点击查看分币种余额")
+                .accessibilityLabel(viewModel.cash < 0 ? "融资余额，点击查看分币种余额" : "可用现金，点击查看分币种余额")
             }
 
             if viewModel.isWeekendPerpWindow {
@@ -8937,7 +8954,11 @@ private struct HoldingsCard: View {
                     Button("完成") { selectedHolding = nil }.keyboardShortcut(.cancelAction)
                 }
                 holdingDetails(holding)
-                HeatmapIntradayChart(symbol: holding.code, cost: holding.cost, paused: viewModel.isQuoteFetchingPaused)
+                MarketSecurityHistoryChart(
+                    subject: .stock(holding.code, vendor: viewModel.displayQuote(for: holding.code)?.vendorSymbol),
+                    color: .cyan, paused: viewModel.isQuoteFetchingPaused, cost: holding.cost,
+                    colorScheme: viewModel.marketColorScheme
+                )
             }
             .padding(20)
             .frame(minWidth: 590)
@@ -12583,6 +12604,7 @@ private struct TransactionEntryCard: View {
     @State private var amount = ""
     @State private var note = ""
     @State private var transactionCurrency: Currency = .usd
+    @State private var date = Date()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -12607,6 +12629,7 @@ private struct TransactionEntryCard: View {
             TransactionInputFields(kind: $kind, symbol: $symbol, name: $name,
                 shares: $shares, price: $price, amount: $amount, note: $note,
                 currency: $transactionCurrency)
+            DatePicker("发生时间", selection: $date, displayedComponents: [.date, .hourAndMinute])
 
             HStack {
                 Text(entryHint)
@@ -12648,16 +12671,11 @@ private struct TransactionEntryCard: View {
         if let error = viewModel.transactionErrorMessage {
             return error
         }
-        if kind == .withdrawal {
-            let requested = decimal(amount)
-            if requested > viewModel.cashBalance(for: resolvedTransactionCurrency) + 0.000001 {
-                return "出金金额超过当前 \(resolvedTransactionCurrency.rawValue) 可用现金。"
-            }
-        }
         if kind == .buy {
             let total = decimal(shares) * decimal(price)
-            if total.isFinite, total > viewModel.cashBalance(for: resolvedTransactionCurrency) + 0.000001 {
-                return "买入金额超过当前 \(resolvedTransactionCurrency.rawValue) 可用现金。"
+            let balance = viewModel.cashBalance(for: resolvedTransactionCurrency) - total
+            if total.isFinite, total > 0, balance < 0 {
+                return "记账后 \(resolvedTransactionCurrency.rawValue) 融资余额为 \(viewModel.displayNativeAmount(balance, currency: resolvedTransactionCurrency))。"
             }
             return "买入新代码后会自动加入行情池，例如 SPCX 会尝试抓取 usSPCX。"
         }
@@ -12674,15 +12692,11 @@ private struct TransactionEntryCard: View {
 
     private var canSubmit: Bool {
         switch kind {
-        case .deposit:
+        case .deposit, .withdrawal:
             return decimal(amount) > 0
-        case .withdrawal:
-            let value = decimal(amount)
-            return value > 0 && value <= viewModel.cashBalance(for: resolvedTransactionCurrency) + 0.000001
         case .buy:
             let total = decimal(shares) * decimal(price)
             return total.isFinite
-                && total <= viewModel.cashBalance(for: resolvedTransactionCurrency) + 0.000001
                 && !symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 && decimal(shares) > 0
                 && decimal(price) > 0
@@ -12712,7 +12726,8 @@ private struct TransactionEntryCard: View {
             price: decimal(price),
             amount: decimal(amount),
             note: note,
-            currency: resolvedTransactionCurrency
+            currency: resolvedTransactionCurrency,
+            date: date
         )
         guard didAdd else { return }
 
@@ -12722,6 +12737,7 @@ private struct TransactionEntryCard: View {
         price = ""
         amount = ""
         note = ""
+        date = Date()
     }
 
     private func decimal(_ value: String) -> Double {
@@ -12877,10 +12893,28 @@ private struct CustomerNameSettingsCard: View {
 private struct TransactionHistoryCard: View {
     var viewModel: PortfolioViewModel
     @State private var transactionPendingPermanentDeletion: PortfolioTransaction?
+    @State private var filter = LedgerFilter.all
+
+    private enum LedgerFilter: String, CaseIterable {
+        case all = "全部", buy = "买入", sell = "卖出", cash = "出入金"
+
+        func includes(_ kind: PortfolioTransactionKind) -> Bool {
+            switch self {
+            case .all: return true
+            case .buy: return kind == .buy
+            case .sell: return kind == .sell
+            case .cash: return kind == .deposit || kind == .withdrawal
+            }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            CardTitle(systemName: "list.bullet.clipboard", title: "交易流水", subtitle: "本地保存，驱动资产重算")
+            CardTitle(systemName: "list.bullet.clipboard", title: "交易流水", subtitle: "\(viewModel.transactions.count) 条")
+            Picker("流水类型", selection: $filter) {
+                ForEach(LedgerFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
 
             if let error = viewModel.transactionErrorMessage {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -12889,14 +12923,22 @@ private struct TransactionHistoryCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            ForEach(viewModel.transactions) { transaction in
-                TransactionHistoryRow(
-                    viewModel: viewModel,
-                    transaction: transaction,
-                    onRequestPermanentDeletion: {
-                        transactionPendingPermanentDeletion = transaction
-                    }
-                )
+            let entries = viewModel.transactions.filter { filter.includes($0.kind) }
+            if entries.isEmpty {
+                Text(viewModel.transactions.isEmpty ? "暂无流水记录" : "该分类下暂无流水")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+            } else {
+                ForEach(entries) { transaction in
+                    TransactionHistoryRow(
+                        viewModel: viewModel,
+                        transaction: transaction,
+                        onRequestPermanentDeletion: {
+                            transactionPendingPermanentDeletion = transaction
+                        }
+                    )
+                }
             }
         }
         .padding(16)
