@@ -1,0 +1,721 @@
+[
+  {
+    "symbol": "601318",
+    "name": "中国平安",
+    "qid": "Q1256188",
+    "commons": "Ping An Logo.svg",
+    "file": "logo-601318.png"
+  },
+  {
+    "symbol": "601899",
+    "name": "紫金矿业",
+    "qid": "Q202841",
+    "commons": "Zijin Mining Logo.svg",
+    "file": "logo-601899.png"
+  },
+  {
+    "symbol": "601398",
+    "name": "工商银行",
+    "qid": "Q26463",
+    "commons": "ICBC China logo.svg",
+    "file": "logo-601398.png"
+  },
+  {
+    "symbol": "HK00700",
+    "name": "腾讯控股",
+    "qid": null,
+    "commons": "Tencent Logo.svg",
+    "file": "logo-hk00700.png"
+  },
+  {
+    "symbol": "HK09988",
+    "name": "阿里巴巴",
+    "qid": null,
+    "commons": "Alibaba en logo.svg",
+    "file": "logo-hk09988.png"
+  },
+  {
+    "symbol": "HK03690",
+    "name": "美团",
+    "qid": null,
+    "commons": "美团 Logo.png",
+    "file": "logo-hk03690.png"
+  },
+  {
+    "symbol": "HK02318",
+    "name": "中国平安",
+    "qid": null,
+    "commons": "Ping An Logo (2022).svg",
+    "file": "logo-hk02318.png"
+  },
+  {
+    "symbol": "HK01398",
+    "name": "工商银行",
+    "qid": null,
+    "commons": "ICBC China logo.svg",
+    "file": "logo-hk01398.png"
+  },
+  {
+    "symbol": "HK00005",
+    "name": "汇丰控股",
+    "qid": null,
+    "commons": "HSBC logo (2018).svg",
+    "file": "logo-hk00005.png"
+  },
+  {
+    "symbol": "HK01024",
+    "name": "快手",
+    "qid": null,
+    "commons": "Kuaishou logo.png",
+    "file": "logo-hk01024.png"
+  },
+  {
+    "symbol": "HK00388",
+    "name": "香港交易所",
+    "qid": null,
+    "commons": "Hkex logo.png",
+    "file": "logo-hk00388.png"
+  },
+  {
+    "symbol": "HK02015",
+    "name": "理想汽车",
+    "qid": null,
+    "commons": "Li Auto logo.svg",
+    "file": "logo-hk02015.png"
+  },
+  {
+    "symbol": "HK09866",
+    "name": "蔚来",
+    "qid": null,
+    "commons": "NIO logo.svg",
+    "file": "logo-hk09866.png"
+  },
+  {
+    "symbol": "HK09868",
+    "name": "小鹏汽车",
+    "qid": null,
+    "commons": "XPeng logo.svg",
+    "file": "logo-hk09868.png"
+  },
+  {
+    "symbol": "HK02331",
+    "name": "李宁",
+    "qid": null,
+    "commons": "Li-Ning logo red.svg",
+    "file": "logo-hk02331.png"
+  },
+  {
+    "symbol": "000651",
+    "name": "格力电器",
+    "qid": null,
+    "commons": "Logo wordmark GREE Electric Appliances.png",
+    "file": "logo-000651.png"
+  },
+  {
+    "symbol": "000725",
+    "name": "京东方A",
+    "qid": null,
+    "commons": "Boe Technology Group logo.svg",
+    "file": "logo-000725.png"
+  },
+  {
+    "symbol": "002415",
+    "name": "海康威视",
+    "qid": null,
+    "commons": "Hikvision logo.png",
+    "file": "logo-002415.png"
+  },
+  {
+    "symbol": "000063",
+    "name": "中兴通讯",
+    "qid": null,
+    "commons": "ZTE logo new.png",
+    "file": "logo-000063.png"
+  },
+  {
+    "symbol": "002230",
+    "name": "科大讯飞",
+    "qid": null,
+    "commons": "IFlytek logo.png",
+    "file": "logo-002230.png"
+  },
+  {
+    "symbol": "000100",
+    "name": "TCL科技",
+    "qid": null,
+    "commons": "Logo of the TCL Corporation.svg",
+    "file": "logo-000100.png"
+  },
+  {
+    "symbol": "600887",
+    "name": "伊利股份",
+    "qid": null,
+    "commons": "Yili 2018 Logo (Chinese).svg",
+    "file": "logo-600887.png"
+  },
+  {
+    "symbol": "600104",
+    "name": "上汽集团",
+    "qid": null,
+    "commons": "2011 SAIC Motor logo.png",
+    "file": "logo-600104.png"
+  },
+  {
+    "symbol": "601668",
+    "name": "中国建筑",
+    "qid": null,
+    "commons": "China State Construction Engineering Corporation logo.svg",
+    "file": "logo-601668.png"
+  },
+  {
+    "symbol": "600031",
+    "name": "三一重工",
+    "qid": null,
+    "commons": "SANY Group logo.svg",
+    "file": "logo-600031.png"
+  },
+  {
+    "symbol": "HK01299",
+    "name": "友邦保险",
+    "qid": null,
+    "commons": "AIA wordmark logo.svg",
+    "file": "logo-hk01299.png"
+  },
+  {
+    "symbol": "HK02020",
+    "name": "安踏体育",
+    "qid": null,
+    "commons": "Anta logo.svg",
+    "file": "logo-hk02020.png"
+  },
+  {
+    "symbol": "HK00883",
+    "name": "中国海洋石油",
+    "qid": null,
+    "commons": "CNOOC Logo.svg",
+    "file": "logo-hk00883.png"
+  },
+  {
+    "symbol": "HK01093",
+    "name": "石药集团",
+    "qid": null,
+    "commons": "CSPC Logo.png",
+    "file": "logo-hk01093.png"
+  },
+  {
+    "symbol": "002460",
+    "name": "赣锋锂业",
+    "qid": null,
+    "commons": "Ganfeng Lithium logo.svg",
+    "file": "logo-002460.png"
+  },
+  {
+    "symbol": "600690",
+    "name": "海尔智家",
+    "qid": null,
+    "commons": "Haier Logo.svg",
+    "file": "logo-600690.png"
+  },
+  {
+    "symbol": "HK00688",
+    "name": "中国海外发展",
+    "qid": null,
+    "commons": "China Overseas logo.svg",
+    "file": "logo-hk00688.svg"
+  },
+  {
+    "symbol": "300760",
+    "name": "迈瑞医疗",
+    "qid": null,
+    "commons": "Mindray logo (2024).png",
+    "file": "logo-300760.png"
+  },
+  {
+    "symbol": "603259",
+    "name": "药明康德",
+    "qid": null,
+    "commons": "WuXi AppTec logo white.png",
+    "file": "logo-603259.png"
+  },
+  {
+    "symbol": "000001",
+    "name": "平安银行",
+    "qid": null,
+    "commons": "Ping An Bank Logo.svg",
+    "file": "logo-000001.svg"
+  },
+  {
+    "symbol": "000776",
+    "name": "广发证券",
+    "qid": null,
+    "commons": "GF Securities Logo.png",
+    "file": "logo-000776.png"
+  },
+  {
+    "symbol": "002241",
+    "name": "歌尔股份",
+    "qid": null,
+    "commons": "Goertek logo.png",
+    "file": "logo-002241.png"
+  },
+  {
+    "symbol": "000338",
+    "name": "潍柴动力",
+    "qid": null,
+    "commons": "Weichai Logo Transparent3.png",
+    "file": "logo-000338.png"
+  },
+  {
+    "symbol": "HK02359",
+    "name": "药明康德",
+    "qid": null,
+    "commons": "WuXi AppTec logo white.png",
+    "file": "logo-hk02359.png"
+  },
+  {
+    "symbol": "HK00016",
+    "name": "新鸿基地产",
+    "qid": null,
+    "commons": "Sun Hung Kai Properties logo.svg",
+    "file": "logo-hk00016.svg"
+  },
+  {
+    "symbol": "600196",
+    "name": "复星医药",
+    "qid": null,
+    "commons": "Fosun Pharma Logo 07.2019.svg",
+    "file": "logo-600196.svg"
+  },
+  {
+    "symbol": "HK01919",
+    "name": "中远海控",
+    "qid": null,
+    "commons": "COSCO Shipping Logo.svg",
+    "file": "logo-hk01919.svg"
+  },
+  {
+    "symbol": "601919",
+    "name": "中远海控",
+    "qid": null,
+    "commons": "COSCO Shipping Logo.svg",
+    "file": "logo-601919.svg"
+  },
+  {
+    "symbol": "600036",
+    "name": "招商银行",
+    "qid": null,
+    "commons": null,
+    "file": "logo-600036.svg",
+    "source": "wikipedia-local-logo",
+    "url": "https://upload.wikimedia.org/wikipedia/en/a/a6/China_Merchants_Bank_logo.svg"
+  },
+  {
+    "symbol": "HK03968",
+    "name": "招商银行",
+    "qid": null,
+    "commons": null,
+    "file": "logo-hk03968.svg",
+    "source": "wikipedia-local-logo",
+    "url": "https://upload.wikimedia.org/wikipedia/en/a/a6/China_Merchants_Bank_logo.svg"
+  },
+  {
+    "symbol": "HK01810",
+    "name": "小米集团",
+    "qid": null,
+    "commons": "Xiaomi logo (2021-).svg",
+    "file": "logo-hk01810.svg",
+    "source": "wikimedia-verified-logo",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/ae/Xiaomi_logo_%282021-%29.svg"
+  },
+  {
+    "symbol": "300014",
+    "name": "亿纬锂能",
+    "qid": null,
+    "commons": null,
+    "file": "logo-300014.png",
+    "source": "wikipedia-local-logo",
+    "url": "https://upload.wikimedia.org/wikipedia/en/f/fd/EVE_Energy_logo.png"
+  },
+  {
+    "symbol": "000661",
+    "name": "长春高新",
+    "qid": null,
+    "commons": null,
+    "file": "logo-000661.png",
+    "source": "wikipedia-local-logo",
+    "url": "https://upload.wikimedia.org/wikipedia/zh/e/e7/Changchun_High-Tech_logo.png"
+  },
+  {
+    "symbol": "HK00175",
+    "name": "吉利汽车",
+    "qid": "Q55118127",
+    "commons": "Geely Auto 2023.svg",
+    "file": "logo-hk00175.svg",
+    "source": "wikimedia-targeted-logo"
+  },
+  {
+    "symbol": "HK09888",
+    "name": "百度",
+    "qid": null,
+    "commons": "Baidu.svg",
+    "file": "logo-hk09888.svg",
+    "source": "wikipedia-page-logo"
+  },
+  {
+    "symbol": "300308",
+    "name": "中际旭创",
+    "qid": null,
+    "commons": "Zhongji Innolight.png",
+    "file": "logo-300308.png",
+    "source": "wikipedia-page-logo"
+  },
+  {
+    "symbol": "000977",
+    "name": "浪潮信息",
+    "qid": null,
+    "commons": "Inspur logo.svg",
+    "file": "logo-000977.svg",
+    "source": "wikipedia-page-logo"
+  },
+  {
+    "symbol": "300058",
+    "name": "蓝色光标",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-300058.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190925_5d8b0d31baeea.jpg",
+    "product": "http://www.socoologo.com/products/1206"
+  },
+  {
+    "symbol": "600030",
+    "name": "中信证券",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-600030.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190913_5d7b4643010c5.jpg",
+    "product": "http://www.socoologo.com/products/906"
+  },
+  {
+    "symbol": "600309",
+    "name": "万华化学",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-600309.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190913_5d7b37a02512b.jpg",
+    "product": "http://www.socoologo.com/products/881"
+  },
+  {
+    "symbol": "600519",
+    "name": "贵州茅台",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-600519.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190911_5d78abc5144a9.jpg",
+    "product": "http://www.socoologo.com/products/860"
+  },
+  {
+    "symbol": "600760",
+    "name": "中航沈飞",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-600760.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190922_5d86f7c3d7f79.jpg",
+    "product": "http://www.socoologo.com/products/1114"
+  },
+  {
+    "symbol": "600900",
+    "name": "长江电力",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-600900.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190913_5d7b3bffe1b66.jpg",
+    "product": "http://www.socoologo.com/products/889"
+  },
+  {
+    "symbol": "601012",
+    "name": "隆基绿能",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-601012.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190924_5d89de63f37ce.jpg",
+    "product": "http://www.socoologo.com/products/1173"
+  },
+  {
+    "symbol": "601888",
+    "name": "中国中免",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-601888.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190919_5d831ea3389fc.jpg",
+    "product": "http://www.socoologo.com/products/992"
+  },
+  {
+    "symbol": "HK09999",
+    "name": "网易",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-hk09999.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190913_5d7b35e02767a.jpg",
+    "product": "http://www.socoologo.com/products/878"
+  },
+  {
+    "symbol": "002475",
+    "name": "立讯精密",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-002475.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190921_5d859fa3346eb.jpg",
+    "product": "http://www.socoologo.com/products/1059"
+  },
+  {
+    "symbol": "000858",
+    "name": "五粮液",
+    "source": "socoologo-search",
+    "commons": null,
+    "file": "logo-000858.jpg",
+    "url": "http://www.socoologo.com/uploads/images/products/2019/20190919_5d82f811a654e.jpg",
+    "product": "http://www.socoologo.com/products/981"
+  },
+  {
+    "symbol": "HK00939",
+    "name": "建设银行",
+    "qid": null,
+    "commons": "China Construction Bank.svg",
+    "file": "logo-hk00939.svg",
+    "source": "wikipedia-file-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/China_Construction_Bank.svg"
+  },
+  {
+    "symbol": "HK02888",
+    "name": "渣打银行",
+    "qid": null,
+    "commons": "Standard Chartered (2021).svg",
+    "file": "logo-hk02888.svg",
+    "source": "wikipedia-file-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/Standard_Chartered_(2021).svg"
+  },
+  {
+    "symbol": "HK01211",
+    "name": "比亚迪股份",
+    "qid": null,
+    "commons": "BYD Company, Ltd. - Logo.svg",
+    "file": "logo-hk01211.svg",
+    "source": "wikipedia-file-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/BYD_Company,_Ltd._-_Logo.svg"
+  },
+  {
+    "symbol": "002594",
+    "name": "比亚迪",
+    "qid": null,
+    "commons": "BYD Company, Ltd. - Logo.svg",
+    "file": "logo-002594.svg",
+    "source": "wikipedia-file-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/BYD_Company,_Ltd._-_Logo.svg"
+  },
+  {
+    "symbol": "HK00941",
+    "name": "中国移动",
+    "qid": null,
+    "commons": "China Mobile logo (2019).svg",
+    "file": "logo-hk00941.svg",
+    "source": "wikipedia-file-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/China_Mobile_logo_(2019).svg"
+  },
+  {
+    "symbol": "HK01288",
+    "name": "农业银行",
+    "qid": null,
+    "commons": "Agricultural Bank of China logo.svg",
+    "file": "logo-hk01288.svg",
+    "source": "wikipedia-file-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/Agricultural_Bank_of_China_logo.svg"
+  },
+  {
+    "symbol": "HK02628",
+    "name": "中国人寿",
+    "qid": null,
+    "commons": "China Life logo 3.svg",
+    "file": "logo-hk02628.svg",
+    "source": "wikipedia-file-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/China_Life_logo_3.svg"
+  },
+  {
+    "symbol": "HK00857",
+    "name": "中国石油",
+    "qid": null,
+    "commons": "Petrochina logo.svg",
+    "file": "logo-hk00857.svg",
+    "source": "wikipedia-file-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/Petrochina_logo.svg"
+  },
+  {
+    "symbol": "HK03988",
+    "name": "中国银行",
+    "qid": null,
+    "commons": "Bank of China.svg",
+    "file": "logo-hk03988.svg",
+    "source": "wikipedia-file-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/Bank_of_China.svg"
+  },
+  {
+    "symbol": "600584",
+    "name": "长电科技",
+    "qid": null,
+    "commons": "JCET_Company_Logo.png",
+    "file": "logo-600584.png",
+    "source": "wikipedia-file-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/JCET_Company_Logo.png"
+  },
+  {
+    "symbol": "HK02388",
+    "name": "中银香港",
+    "qid": null,
+    "commons": "Bankofchinahongkonglogo.png",
+    "file": "logo-hk02388.png",
+    "source": "wikipedia-file-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/Bankofchinahongkonglogo.png"
+  },
+  {
+    "symbol": "002384",
+    "name": "东山精密",
+    "source": "official-site-logo",
+    "commons": null,
+    "file": "logo-002384.png",
+    "url": "https://www.dsbj.com/Public/Uploads/uploadfile/images/20181226/20181226114352_5c22f8f8517c1.png"
+  },
+  {
+    "symbol": "HK09961",
+    "name": "携程集团",
+    "qid": null,
+    "commons": "Trip.com Group logo.svg",
+    "file": "logo-hk09961.svg",
+    "source": "wikimedia-corrected-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/Trip.com_Group_logo.svg"
+  },
+  {
+    "symbol": "HK09618",
+    "name": "京东集团",
+    "qid": null,
+    "commons": "JD.com logo.png",
+    "file": "logo-hk09618.png",
+    "source": "wikipedia-file-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/JD.com_logo.png"
+  },
+  {
+    "symbol": "601766",
+    "name": "中国中车",
+    "qid": null,
+    "commons": "CRRC Corporation Logo.png",
+    "file": "logo-601766.png",
+    "source": "wikipedia-file-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/CRRC_Corporation_Logo.png"
+  },
+  {
+    "symbol": "HK02513",
+    "name": "智谱",
+    "qid": null,
+    "commons": "Z.ai (company logo).svg",
+    "file": "logo-hk02513.svg",
+    "source": "wikimedia-requested-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/Z.ai_(company_logo).svg"
+  },
+  {
+    "symbol": "HK00100",
+    "name": "MiniMax",
+    "qid": null,
+    "commons": "MiniMax.png",
+    "file": "logo-hk00100.png",
+    "source": "wikimedia-requested-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/MiniMax.png"
+  },
+  {
+    "symbol": "HK00020",
+    "name": "商汤",
+    "qid": null,
+    "commons": "SenseTime logo.png",
+    "file": "logo-hk00020.png",
+    "source": "wikimedia-requested-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/SenseTime_logo.png"
+  },
+  {
+    "symbol": "300750",
+    "name": "宁德时代",
+    "qid": null,
+    "commons": "Contemporary Amperex Technology 2020 logo.svg",
+    "file": "logo-300750.svg",
+    "source": "wikimedia-requested-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/Contemporary_Amperex_Technology_2020_logo.svg"
+  },
+  {
+    "symbol": "HK03750",
+    "name": "宁德时代",
+    "qid": null,
+    "commons": "Contemporary Amperex Technology 2020 logo.svg",
+    "file": "logo-hk03750.svg",
+    "source": "wikimedia-requested-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/Contemporary_Amperex_Technology_2020_logo.svg"
+  },
+  {
+    "symbol": "HK03931",
+    "name": "中创新航",
+    "qid": null,
+    "commons": "China Aviation Lithium Battery logo.png",
+    "file": "logo-hk03931.png",
+    "source": "wikimedia-requested-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/China_Aviation_Lithium_Battery_logo.png"
+  },
+  {
+    "symbol": "688981",
+    "name": "中芯国际",
+    "qid": null,
+    "commons": "SMIC logo.svg",
+    "file": "logo-688981.svg",
+    "source": "wikimedia-requested-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/SMIC_logo.svg"
+  },
+  {
+    "symbol": "HK00981",
+    "name": "中芯国际",
+    "qid": null,
+    "commons": "SMIC logo.svg",
+    "file": "logo-hk00981.svg",
+    "source": "wikimedia-requested-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/SMIC_logo.svg"
+  },
+  {
+    "symbol": "688008",
+    "name": "澜起科技",
+    "qid": null,
+    "commons": "Montage Technology.svg",
+    "file": "logo-688008.svg",
+    "source": "wikimedia-requested-logo",
+    "url": "https://commons.wikimedia.org/wiki/Special:Redirect/file/Montage_Technology.svg"
+  },
+  {
+    "symbol": "HK09660",
+    "name": "地平线机器人",
+    "qid": null,
+    "commons": "Horizon Robotics.svg",
+    "file": "logo-hk09660.svg",
+    "source": "wikipedia-requested-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/Horizon_Robotics.svg"
+  },
+  {
+    "symbol": "603986",
+    "name": "兆易创新",
+    "qid": null,
+    "commons": "GigaDevice logo.png",
+    "file": "logo-603986.png",
+    "source": "wikipedia-requested-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/GigaDevice_logo.png"
+  },
+  {
+    "symbol": "HK06082",
+    "name": "壁仞科技",
+    "qid": null,
+    "commons": "biren-technology-logo.png",
+    "file": "logo-hk06082.png",
+    "source": "wikipedia-requested-logo",
+    "url": "https://en.wikipedia.org/wiki/Special:Redirect/file/biren-technology-logo.png"
+  }
+]

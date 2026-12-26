@@ -1,0 +1,1483 @@
+{
+  "one": [
+    {
+      "code": "45",
+      "title": "信息技术",
+      "tickers": [
+        "AAPL",
+        "MSFT",
+        "NVDA",
+        "TSM",
+        "AVGO",
+        "AMD",
+        "ASML",
+        "PLTR",
+        "ORCL",
+        "INTC",
+        "CSCO",
+        "ANT"
+      ]
+    },
+    {
+      "code": "50",
+      "title": "通信服务",
+      "tickers": [
+        "GOOGL",
+        "META",
+        "TMUS",
+        "VZ",
+        "CMCSA",
+        "NFLX",
+        "DIS",
+        "CHTR",
+        "TTWO"
+      ]
+    },
+    {
+      "code": "40",
+      "title": "金融",
+      "tickers": [
+        "BRK.B",
+        "JPM",
+        "V",
+        "MA",
+        "BAC",
+        "WFC",
+        "C",
+        "GS",
+        "MS",
+        "BLK",
+        "AXP",
+        "PGR",
+        "MRSH"
+      ]
+    },
+    {
+      "code": "25",
+      "title": "可选消费",
+      "tickers": [
+        "AMZN",
+        "TSLA",
+        "HD",
+        "MCD",
+        "SBUX",
+        "NKE",
+        "LOW",
+        "TJX",
+        "BKNG",
+        "RCL"
+      ]
+    },
+    {
+      "code": "35",
+      "title": "医疗保健",
+      "tickers": [
+        "LLY",
+        "UNH",
+        "JNJ",
+        "ABBV",
+        "MRK",
+        "TMO",
+        "DHR",
+        "PFE",
+        "AMGN",
+        "BMY"
+      ]
+    },
+    {
+      "code": "20",
+      "title": "工业",
+      "tickers": [
+        "GE",
+        "CAT",
+        "BA",
+        "RTX",
+        "DE",
+        "UPS",
+        "SPCX",
+        "SPXC"
+      ]
+    },
+    {
+      "code": "30",
+      "title": "必需消费",
+      "tickers": [
+        "PG",
+        "KO",
+        "PEP",
+        "WMT",
+        "COST",
+        "PM"
+      ]
+    },
+    {
+      "code": "10",
+      "title": "能源",
+      "tickers": [
+        "XOM",
+        "CVX",
+        "COP",
+        "EOG",
+        "SLB",
+        "OXY"
+      ]
+    },
+    {
+      "code": "15",
+      "title": "原材料",
+      "tickers": [
+        "LIN",
+        "SHW",
+        "FCX",
+        "NEM",
+        "APD"
+      ]
+    },
+    {
+      "code": "60",
+      "title": "房地产",
+      "tickers": [
+        "PLD",
+        "AMT",
+        "EQIX",
+        "WELL",
+        "O",
+        "CBRE"
+      ]
+    },
+    {
+      "code": "55",
+      "title": "公用事业",
+      "tickers": [
+        "NEE",
+        "DUK",
+        "SO",
+        "AEP",
+        "EXC"
+      ]
+    }
+  ],
+  "two": [
+    {
+      "code": "4510",
+      "title": "软件与服务",
+      "parentTitle": "信息技术",
+      "tickers": [
+        "MSFT",
+        "PLTR",
+        "NOW",
+        "PANW",
+        "CRWD",
+        "FTNT",
+        "ADBE",
+        "ORCL",
+        "CRM",
+        "ACN",
+        "IBM",
+        "ANT"
+      ]
+    },
+    {
+      "code": "4520",
+      "title": "技术硬件与设备",
+      "parentTitle": "信息技术",
+      "tickers": [
+        "AAPL",
+        "CSCO",
+        "HPQ",
+        "ANET",
+        "DELL",
+        "STX"
+      ]
+    },
+    {
+      "code": "4530",
+      "title": "半导体与设备",
+      "parentTitle": "信息技术",
+      "tickers": [
+        "NVDA",
+        "TSM",
+        "AVGO",
+        "ASML",
+        "AMAT",
+        "LRCX",
+        "KLAC",
+        "ARM",
+        "MRVL",
+        "AMD",
+        "INTC",
+        "QCOM",
+        "TXN",
+        "MU",
+        "ADI",
+        "NXPI"
+      ]
+    },
+    {
+      "code": "5010",
+      "title": "电信服务",
+      "parentTitle": "通信服务",
+      "tickers": [
+        "TMUS",
+        "VZ",
+        "T"
+      ]
+    },
+    {
+      "code": "5020",
+      "title": "媒体与娱乐",
+      "parentTitle": "通信服务",
+      "tickers": [
+        "GOOGL",
+        "META",
+        "CMCSA",
+        "NFLX",
+        "DIS",
+        "CHTR",
+        "TTWO"
+      ]
+    },
+    {
+      "code": "4010",
+      "title": "银行",
+      "parentTitle": "金融",
+      "tickers": [
+        "JPM",
+        "BAC",
+        "WFC",
+        "C",
+        "USB",
+        "PNC"
+      ]
+    },
+    {
+      "code": "4020",
+      "title": "金融服务",
+      "parentTitle": "金融",
+      "tickers": [
+        "BRK.B",
+        "V",
+        "MA",
+        "GS",
+        "MS",
+        "BLK",
+        "AXP",
+        "SCHW"
+      ]
+    },
+    {
+      "code": "4030",
+      "title": "保险",
+      "parentTitle": "金融",
+      "tickers": [
+        "PGR",
+        "TRV",
+        "CB",
+        "AON",
+        "MRSH"
+      ]
+    },
+    {
+      "code": "2510",
+      "title": "汽车与零部件",
+      "parentTitle": "可选消费",
+      "tickers": [
+        "TSLA",
+        "GM",
+        "F"
+      ]
+    },
+    {
+      "code": "2520",
+      "title": "耐用消费品与服装",
+      "parentTitle": "可选消费",
+      "tickers": [
+        "NKE",
+        "LULU",
+        "RL"
+      ]
+    },
+    {
+      "code": "2530",
+      "title": "消费者服务",
+      "parentTitle": "可选消费",
+      "tickers": [
+        "MCD",
+        "SBUX",
+        "BKNG",
+        "RCL"
+      ]
+    },
+    {
+      "code": "2550",
+      "title": "非必需消费品经销与零售",
+      "parentTitle": "可选消费",
+      "tickers": [
+        "AMZN",
+        "HD",
+        "LOW",
+        "TJX"
+      ]
+    },
+    {
+      "code": "3510",
+      "title": "医疗设备与服务",
+      "parentTitle": "医疗保健",
+      "tickers": [
+        "UNH",
+        "ISRG",
+        "ABT",
+        "CVS",
+        "SYK"
+      ]
+    },
+    {
+      "code": "3520",
+      "title": "制药、生物技术与生命科学",
+      "parentTitle": "医疗保健",
+      "tickers": [
+        "LLY",
+        "JNJ",
+        "ABBV",
+        "MRK",
+        "TMO",
+        "DHR",
+        "PFE",
+        "AMGN",
+        "BMY"
+      ]
+    },
+    {
+      "code": "2010",
+      "title": "资本货物",
+      "parentTitle": "工业",
+      "tickers": [
+        "GE",
+        "CAT",
+        "BA",
+        "RTX",
+        "DE",
+        "SPCX",
+        "SPXC"
+      ]
+    },
+    {
+      "code": "2020",
+      "title": "商业与专业服务",
+      "parentTitle": "工业",
+      "tickers": [
+        "WM",
+        "ADP",
+        "RSG",
+        "CTAS"
+      ]
+    },
+    {
+      "code": "2030",
+      "title": "运输",
+      "parentTitle": "工业",
+      "tickers": [
+        "UPS",
+        "UNP",
+        "FDX",
+        "CSX"
+      ]
+    },
+    {
+      "code": "3010",
+      "title": "必需消费品经销与零售",
+      "parentTitle": "必需消费",
+      "tickers": [
+        "WMT",
+        "COST",
+        "KR",
+        "DG",
+        "DLTR"
+      ]
+    },
+    {
+      "code": "3020",
+      "title": "食品、饮料与烟草",
+      "parentTitle": "必需消费",
+      "tickers": [
+        "KO",
+        "PEP",
+        "PM",
+        "MDLZ"
+      ]
+    },
+    {
+      "code": "3030",
+      "title": "家庭与个人用品",
+      "parentTitle": "必需消费",
+      "tickers": [
+        "PG",
+        "CL",
+        "KMB",
+        "CHD",
+        "CLX"
+      ]
+    },
+    {
+      "code": "1010",
+      "title": "能源",
+      "parentTitle": "能源",
+      "tickers": [
+        "XOM",
+        "CVX",
+        "COP",
+        "EOG",
+        "SLB",
+        "OXY"
+      ]
+    },
+    {
+      "code": "1510",
+      "title": "原材料",
+      "parentTitle": "原材料",
+      "tickers": [
+        "LIN",
+        "SHW",
+        "FCX",
+        "NEM",
+        "APD"
+      ]
+    },
+    {
+      "code": "6010",
+      "title": "权益房地产投资信托",
+      "parentTitle": "房地产",
+      "tickers": [
+        "PLD",
+        "AMT",
+        "EQIX",
+        "WELL",
+        "O"
+      ]
+    },
+    {
+      "code": "6020",
+      "title": "房地产管理与开发",
+      "parentTitle": "房地产",
+      "tickers": [
+        "CBRE",
+        "JLL"
+      ]
+    },
+    {
+      "code": "5510",
+      "title": "公用事业",
+      "parentTitle": "公用事业",
+      "tickers": [
+        "NEE",
+        "DUK",
+        "SO",
+        "AEP",
+        "EXC"
+      ]
+    }
+  ],
+  "stocks": {
+    "MSFT": {
+      "name": "微软",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": true,
+      "sp500": true
+    },
+    "PLTR": {
+      "name": "帕兰提尔",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "NOW": {
+      "name": "ServiceNow企业软件",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "PANW": {
+      "name": "派拓网络",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CRWD": {
+      "name": "CrowdStrike网络安全",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "FTNT": {
+      "name": "飞塔信息",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "ADBE": {
+      "name": "奥多比",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "ORCL": {
+      "name": "甲骨文",
+      "nasdaq": false,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "CRM": {
+      "name": "赛富时",
+      "nasdaq": false,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "ACN": {
+      "name": "埃森哲",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "IBM": {
+      "name": "国际商业机器",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "ANT": {
+      "name": "Anthropic",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "AAPL": {
+      "name": "苹果",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": true,
+      "sp500": true
+    },
+    "CSCO": {
+      "name": "思科",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "HPQ": {
+      "name": "惠普",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "ANET": {
+      "name": "阿里斯塔网络",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "DELL": {
+      "name": "戴尔",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "STX": {
+      "name": "希捷科技",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "NVDA": {
+      "name": "英伟达",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": true,
+      "sp500": true
+    },
+    "TSM": {
+      "name": "台积电",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": false
+    },
+    "AVGO": {
+      "name": "博通",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "ASML": {
+      "name": "阿斯麦",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": false
+    },
+    "AMAT": {
+      "name": "应用材料",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "LRCX": {
+      "name": "泛林集团",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "KLAC": {
+      "name": "科磊",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "ARM": {
+      "name": "安谋",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": false
+    },
+    "MRVL": {
+      "name": "迈威尔科技",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "AMD": {
+      "name": "超威半导体",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "INTC": {
+      "name": "英特尔",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "QCOM": {
+      "name": "高通",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "TXN": {
+      "name": "德州仪器",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "MU": {
+      "name": "美光科技",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "ADI": {
+      "name": "亚德诺半导体",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "NXPI": {
+      "name": "恩智浦",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "TMUS": {
+      "name": "美国T-Mobile",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "VZ": {
+      "name": "威瑞森",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "T": {
+      "name": "美国电话电报",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "GOOGL": {
+      "name": "谷歌",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "META": {
+      "name": "Meta",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "CMCSA": {
+      "name": "康卡斯特",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "NFLX": {
+      "name": "奈飞",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "DIS": {
+      "name": "迪士尼",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CHTR": {
+      "name": "特许通讯",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "TTWO": {
+      "name": "Take-Two互动",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "JPM": {
+      "name": "摩根大通",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "BAC": {
+      "name": "美国银行",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "WFC": {
+      "name": "富国银行",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "C": {
+      "name": "花旗集团",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "USB": {
+      "name": "美国合众银行",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "PNC": {
+      "name": "PNC金融服务",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "BRK.B": {
+      "name": "伯克希尔·哈撒韦",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "V": {
+      "name": "维萨",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "MA": {
+      "name": "万事达",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "GS": {
+      "name": "高盛",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "MS": {
+      "name": "摩根士丹利",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "BLK": {
+      "name": "贝莱德",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "AXP": {
+      "name": "美国运通",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "SCHW": {
+      "name": "嘉信理财",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "PGR": {
+      "name": "前进保险",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "TRV": {
+      "name": "旅行者保险",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CB": {
+      "name": "安达保险",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "AON": {
+      "name": "怡安",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "MRSH": {
+      "name": "威达信",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "TSLA": {
+      "name": "特斯拉",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "GM": {
+      "name": "通用汽车",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "F": {
+      "name": "福特汽车",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "NKE": {
+      "name": "耐克",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "LULU": {
+      "name": "露露乐蒙",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "RL": {
+      "name": "拉夫劳伦",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "MCD": {
+      "name": "麦当劳",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "SBUX": {
+      "name": "星巴克",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "BKNG": {
+      "name": "缤客控股",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "RCL": {
+      "name": "皇家加勒比邮轮",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "AMZN": {
+      "name": "亚马逊",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": true,
+      "sp500": true
+    },
+    "HD": {
+      "name": "家得宝",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "LOW": {
+      "name": "劳氏",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "TJX": {
+      "name": "TJX零售集团",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "UNH": {
+      "name": "联合健康",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "ISRG": {
+      "name": "直觉外科",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "ABT": {
+      "name": "雅培",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CVS": {
+      "name": "西维斯健康",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "SYK": {
+      "name": "史赛克",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "LLY": {
+      "name": "礼来",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "JNJ": {
+      "name": "强生",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "ABBV": {
+      "name": "艾伯维",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "MRK": {
+      "name": "默沙东",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "TMO": {
+      "name": "赛默飞世尔",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "DHR": {
+      "name": "丹纳赫",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "PFE": {
+      "name": "辉瑞",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "AMGN": {
+      "name": "安进",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "BMY": {
+      "name": "百时美施贵宝",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "GE": {
+      "name": "通用电气航空航天",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "CAT": {
+      "name": "卡特彼勒",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "BA": {
+      "name": "波音",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "RTX": {
+      "name": "雷神技术",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "DE": {
+      "name": "迪尔",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "SPCX": {
+      "name": "太空探索技术公司",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "SPXC": {
+      "name": "SPX科技",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "WM": {
+      "name": "美国废物管理",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "ADP": {
+      "name": "自动数据处理",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "RSG": {
+      "name": "共和服务",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CTAS": {
+      "name": "信达思",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "UPS": {
+      "name": "联合包裹",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "UNP": {
+      "name": "联合太平洋",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "FDX": {
+      "name": "联邦快递",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CSX": {
+      "name": "CSX运输",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "WMT": {
+      "name": "沃尔玛",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "COST": {
+      "name": "好市多",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "KR": {
+      "name": "克罗格",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "DG": {
+      "name": "达乐",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "DLTR": {
+      "name": "美元树",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "KO": {
+      "name": "可口可乐",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "PEP": {
+      "name": "百事可乐",
+      "nasdaq": true,
+      "nasdaq100": true,
+      "dow": false,
+      "sp500": true
+    },
+    "PM": {
+      "name": "菲利普莫里斯",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "MDLZ": {
+      "name": "亿滋国际",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "PG": {
+      "name": "宝洁",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CL": {
+      "name": "高露洁",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "KMB": {
+      "name": "金佰利",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CHD": {
+      "name": "丘奇和德怀特",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CLX": {
+      "name": "高乐氏",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "XOM": {
+      "name": "埃克森美孚",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CVX": {
+      "name": "雪佛龙",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": true,
+      "sp500": true
+    },
+    "COP": {
+      "name": "康菲石油",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "EOG": {
+      "name": "EOG能源",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "SLB": {
+      "name": "斯伦贝谢",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "OXY": {
+      "name": "西方石油",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "LIN": {
+      "name": "林德",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "SHW": {
+      "name": "宣伟",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "FCX": {
+      "name": "自由港麦克莫兰",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "NEM": {
+      "name": "纽蒙特",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "APD": {
+      "name": "空气产品",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "PLD": {
+      "name": "普洛斯",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "AMT": {
+      "name": "美国电塔",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "EQIX": {
+      "name": "易昆尼克斯",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "WELL": {
+      "name": "惠尔塔",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "O": {
+      "name": "不动产收益",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "CBRE": {
+      "name": "世邦魏理仕",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "JLL": {
+      "name": "仲量联行",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "NEE": {
+      "name": "新纪元能源",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "DUK": {
+      "name": "杜克能源",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "SO": {
+      "name": "南方公司",
+      "nasdaq": false,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "AEP": {
+      "name": "美国电力",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    },
+    "EXC": {
+      "name": "爱克斯龙",
+      "nasdaq": true,
+      "nasdaq100": false,
+      "dow": false,
+      "sp500": true
+    }
+  }
+}

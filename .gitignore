@@ -1,0 +1,16 @@
+.build/
+.swiftpm/
+.DS_Store
+.codex/
+dist/
+artifacts/
+audit/
+screenshots/
+__pycache__/
+*.pyc
+*.dmg
+*.zip
+*.p12
+*.pem
+*.key
+.env*

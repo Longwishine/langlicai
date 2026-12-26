@@ -1,0 +1,52 @@
+[
+  {
+    "symbol": "GOOG",
+    "source": "https://www.gstatic.com/marketing-cms/assets/images/f5/d3/a7f9db7045429cb6dc6be56bdcbe/google-logo-about.svg",
+    "bytes": 3050,
+    "file": "share-logo-goog.svg"
+  },
+  {
+    "symbol": "NVDA",
+    "source": "https://www.nvidia.com/content/dam/en-zz/Solutions/about-nvidia/nvidia-brochure/images/nvidia-logo-black.svg",
+    "bytes": 2311,
+    "file": "share-logo-nvda.svg"
+  },
+  {
+    "symbol": "CRWV",
+    "source": "https://cdn.prod.website-files.com/62ba1fb86485b6d5029975c4/69de8e8600c3f18e49d4bf47_logo.svg",
+    "bytes": 7713,
+    "file": "share-logo-crwv.svg"
+  },
+  {
+    "symbol": "FUTU",
+    "source": "https://static.futunn.com/futuholdings/logo/futulogo_white_new.svg?v=20190705",
+    "bytes": 1745,
+    "file": "share-logo-futu.svg",
+    "processing": "White monochrome artwork recolored in dark ink for the light share canvas."
+  },
+  {
+    "symbol": "MSFT",
+    "source": "Native four-square mark converted to a transparent SVG resource",
+    "file": "share-logo-msft.svg"
+  },
+  {
+    "symbol": "TIGR",
+    "source": "https://c1.itigergrowtha.com/portal5/static/media/tigerbrokers.tigr.en.color.c34bdb3f.svg",
+    "bytes": 5031,
+    "file": "share-logo-tigr.svg",
+    "processing": "Uses the official emblem paths and colors with a square viewBox. The surrounding wordmark is omitted."
+  },
+  {
+    "symbol": "SNDK",
+    "source": "https://www.sandisk.com/content/dam/store/en-us/assets/home-page/brand-logos/sandisk/sandisk-logo-white.svg",
+    "bytes": 3638,
+    "file": "share-logo-sndk.svg",
+    "processing": "Official current wordmark. White path fills are changed to dark ink for the light share canvas."
+  },
+  {
+    "symbol": "BAC",
+    "source": "https://d1io3yog0oux5.cloudfront.net/_2ac1b322515504df936311b427e4df55/bankofamerica/files/theme/site-files/20210211/content/dam/about/images/logos/logo-color.svg",
+    "file": "share-logo-bac.svg",
+    "processing": "Official flag paths and colors retained; separate wordmark omitted and viewBox fitted to the emblem. Transparent vector shared by portfolio and share artwork."
+  }
+]

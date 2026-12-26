@@ -1,5 +1,9 @@
 # 浪理财
 
+## macOS 3.x
+
+本仓库现包含 macOS 源码、云端构建和应用内更新。下载请查看 [macOS Releases](https://github.com/Longwishine/langlicai/releases)，发布流程见 [MACOS-RELEASE.md](MACOS-RELEASE.md)。历史版本说明保留如下。
+
 浪理财是一套面向个人投资组合管理的 Apple 端理财看板，包含 macOS 桌面端和 iOS 移动端。它聚合持仓、行情、市场天气、新闻语料、AI 新闻摘要和理财师 Bot，用更贴近日常决策的方式辅助用户观察账户状态。
 
 > 本项目仅用于投资辅助分析和个人工具演示，不构成任何证券、基金、期货或其他金融产品的买卖建议。

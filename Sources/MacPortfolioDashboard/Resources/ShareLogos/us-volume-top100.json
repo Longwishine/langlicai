@@ -1,0 +1,909 @@
+{
+  "capturedAt": "2026-11-27T17:46:57.171907+00:00",
+  "marketAsOf": null,
+  "rankingSource": "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=0&download=true",
+  "rankingSnapshotSHA256": "de8102c77f252234e97985b8ef6a6060124a06255bceea38642eb94feb7e1d64",
+  "scope": "Top 100 US-listed common/ordinary/ADR equities by screener volume; excludes ETFs, funds, preferreds, warrants, rights and units. Not a token pool.",
+  "entries": [
+    {
+      "symbol": "NIVF",
+      "name": "NewGenIvf Group Limited Class A Ordinary Shares",
+      "volume": 860452536,
+      "file": "ShareLogos/share-logo-nivf.png",
+      "source": "https://financialmodelingprep.com/image-stock/NIVF.png",
+      "sha256": "e16487c7d40ad39cac82c7ab8bd5252733cc2bcc26c629c69a12f739bf4b1ef5",
+      "rank": 1
+    },
+    {
+      "symbol": "FCHL",
+      "name": "Fitness Champs Holdings Limited Common Stock",
+      "volume": 855595306,
+      "file": "ShareLogos/share-logo-fchl.png",
+      "source": "https://financialmodelingprep.com/image-stock/FCHL.png",
+      "sha256": "c61ca251df15c9acb55064426f4b02ef63b62cfedeee5a45c6c9ee5de6dfbf5e",
+      "rank": 2
+    },
+    {
+      "symbol": "BFLR",
+      "name": "BlueFlare Inc. Common Stock",
+      "volume": 373025714,
+      "file": "ShareLogos/share-logo-bflr.svg",
+      "source": "https://d1io3yog0oux5.cloudfront.net/_3047e5b3ad99945c824f4018f06c470e/fingermotion/db/3620/34137/image.svg",
+      "sha256": "9e927739c8d8b3954f78c3e2355500d0b14277d24796e661f92cb954b699bc7c",
+      "rank": 3
+    },
+    {
+      "symbol": "NVDA",
+      "name": "NVIDIA Corporation Common Stock",
+      "volume": 366571890,
+      "file": "ShareLogos/share-logo-nvda.svg",
+      "source": "existing bundled artwork",
+      "sha256": "b979e9c0240b9b45098cb7ce691124b97d774da3a68006ba046f29df0ce5d6db",
+      "rank": 4
+    },
+    {
+      "symbol": "ANT",
+      "name": "Anthropic PBC Class A Common Stock",
+      "volume": 293740431,
+      "file": "ShareLogos/share-logo-ant.svg",
+      "source": "existing bundled artwork",
+      "sha256": "0fd5f6891c09ea136169a1f1fc84e5eb25e0aa07325868a34f839a69efe58ed3",
+      "rank": 5
+    },
+    {
+      "symbol": "CHSN",
+      "name": "Chanson International Holding Class A Ordinary Shares",
+      "volume": 238982579,
+      "file": "ShareLogos/share-logo-chsn.png",
+      "source": "https://financialmodelingprep.com/image-stock/CHSN.png",
+      "sha256": "e914c43324c38a9dba4cf7dbd83e81ff4a34acca02ae01672d4e9f6512ac5013",
+      "rank": 6
+    },
+    {
+      "symbol": "SPCX",
+      "name": "Space Exploration Technologies Corp. Class A Common Stock",
+      "volume": 148279917,
+      "file": "ShareLogos/share-logo-spcx.png",
+      "source": "https://financialmodelingprep.com/image-stock/SPCX.png",
+      "sha256": "0683fd320c580c782f6965d046e8f7d74c55ca387845416a68be77886c418b9a",
+      "rank": 7
+    },
+    {
+      "symbol": "TOPP",
+      "name": "Toppoint Holdings Inc. Common Stock",
+      "volume": 139661620,
+      "file": "ShareLogos/share-logo-topp.png",
+      "source": "https://financialmodelingprep.com/image-stock/TOPP.png",
+      "sha256": "dae5615e98fdfb6ffc52f3d73e4df2a996ee303132346def523dec26c747813a",
+      "rank": 8
+    },
+    {
+      "symbol": "NXAT",
+      "name": "Nexus Advanced Technologies Inc. Ordinary Shares",
+      "volume": 133052379,
+      "file": "ShareLogos/share-logo-nxat.png",
+      "source": "https://images.squarespace-cdn.com/content/v1/685420e70d2d0338fb7a0d7c/45e525d8-8575-4a6f-85c8-2eded9bd8ff9/favicon.ico",
+      "sha256": "d090e427e02571aa1133720f42be9204c512ec0ed2ef82c10d639f721e8ed34d",
+      "rank": 9
+    },
+    {
+      "symbol": "INTC",
+      "name": "Intel Corporation Common Stock",
+      "volume": 129277853,
+      "file": "Logos/logo-intc.png",
+      "source": "existing bundled artwork",
+      "sha256": "01c50e643ac9a135dad7ac9e0cf65c44cd9835c5ad345c05ba94f6e15df6651b",
+      "rank": 10
+    },
+    {
+      "symbol": "PLUG",
+      "name": "Plug Power Inc. Common Stock",
+      "volume": 125815749,
+      "file": "ShareLogos/share-logo-plug.png",
+      "source": "https://financialmodelingprep.com/image-stock/PLUG.png",
+      "sha256": "654f409c4232f5ec13c1e40c8cc4d9dcaff6d5264f26eb88732aa9e9b9069b87",
+      "rank": 11
+    },
+    {
+      "symbol": "SNDK",
+      "name": "Sandisk Corporation Common Stock",
+      "volume": 124401167,
+      "file": "ShareLogos/share-logo-sndk.svg",
+      "source": "existing bundled artwork",
+      "sha256": "53a30d7c9e6ab7ce58d9ffee7d765927655b795b063f71e4cbcf174653d1ee8e",
+      "rank": 12
+    },
+    {
+      "symbol": "GRAB",
+      "name": "Grab Holdings Limited Class A Ordinary Shares",
+      "volume": 110285468,
+      "file": "ShareLogos/share-logo-grab.png",
+      "source": "https://financialmodelingprep.com/image-stock/GRAB.png",
+      "sha256": "7dee220bc78b96c75824a9312d7cc9bb8e7edd55ca655532530db5be32dd7cc6",
+      "rank": 13
+    },
+    {
+      "symbol": "LOOP",
+      "name": "Loop Industries Inc. Common Stock",
+      "volume": 101591046,
+      "file": "ShareLogos/share-logo-loop.png",
+      "source": "https://financialmodelingprep.com/image-stock/LOOP.png",
+      "sha256": "4453615ef39cf82283e34647fa6406e8a57a0cf267627f6f8243f5d7f5e8ca32",
+      "rank": 14
+    },
+    {
+      "symbol": "RAYA",
+      "name": "Erayak Power Solution Group Inc. Class A Ordinary Shares",
+      "volume": 98622516,
+      "file": "ShareLogos/share-logo-raya.png",
+      "source": "https://financialmodelingprep.com/image-stock/RAYA.png",
+      "sha256": "411a9d5835328f383692b15fa8aa4b29319facf746992dece2beb8b14e2bef08",
+      "rank": 15
+    },
+    {
+      "symbol": "RIG",
+      "name": "Transocean Ltd (Switzerland) Common Stock",
+      "volume": 89427592,
+      "file": "ShareLogos/share-logo-rig.png",
+      "source": "https://financialmodelingprep.com/image-stock/RIG.png",
+      "sha256": "aaecced1cf1bb5ff93c6bff7a5ec501d71365ab96c5bbcbd66df995ad38e334e",
+      "rank": 16
+    },
+    {
+      "symbol": "VIVK",
+      "name": "Vivakor Inc. Common Stock",
+      "volume": 85827624,
+      "file": "ShareLogos/share-logo-vivk.png",
+      "source": "https://financialmodelingprep.com/image-stock/VIVK.png",
+      "sha256": "4ea04397e091de9dfe3b46c0e4e19e0f7a2d630e939f97b461f55ee74382cef1",
+      "rank": 17
+    },
+    {
+      "symbol": "IREN",
+      "name": "IREN Limited Ordinary Shares",
+      "volume": 83318748,
+      "file": "ShareLogos/share-logo-iren.svg",
+      "source": "https://iren.com/icons/logo.svg",
+      "sha256": "0090074a7e66242b1fa240fea50a6e76c82076474fc3451a53a27c6d760981b6",
+      "rank": 18
+    },
+    {
+      "symbol": "NRSN",
+      "name": "NeuroSense Therapeutics Ltd. Ordinary Shares",
+      "volume": 82924442,
+      "file": "ShareLogos/share-logo-nrsn.png",
+      "source": "https://financialmodelingprep.com/image-stock/NRSN.png",
+      "sha256": "6aed6fc25edde0d8817f5c0a1a816b8bbbacf26d47c2d14ff42c4a35826e46a9",
+      "rank": 19
+    },
+    {
+      "symbol": "CRWV",
+      "name": "CoreWeave Inc. Class A Common Stock",
+      "volume": 82504033,
+      "file": "ShareLogos/share-logo-crwv.svg",
+      "source": "existing bundled artwork",
+      "sha256": "4bd49acd6f2252bf2ac19bee96b84936b1fbd1a8963d3007303a35ae3b10862a",
+      "rank": 20
+    },
+    {
+      "symbol": "BGL",
+      "name": "Blue Gold Limited Class A Ordinary Shares",
+      "volume": 77158800,
+      "file": "ShareLogos/share-logo-bgl.png",
+      "source": "https://financialmodelingprep.com/image-stock/BGL.png",
+      "sha256": "702589eefcc53f403f587a8bfd1ea67f0ed11134405bda7e3b73b631a64a6fac",
+      "rank": 21
+    },
+    {
+      "symbol": "NOK",
+      "name": "Nokia Corporation Sponsored American Depositary Shares",
+      "volume": 76020742,
+      "file": "ShareLogos/share-logo-nok.png",
+      "source": "https://financialmodelingprep.com/image-stock/NOK.png",
+      "sha256": "608585425e82a8507ef3c6ac4af967da1be74ed11f7d29c2c90891dfa589129a",
+      "rank": 22
+    },
+    {
+      "symbol": "VWAV",
+      "name": "VisionWave Holdings Inc. Common Stock",
+      "volume": 72812900,
+      "file": "ShareLogos/share-logo-vwav.png",
+      "source": "https://financialmodelingprep.com/image-stock/VWAV.png",
+      "sha256": "8b209fa3c37e49790c5f54c8fa8a2977c43192d5420909eb95760362d4115f66",
+      "rank": 23
+    },
+    {
+      "symbol": "AAL",
+      "name": "American Airlines Group Inc. Common Stock",
+      "volume": 68786538,
+      "file": "ShareLogos/share-logo-aal.png",
+      "source": "https://financialmodelingprep.com/image-stock/AAL.png",
+      "sha256": "2513a3aead517abe1c6b6ab9f11bd3fbfab725465609c971a88ba79dd1d4ee39",
+      "rank": 24
+    },
+    {
+      "symbol": "STLA",
+      "name": "Stellantis N.V. Common Shares",
+      "volume": 66047456,
+      "file": "ShareLogos/share-logo-stla.svg",
+      "source": "https://www.stellantis.com/content/dam/stellantis-corporate/assets/stell-logo-blue.svg",
+      "sha256": "1c7c7722a2d34d7fa0ac24122901b32b24c9d7d0d3195d4e35a3550007a22426",
+      "rank": 25
+    },
+    {
+      "symbol": "WHLR",
+      "name": "Wheeler Real Estate Investment Trust Inc. Common Stock",
+      "volume": 64087891,
+      "file": "ShareLogos/share-logo-whlr.png",
+      "source": "https://financialmodelingprep.com/image-stock/WHLR.png",
+      "sha256": "29e05c933ec1617af0ec3a8630499a2952d6b5f11b3db989cc2ff3172d62b099",
+      "rank": 26
+    },
+    {
+      "symbol": "AMZN",
+      "name": "Amazon.com Inc. Common Stock",
+      "volume": 62479489,
+      "file": "Logos/logo-amzn.png",
+      "source": "existing bundled artwork",
+      "sha256": "a4ea638198b864b211d228ff8e1351afca9b0490520ea2c3fc242e11a3c02649",
+      "rank": 27
+    },
+    {
+      "symbol": "FFAI",
+      "name": "Faraday Future Intelligent Electric Inc. Class A Common Stock",
+      "volume": 62240665,
+      "file": "ShareLogos/share-logo-ffai.png",
+      "source": "https://companiesmarketcap.com/img/company-logos/256/FFAI.png",
+      "sha256": "fa158caf4694a11c85b674c30d764c14fec5504a35a4f7b574720299d37fac5e",
+      "rank": 28
+    },
+    {
+      "symbol": "BBD",
+      "name": "Banco Bradesco Sa American Depositary Shares",
+      "volume": 61908640,
+      "file": "ShareLogos/share-logo-bbd.png",
+      "source": "https://financialmodelingprep.com/image-stock/BBD.png",
+      "sha256": "284d9329840dc446ed6c350b1b3c2e2d2190f96b782f826c186301b442003e65",
+      "rank": 29
+    },
+    {
+      "symbol": "RKT",
+      "name": "Rocket Companies Inc. Class A Common Stock",
+      "volume": 59560415,
+      "file": "ShareLogos/share-logo-rkt.png",
+      "source": "https://financialmodelingprep.com/image-stock/RKT.png",
+      "sha256": "e8274302059bf2f640f09a6aeaf90037f2dd560d128bf06f3c05a97a422c12a8",
+      "rank": 30
+    },
+    {
+      "symbol": "BGLC",
+      "name": "BioNexus Gene Lab Corp Common stock",
+      "volume": 55338884,
+      "file": "ShareLogos/share-logo-bglc.svg",
+      "source": "https://www.bionexusgenelab.com/assets/bglc-logo.svg",
+      "sha256": "c7ba8edc424b76c8dde7aec1cf6b7adad2abfdaab60b074c586298642bcc57e5",
+      "rank": 31
+    },
+    {
+      "symbol": "SOFI",
+      "name": "SoFi Technologies Inc. Common Stock  ",
+      "volume": 55301020,
+      "file": "ShareLogos/share-logo-sofi.png",
+      "source": "https://financialmodelingprep.com/image-stock/SOFI.png",
+      "sha256": "c6117c2961041554ddfe1e25d2fe8c31454629dc6d6ae1ac57c6cccfe555d3fe",
+      "rank": 32
+    },
+    {
+      "symbol": "AAPL",
+      "name": "Apple Inc. Common Stock",
+      "volume": 54285255,
+      "file": "Logos/logo-aapl.png",
+      "source": "existing bundled artwork",
+      "sha256": "007e9037b9931c965f317350e20f03a66938f430df726c266eb55e5d9dd919dd",
+      "rank": 33
+    },
+    {
+      "symbol": "MU",
+      "name": "Micron Technology Inc. Common Stock",
+      "volume": 52988430,
+      "file": "Logos/logo-mu.png",
+      "source": "existing bundled artwork",
+      "sha256": "853ef24ebd8e733271a95d5eb04b9405762d60ab9c8aa047d12024cc361f52be",
+      "rank": 34
+    },
+    {
+      "symbol": "NU",
+      "name": "Nu Holdings Ltd. Class A Ordinary Shares",
+      "volume": 52433402,
+      "file": "ShareLogos/share-logo-nu.png",
+      "source": "https://financialmodelingprep.com/image-stock/NU.png",
+      "sha256": "e55f451c2ac914984263f6eceee08f6beeab74bb912fe52ed60f8cf29674a0e1",
+      "rank": 35
+    },
+    {
+      "symbol": "AMD",
+      "name": "Advanced Micro Devices Inc. Common Stock",
+      "volume": 51632011,
+      "file": "Logos/logo-amd.png",
+      "source": "existing bundled artwork",
+      "sha256": "9842c09fef00cd1bf8be0738c7426dfcb613a67378e47ac0dc19bd32654c9699",
+      "rank": 36
+    },
+    {
+      "symbol": "BMNR",
+      "name": "BitMine Immersion Technologies Inc. Common Stock",
+      "volume": 51169647,
+      "file": "ShareLogos/share-logo-bmnr.png",
+      "source": "https://financialmodelingprep.com/image-stock/BMNR.png",
+      "sha256": "2efcf4b71071fafccef262adae381d4a530518f2100c9b0bfc9162ba62e6107c",
+      "rank": 37
+    },
+    {
+      "symbol": "OPEN",
+      "name": "Opendoor Technologies Inc Common Stock",
+      "volume": 50263829,
+      "file": "ShareLogos/share-logo-open.png",
+      "source": "https://financialmodelingprep.com/image-stock/OPEN.png",
+      "sha256": "ba32a8b8c82d83cb6006ea32375c13bed74abec5fdc9dad161274dbade742ae1",
+      "rank": 38
+    },
+    {
+      "symbol": "NIO",
+      "name": "NIO Inc. American depositary shares each  representing one Class A ordinary share",
+      "volume": 49743883,
+      "file": "Logos/logo-hk09866.png",
+      "source": "existing bundled artwork",
+      "sha256": "496f80e7d1b35acec9f8b50a69806b2366d605c68cf147bdc13b4e4a16acb1a6",
+      "rank": 39
+    },
+    {
+      "symbol": "F",
+      "name": "Ford Motor Company Common Stock",
+      "volume": 49092018,
+      "file": "ShareLogos/share-logo-f.png",
+      "source": "https://financialmodelingprep.com/image-stock/F.png",
+      "sha256": "e2980349794323b1b5b96ca9356e303cf40b7e491aafbe584330170dac409667",
+      "rank": 40
+    },
+    {
+      "symbol": "GDHG",
+      "name": "Golden Heaven Group Holdings Ltd. Class A Ordinary Shares",
+      "volume": 48659491,
+      "file": "ShareLogos/share-logo-gdhg.png",
+      "source": "https://financialmodelingprep.com/image-stock/GDHG.png",
+      "sha256": "7e28bdb3ce4d82091cbffc7fe66dce746c62f1cfaee8866734f8d322c63dd035",
+      "rank": 41
+    },
+    {
+      "symbol": "WULF",
+      "name": "TeraWulf Inc. Common Stock",
+      "volume": 47455918,
+      "file": "ShareLogos/share-logo-wulf.png",
+      "source": "https://financialmodelingprep.com/image-stock/WULF.png",
+      "sha256": "b0c4327651e5abf1116c1e09baff1486881b5d94bc5045b9b1ac083adfadfc20",
+      "rank": 42
+    },
+    {
+      "symbol": "CIFR",
+      "name": "Cipher Digital Inc. Common Stock",
+      "volume": 46127703,
+      "file": "ShareLogos/share-logo-cifr.png",
+      "source": "https://financialmodelingprep.com/image-stock/CIFR.png",
+      "sha256": "33fc584cba94b77b0c7acd46859379200ca1e95e01245155186e8793161842b0",
+      "rank": 43
+    },
+    {
+      "symbol": "ONDS",
+      "name": "Ondas Inc. Common Stock",
+      "volume": 45836776,
+      "file": "ShareLogos/share-logo-onds.png",
+      "source": "https://financialmodelingprep.com/image-stock/ONDS.png",
+      "sha256": "001ad7b8acc1789d3082ba071e9abd633c9f5a953ef03edfd6fe6164062d1d97",
+      "rank": 44
+    },
+    {
+      "symbol": "NFLX",
+      "name": "Netflix Inc. Common Stock",
+      "volume": 45756502,
+      "file": "Logos/logo-nflx.png",
+      "source": "existing bundled artwork",
+      "sha256": "f5e40a23dab74a02a23f94b1c43a62891e19843a92c23a39e84809daaeaba593",
+      "rank": 45
+    },
+    {
+      "symbol": "VALE",
+      "name": "VALE S.A.  American Depositary Shares Each Representing one common share",
+      "volume": 45610118,
+      "file": "ShareLogos/share-logo-vale.png",
+      "source": "https://financialmodelingprep.com/image-stock/VALE.png",
+      "sha256": "bcbfb1e2b5947eb79487d606d32f344df2c975b2a4fcd1b803bf45e7d7cf0c17",
+      "rank": 46
+    },
+    {
+      "symbol": "SMCI",
+      "name": "Super Micro Computer Inc. Common Stock",
+      "volume": 43383911,
+      "file": "ShareLogos/share-logo-smci.png",
+      "source": "https://financialmodelingprep.com/image-stock/SMCI.png",
+      "sha256": "8193770c6837c36dc6064388122b2d80e626a699f7637362445904a390c537bd",
+      "rank": 47
+    },
+    {
+      "symbol": "ZNB",
+      "name": "Zeta Network Group Class A Ordinary Shares",
+      "volume": 42822993,
+      "file": "ShareLogos/share-logo-znb.png",
+      "source": "https://financialmodelingprep.com/image-stock/ZNB.png",
+      "sha256": "7d11ad4a780e447f7ea8e0360a5c414dadb54b1bad2655ba945b44e48fc0f309",
+      "rank": 48
+    },
+    {
+      "symbol": "GOOGL",
+      "name": "Alphabet Inc. Class A Common Stock",
+      "volume": 41283672,
+      "file": "ShareLogos/share-logo-goog.svg",
+      "source": "existing bundled artwork",
+      "sha256": "bdb236efdac2abeedf65d27a56bb4492f3b45bc8c3cb5cde05f58e8ce8cf1211",
+      "rank": 49
+    },
+    {
+      "symbol": "NBIS",
+      "name": "Nebius Group N.V. Class A Ordinary Shares",
+      "volume": 40766818,
+      "file": "ShareLogos/share-logo-nbis.png",
+      "source": "https://financialmodelingprep.com/image-stock/NBIS.png",
+      "sha256": "c2d8b049c17a2511cf288a97ebe3763de35843970d61ba657df8cdb89c1832e1",
+      "rank": 50
+    },
+    {
+      "symbol": "HPQ",
+      "name": "HP Inc. Common Stock",
+      "volume": 39105251,
+      "file": "ShareLogos/share-logo-hpq.png",
+      "source": "https://financialmodelingprep.com/image-stock/HPQ.png",
+      "sha256": "9331cc519a2fb8ac9c3e5e263eef543d6c20ce7faa38bc6acef586d68ceb835d",
+      "rank": 51
+    },
+    {
+      "symbol": "ORCL",
+      "name": "Oracle Corporation Common Stock",
+      "volume": 38491545,
+      "file": "ShareLogos/share-logo-orcl.png",
+      "source": "https://financialmodelingprep.com/image-stock/ORCL.png",
+      "sha256": "79bb1cdf0dc02acc962bff80867e4d4ce6d6a035cff1180270a71472fece99f0",
+      "rank": 52
+    },
+    {
+      "symbol": "BAC",
+      "name": "Bank of America Corporation Common Stock",
+      "volume": 38285848,
+      "file": "ShareLogos/share-logo-bac.svg",
+      "source": "existing bundled artwork",
+      "sha256": "81811ce4a76712fa0e01098814d52ce7c30625fb9ff1aa659eb8c527d2cc8b2b",
+      "rank": 53
+    },
+    {
+      "symbol": "BTG",
+      "name": "B2Gold Corp Common shares (Canada)",
+      "volume": 37328676,
+      "file": "ShareLogos/share-logo-btg.png",
+      "source": "https://financialmodelingprep.com/image-stock/BTG.png",
+      "sha256": "31813dc53d2c80e44b9f08638f52430cc9986fb2fa025c6167fc323d5bc5e053",
+      "rank": 54
+    },
+    {
+      "symbol": "HL",
+      "name": "Hecla Mining Company Common Stock",
+      "volume": 36625735,
+      "file": "ShareLogos/share-logo-hl.png",
+      "source": "https://financialmodelingprep.com/image-stock/HL.png",
+      "sha256": "bba521fc75ed0f5052ba2d1671f7102cfb52ce946dd65b798a87d6794a9ddf5d",
+      "rank": 55
+    },
+    {
+      "symbol": "SNAP",
+      "name": "Snap Inc. Class A Common Stock",
+      "volume": 36369960,
+      "file": "ShareLogos/share-logo-snap.png",
+      "source": "https://financialmodelingprep.com/image-stock/SNAP.png",
+      "sha256": "fe37e1f3b10bb2e4d723b4d17c3b85baa1e45a3b33fab3886677bbe069d1ef20",
+      "rank": 56
+    },
+    {
+      "symbol": "MARA",
+      "name": "MARA Holdings Inc. Common Stock",
+      "volume": 36029420,
+      "file": "ShareLogos/share-logo-mara.png",
+      "source": "https://financialmodelingprep.com/image-stock/MARA.png",
+      "sha256": "46fc49cac2f64f7c876083db68c727fda8051363fd019419eaf23b3dc85a9cc2",
+      "rank": 57
+    },
+    {
+      "symbol": "CDE",
+      "name": "Coeur Mining Inc. Common Stock",
+      "volume": 35256559,
+      "file": "ShareLogos/share-logo-cde.png",
+      "source": "https://financialmodelingprep.com/image-stock/CDE.png",
+      "sha256": "b404949e7b4347447f9ff2e5c8c8f16b52f74cb78c3fb3de7c5bc0eeaf46dd8f",
+      "rank": 58
+    },
+    {
+      "symbol": "TSLA",
+      "name": "Tesla Inc. Common Stock",
+      "volume": 34915849,
+      "file": "Logos/logo-tsla.png",
+      "source": "existing bundled artwork",
+      "sha256": "f43c3781991dd450c2e2adf04c131834e3e74d96d2bc3bb294ca2cf48079349e",
+      "rank": 59
+    },
+    {
+      "symbol": "AVGO",
+      "name": "Broadcom Inc. Common Stock",
+      "volume": 34349549,
+      "file": "Logos/logo-avgo.png",
+      "source": "existing bundled artwork",
+      "sha256": "18e8ccc7676c329b2cf9af2eaa60920c0b6c85e026553c480ce7d110883f161d",
+      "rank": 60
+    },
+    {
+      "symbol": "JOBY",
+      "name": "Joby Aviation Inc. Common Stock",
+      "volume": 34121966,
+      "file": "ShareLogos/share-logo-joby.png",
+      "source": "https://financialmodelingprep.com/image-stock/JOBY.png",
+      "sha256": "2a93f398738bc848fbf9c5594ab5eeacc5343663a90cae0f03726d2e3f43bd33",
+      "rank": 61
+    },
+    {
+      "symbol": "ACHR",
+      "name": "Archer Aviation Inc. Class A Common Stock",
+      "volume": 33600613,
+      "file": "ShareLogos/share-logo-achr.png",
+      "source": "https://financialmodelingprep.com/image-stock/ACHR.png",
+      "sha256": "ba4d1f9f49ef2a5900f196276ea1701230ee8166ba62ef40d38167e23660a982",
+      "rank": 62
+    },
+    {
+      "symbol": "CLSK",
+      "name": "CleanSpark Inc. Common Stock",
+      "volume": 33349192,
+      "file": "ShareLogos/share-logo-clsk.png",
+      "source": "https://financialmodelingprep.com/image-stock/CLSK.png",
+      "sha256": "f05a834804570a58493c88b81700c43d2fa8e62fc796e5def8579c32b2305e42",
+      "rank": 63
+    },
+    {
+      "symbol": "ALGS",
+      "name": "Aligos Therapeutics Inc. Common Stock",
+      "volume": 32914515,
+      "file": "ShareLogos/share-logo-algs.png",
+      "source": "https://aligos.com/wp-content/uploads/2024/07/aligos_logo.png",
+      "sha256": "01584b1c8130b01875f1ad618dcd3d805392a3d478ff62f22bc63645ae7c46d2",
+      "rank": 64
+    },
+    {
+      "symbol": "DOGZ",
+      "name": "Dogness (International) Corporation Class A Common Stock",
+      "volume": 31847450,
+      "file": "ShareLogos/share-logo-dogz.png",
+      "source": "https://financialmodelingprep.com/image-stock/DOGZ.png",
+      "sha256": "0d7a2e8e265b8975f3d83b3e6434997465cedf7f73de2a280ac1d709c610d7c0",
+      "rank": 65
+    },
+    {
+      "symbol": "PATH",
+      "name": "UiPath Inc. Class A Common Stock",
+      "volume": 31627765,
+      "file": "ShareLogos/share-logo-path.png",
+      "source": "https://financialmodelingprep.com/image-stock/PATH.png",
+      "sha256": "6cf1c40d8e65c08aa3cd5bdfe58bb806accddc916d2eea84913876cf88df2f2c",
+      "rank": 66
+    },
+    {
+      "symbol": "INSM",
+      "name": "Insmed Incorporated Common Stock",
+      "volume": 31391444,
+      "file": "ShareLogos/share-logo-insm.png",
+      "source": "https://financialmodelingprep.com/image-stock/INSM.png",
+      "sha256": "146e7a6672b8bf64d055aa5b5079d374e112512640b2ebb7a0efeefbb80e94b8",
+      "rank": 67
+    },
+    {
+      "symbol": "AGNC",
+      "name": "AGNC Investment Corp. Common Stock",
+      "volume": 31321185,
+      "file": "ShareLogos/share-logo-agnc.png",
+      "source": "https://financialmodelingprep.com/image-stock/AGNC.png",
+      "sha256": "732bc4c16f6361329ba5acb9f6e77772b770634c5b671d5a7952ee96166ccb53",
+      "rank": 68
+    },
+    {
+      "symbol": "MSTR",
+      "name": "Strategy Inc Common Stock Class A",
+      "volume": 30231560,
+      "file": "ShareLogos/share-logo-mstr.png",
+      "source": "https://financialmodelingprep.com/image-stock/MSTR.png",
+      "sha256": "0737730840238e228ec100e74d965fe2a3e025ec621ec5f9e0f0a04486ab22e2",
+      "rank": 69
+    },
+    {
+      "symbol": "BTBT",
+      "name": "Bit Digital Inc. Ordinary Shares",
+      "volume": 29773809,
+      "file": "ShareLogos/share-logo-btbt.png",
+      "source": "https://financialmodelingprep.com/image-stock/BTBT.png",
+      "sha256": "f68da58fc92aace75faacd126ac4826a87bd688e084071dae76dcee654367034",
+      "rank": 70
+    },
+    {
+      "symbol": "APLD",
+      "name": "Applied Digital Corporation Common Stock",
+      "volume": 29689698,
+      "file": "ShareLogos/share-logo-apld.png",
+      "source": "https://financialmodelingprep.com/image-stock/APLD.png",
+      "sha256": "68e88642d45640e0afa4563eed9ef3947912f7f6d2800c683c6f56ba8f26188e",
+      "rank": 71
+    },
+    {
+      "symbol": "DNN",
+      "name": "Denison Mines Corp Ordinary Shares (Canada)",
+      "volume": 29517033,
+      "file": "ShareLogos/share-logo-dnn.png",
+      "source": "https://financialmodelingprep.com/image-stock/DNN.png",
+      "sha256": "8e5240d0d97c93c391119601b6bc6a5b56522758474d0c20eb63ba2b1838f1bd",
+      "rank": 72
+    },
+    {
+      "symbol": "RIVN",
+      "name": "Rivian Automotive Inc. Class A Common Stock",
+      "volume": 29471055,
+      "file": "ShareLogos/share-logo-rivn.png",
+      "source": "https://financialmodelingprep.com/image-stock/RIVN.png",
+      "sha256": "bc15a18afdede7b5c216e2f58e974fdcbaaac68eb1fc9465693a954a8c478afe",
+      "rank": 73
+    },
+    {
+      "symbol": "MRVL",
+      "name": "Marvell Technology Inc. Common Stock",
+      "volume": 28713058,
+      "file": "Logos/logo-mrvl.png",
+      "source": "existing bundled artwork",
+      "sha256": "75b42b0a8c7cc9f188ee65ffd2b76bf50d3676c93abac137401e2b107c4fd065",
+      "rank": 74
+    },
+    {
+      "symbol": "LYG",
+      "name": "Lloyds Banking Group Plc American Depositary Shares",
+      "volume": 28598625,
+      "file": "ShareLogos/share-logo-lyg.png",
+      "source": "https://financialmodelingprep.com/image-stock/LYG.png",
+      "sha256": "6d19ad6218e58e265a98ce287c7937033b6b5671032dfc7cb489fc5d66b08947",
+      "rank": 75
+    },
+    {
+      "symbol": "QXO",
+      "name": "QXO Inc. Common Stock",
+      "volume": 28483717,
+      "file": "ShareLogos/share-logo-qxo.png",
+      "source": "https://financialmodelingprep.com/image-stock/QXO.png",
+      "sha256": "988f244bf7aea0dae44df5d8709163410ab6d3c7a54f83add1bfe18a6ee459bc",
+      "rank": 76
+    },
+    {
+      "symbol": "TE",
+      "name": "T1 Energy Inc. Common Stock",
+      "volume": 28333646,
+      "file": "ShareLogos/share-logo-te.png",
+      "source": "https://financialmodelingprep.com/image-stock/TE.png",
+      "sha256": "67e14744a2ef0615c044a383f6f071fc827fd54b0dd328c1087b44160fa92082",
+      "rank": 77
+    },
+    {
+      "symbol": "BTDR",
+      "name": "Bitdeer Technologies Group Class A Ordinary Shares",
+      "volume": 28120789,
+      "file": "ShareLogos/share-logo-btdr.png",
+      "source": "https://financialmodelingprep.com/image-stock/BTDR.png",
+      "sha256": "cedce5f8a5e3eea89db7990d5ba9d3df351492f23caa695c1c3de8bebd88826f",
+      "rank": 78
+    },
+    {
+      "symbol": "NKE",
+      "name": "Nike Inc. Common Stock",
+      "volume": 27974145,
+      "file": "ShareLogos/share-logo-nke.png",
+      "source": "https://financialmodelingprep.com/image-stock/NKE.png",
+      "sha256": "a2eb7087831d5228cd8231b84e5e2ac254d8d5f6d35df1874780c7aa3acf8411",
+      "rank": 79
+    },
+    {
+      "symbol": "GOOG",
+      "name": "Alphabet Inc. Class C Capital Stock",
+      "volume": 27916853,
+      "file": "ShareLogos/share-logo-goog.svg",
+      "source": "existing bundled artwork",
+      "sha256": "bdb236efdac2abeedf65d27a56bb4492f3b45bc8c3cb5cde05f58e8ce8cf1211",
+      "rank": 80
+    },
+    {
+      "symbol": "HPE",
+      "name": "Hewlett Packard Enterprise Company Common Stock",
+      "volume": 27644120,
+      "file": "ShareLogos/share-logo-hpe.png",
+      "source": "https://financialmodelingprep.com/image-stock/HPE.png",
+      "sha256": "fd27c19464f594a4c8f41fff59bf0e361d0b26894b8533ae2fabf73d1d0e4796",
+      "rank": 81
+    },
+    {
+      "symbol": "INFY",
+      "name": "Infosys Limited American Depositary Shares",
+      "volume": 27560807,
+      "file": "ShareLogos/share-logo-infy.png",
+      "source": "https://financialmodelingprep.com/image-stock/INFY.png",
+      "sha256": "7d59c7ee120c69064d133cc76880c66f5d32966a175ec9654a4191d6ac2456d1",
+      "rank": 82
+    },
+    {
+      "symbol": "PFE",
+      "name": "Pfizer Inc. Common Stock",
+      "volume": 27143420,
+      "file": "ShareLogos/share-logo-pfe.png",
+      "source": "https://financialmodelingprep.com/image-stock/PFE.png",
+      "sha256": "9cddfdf72e5d9eb617674bd5dd0c958b651a9bc03ba2c9208b45c2dc4be55ccd",
+      "rank": 83
+    },
+    {
+      "symbol": "MSFT",
+      "name": "Microsoft Corporation Common Stock",
+      "volume": 26759457,
+      "file": "ShareLogos/share-logo-msft.svg",
+      "source": "existing bundled artwork",
+      "sha256": "fbc7bad333397e448266fd3d401c3d480aba8231c24d2ae2263fb38426f02d4f",
+      "rank": 84
+    },
+    {
+      "symbol": "DELL",
+      "name": "Dell Technologies Inc. Class C Common Stock ",
+      "volume": 26690477,
+      "file": "ShareLogos/share-logo-dell.png",
+      "source": "https://financialmodelingprep.com/image-stock/DELL.png",
+      "sha256": "9a38d44b95a2362c04a9d2b7db2d48dc3af086f5fd027240151c6257290c6f2a",
+      "rank": 85
+    },
+    {
+      "symbol": "ASTS",
+      "name": "AST SpaceMobile Inc. Class A Common Stock",
+      "volume": 26658985,
+      "file": "ShareLogos/share-logo-asts.png",
+      "source": "https://financialmodelingprep.com/image-stock/ASTS.png",
+      "sha256": "036f63e081b730c30c5cf839939f9dc2cf261c814e8d56886f5eaff4cfb71d21",
+      "rank": 86
+    },
+    {
+      "symbol": "SES",
+      "name": "SES AI Corporation Class A Common Stock",
+      "volume": 26455709,
+      "file": "ShareLogos/share-logo-ses.png",
+      "source": "https://financialmodelingprep.com/image-stock/SES.png",
+      "sha256": "4fac45040763cd8072c05f6d0fc87efdfa3b52492c84f4f22f5e1c477c4cff2d",
+      "rank": 87
+    },
+    {
+      "symbol": "KEEL",
+      "name": "Keel Infrastructure Corp. Common Stock",
+      "volume": 26395672,
+      "file": "ShareLogos/share-logo-keel.png",
+      "source": "https://financialmodelingprep.com/image-stock/KEEL.png",
+      "sha256": "7dfca433e325ab4fc4d222f2cc56f9640ee36de40efdc8ed567b565ce15cf63e",
+      "rank": 88
+    },
+    {
+      "symbol": "CCC",
+      "name": "CCC Intelligent Solutions Holdings Inc. Common Stock",
+      "volume": 26058775,
+      "file": "ShareLogos/share-logo-ccc.png",
+      "source": "https://financialmodelingprep.com/image-stock/CCC.png",
+      "sha256": "b1a2bc726ed648fc24e76c5cfbede0222f45618f46afda93fc524d7f8bf05b41",
+      "rank": 89
+    },
+    {
+      "symbol": "KO",
+      "name": "Coca-Cola Company (The) Common Stock",
+      "volume": 24905461,
+      "file": "ShareLogos/share-logo-ko.png",
+      "source": "https://financialmodelingprep.com/image-stock/KO.png",
+      "sha256": "0b16138b7e293a63a7aa3417a6993f7f3deea5c33dfe43c380b9ebe12876dcd9",
+      "rank": 90
+    },
+    {
+      "symbol": "CNH",
+      "name": "CNH Industrial N.V. Common Shares",
+      "volume": 24705793,
+      "file": "ShareLogos/share-logo-cnh.png",
+      "source": "https://financialmodelingprep.com/image-stock/CNH.png",
+      "sha256": "15d2b48feb144fdfca79e888129220997fcbc63163dbc5a6d52790c8b67470fe",
+      "rank": 91
+    },
+    {
+      "symbol": "RIOT",
+      "name": "Riot Platforms Inc. Common Stock ",
+      "volume": 24391307,
+      "file": "ShareLogos/share-logo-riot.png",
+      "source": "https://financialmodelingprep.com/image-stock/RIOT.png",
+      "sha256": "d5f5dae28ca3df0213040701f61e88f0e6840f27aab494114f9e54b5195f79e4",
+      "rank": 92
+    },
+    {
+      "symbol": "SMR",
+      "name": "NuScale Power Corporation Class A Common Stock",
+      "volume": 24243863,
+      "file": "ShareLogos/share-logo-smr.png",
+      "source": "https://financialmodelingprep.com/image-stock/SMR.png",
+      "sha256": "4be5ed0815619f42e7dbf8f021e6477e1714ea1fbb745d11752dd1132a18e560",
+      "rank": 93
+    },
+    {
+      "symbol": "SKHY",
+      "name": "SK hynix Inc. American Depositary Shares",
+      "volume": 24188751,
+      "file": "ShareLogos/share-logo-skhy.jpg",
+      "source": "https://d18r0a86za96sg.cloudfront.net/wp-content/uploads/2026/06/16103701/SK-hynix_CI-Corporate-Identity.jpg",
+      "sha256": "4e4da5bf9417e511c40d4113d82c8ccb75a41c717e96a081710163897a0b7bf0",
+      "rank": 94
+    },
+    {
+      "symbol": "FTHM",
+      "name": "Fathom Holdings Inc. Common Stock",
+      "volume": 24045613,
+      "file": "ShareLogos/share-logo-fthm.png",
+      "source": "https://financialmodelingprep.com/image-stock/FTHM.png",
+      "sha256": "870bfe60ea41807531a1e540cea8e5547956816095f8e08620eaf4d6096898f7",
+      "rank": 95
+    },
+    {
+      "symbol": "CMCSA",
+      "name": "Comcast Corporation Class A Common Stock",
+      "volume": 23645023,
+      "file": "Logos/logo-cmcsa.png",
+      "source": "existing bundled artwork",
+      "sha256": "857c60458a9c832afe3ce69060563f677bf2687215211ef16141a2a7956b790a",
+      "rank": 96
+    },
+    {
+      "symbol": "WMT",
+      "name": "Walmart Inc. Common Stock",
+      "volume": 23619941,
+      "file": "Logos/logo-wmt.png",
+      "source": "existing bundled artwork",
+      "sha256": "98448640f9a48bb25c1f9fbb226f72135f8dc69ca724d7a3a43a2fee2eeca1c4",
+      "rank": 97
+    },
+    {
+      "symbol": "IONQ",
+      "name": "IonQ Inc. Common Stock",
+      "volume": 23116938,
+      "file": "ShareLogos/share-logo-ionq.png",
+      "source": "https://financialmodelingprep.com/image-stock/IONQ.png",
+      "sha256": "7b96d3755044185c4a8ca3ef015cefe5f23f47e5d39303d40b713b99d597214c",
+      "rank": 98
+    },
+    {
+      "symbol": "COMP",
+      "name": "Compass Inc. Class A Common Stock",
+      "volume": 23071990,
+      "file": "ShareLogos/share-logo-comp.png",
+      "source": "https://financialmodelingprep.com/image-stock/COMP.png",
+      "sha256": "589807ff8cb3db86109d595f77b928add38719fe9613381e396dc52a7706d943",
+      "rank": 99
+    },
+    {
+      "symbol": "AUR",
+      "name": "Aurora Innovation Inc. Class A Common Stock",
+      "volume": 22875976,
+      "file": "ShareLogos/share-logo-aur.png",
+      "source": "https://financialmodelingprep.com/image-stock/AUR.png",
+      "sha256": "31ad54c0ed24bab14ec2f3edee2e6cd21402d8299cf8ccea74b027ff7a7a3f5a",
+      "rank": 100
+    }
+  ]
+}
