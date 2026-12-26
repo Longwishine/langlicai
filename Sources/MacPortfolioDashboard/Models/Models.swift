@@ -11,7 +11,7 @@ enum Currency: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .usd: return "$"
         case .cny: return "¥"
-        case .hkd: return "HK$"
+        case .hkd: return "$"
         }
     }
 }

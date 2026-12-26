@@ -13,13 +13,11 @@ struct DashboardAppearanceTests {
         #expect(DashboardAppearanceMode.dark.colorScheme == .dark)
     }
 
-    @Test("SwiftPM 资源可读取深浅两款点阵图标")
-    func bundledIcons() throws {
-        for name in ["AppIcon-Light", "AppIcon-Dark"] {
-            let url = try #require(PortfolioResources.bundle.url(forResource: name, withExtension: "icns"))
-            let icon = try #require(NSImage(contentsOf: url))
-            #expect(icon.isValid)
-            #expect(icon.size.width > 0 && icon.size.height > 0)
-        }
+    @Test("SwiftPM 资源可读取桌面点阵图标")
+    func bundledIcon() throws {
+        let url = try #require(PortfolioResources.bundle.url(forResource: "AppIcon-Dark", withExtension: "icns"))
+        let icon = try #require(NSImage(contentsOf: url))
+        #expect(icon.isValid)
+        #expect(icon.size.width > 0 && icon.size.height > 0)
     }
 }

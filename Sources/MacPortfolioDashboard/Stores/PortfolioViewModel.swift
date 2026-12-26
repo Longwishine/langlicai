@@ -846,6 +846,17 @@ final class PortfolioViewModel {
         return item.addedBasis
     }
 
+    func watchlistElapsedDays(since date: Date?) -> Int? {
+        guard let date else { return nil }
+        let days = quoteRefreshNow().timeIntervalSince(date) / 86_400
+        guard days >= 0, days < Double(Int.max) else { return nil }
+        return Int(days)
+    }
+
+    func holdingElapsedDays(for symbol: String) -> Int? {
+        watchlistElapsedDays(since: positionOpenDates[symbol])
+    }
+
     func refreshWatchlistAddedBases() async {
         guard !isQuoteFetchingPaused else { return }
         let now = quoteRefreshNow()

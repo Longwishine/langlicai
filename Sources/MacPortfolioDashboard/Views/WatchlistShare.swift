@@ -13,6 +13,7 @@ struct WatchlistShareSnapshot {
         let symbol: String
         let name: String
         let held: Bool
+        let elapsedDays: Int?
         let rate: Double?
         let reference: String?
         let current: String?
@@ -46,7 +47,9 @@ struct WatchlistShareSnapshot {
                     rate = quote.flatMap { $0.changeBasis == .unknown || $0.availability == .stale ? nil : $0.changePct }
                 }
             }
-            return Row(symbol: item.symbol, name: quote?.name ?? item.name, held: heldSymbols.contains(item.symbol),
+            let held = heldSymbols.contains(item.symbol)
+            return Row(symbol: item.symbol, name: quote?.name ?? item.name, held: held,
+                       elapsedDays: viewModel.watchlistElapsedDays(since: held ? basis?.date : item.addedAt),
                        rate: rate.flatMap { $0.isFinite ? $0 : nil },
                        reference: viewModel.shareCardsShowAmounts ? basis.map { viewModel.displayNativeAmount($0.price, currency: item.market.currency) } : nil,
                        current: viewModel.shareCardsShowAmounts ? quote.map(viewModel.displayQuoteAmount) : nil)
@@ -62,8 +65,10 @@ struct WatchlistShareSnapshot {
 
     @MainActor
     func pngData(colorScheme: ColorScheme) throws -> Data {
-        let renderer = ImageRenderer(content: card(colorScheme: colorScheme))
-        renderer.scale = 2
+        let content = card(colorScheme: colorScheme).fixedSize(horizontal: false, vertical: true)
+        let height = max(1, NSHostingView(rootView: content).fittingSize.height)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = min(2, sqrt(16_000_000 / (540 * height)), 16_000 / height)
         guard let image = renderer.cgImage,
               let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
             throw HoldingProfitShareExporter.ExportError.renderingFailed
@@ -71,45 +76,34 @@ struct WatchlistShareSnapshot {
         return data
     }
 
-    private func card(colorScheme: ColorScheme) -> some View {
+    @MainActor private func card(colorScheme: ColorScheme) -> some View {
         let palette = DashboardPalette(colorScheme: colorScheme)
-        let visible = rows.count <= 14 ? rows : Array(rows.prefix(8))
         let columns = rows.count <= 6 ? 1 : 2
+        let indices = Array(stride(from: 0, to: rows.count, by: columns))
         return VStack(alignment: .leading, spacing: 16) {
-            Label("MyPicks Watchlist", systemImage: "star.square").font(.system(size: 27, weight: .bold))
+            HStack(spacing: 8) {
+                if let image = HoldingShareBrandArtwork.image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFit().frame(width: 30, height: 30)
+                }
+                Text("MyPicks Watchlist").font(.system(size: 27, weight: .bold))
+            }
             Text("\(scope) · \(mode.rawValue) · \(rows.count) 只").font(.subheadline).foregroundStyle(.secondary)
             if let average {
-                Text("平均涨跌 \(PortfolioStatusBarStyle.signedPercent(average))")
+                Text("\(rows.count == 1 ? "涨跌" : "平均涨跌") \(PortfolioStatusBarStyle.signedPercent(average))")
                     .font(.system(size: 27, weight: .semibold).monospacedDigit())
                     .foregroundStyle(tint(average))
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
-                ForEach(visible) { row in
-                    HStack(spacing: 7) {
-                        HeatmapLogo(symbol: row.symbol).frame(width: 26, height: 26)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(row.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            Text(row.held ? "\(row.symbol) · 已持仓" : row.symbol)
-                                .font(.caption2).foregroundStyle(.secondary)
-                            if let reference = row.reference {
-                                Text("\(row.held ? "成本" : "加入时价") \(reference)").font(.caption2).foregroundStyle(.secondary)
-                            }
+            VStack(spacing: 8) {
+                ForEach(indices, id: \.self) { start in
+                    HStack(spacing: 8) {
+                        ForEach(rows[start..<min(start + columns, rows.count)]) { row in
+                            shareRow(row, palette: palette).frame(maxWidth: .infinity)
                         }
-                        Spacer(minLength: 3)
-                        VStack(alignment: .trailing, spacing: 4) {
-                            Text(row.rate.map(PortfolioStatusBarStyle.signedPercent) ?? "—")
-                                .font(.subheadline.monospacedDigit().weight(.semibold))
-                                .foregroundStyle(tint(row.rate))
-                            if let current = row.current { Text(current).font(.caption2).foregroundStyle(.secondary) }
+                        if columns == 2 && start == rows.count - 1 {
+                            Color.clear.frame(height: 1).frame(maxWidth: .infinity)
                         }
                     }
-                    .padding(9)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 9))
-                    .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(palette.stroke) }
                 }
-            }
-            if rows.count > visible.count {
-                Text("其余 \(rows.count - visible.count) 只已计入观察统计").font(.caption).foregroundStyle(.secondary)
             }
             Text("浪理财").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
         }
@@ -117,6 +111,33 @@ struct WatchlistShareSnapshot {
         .frame(width: 540, alignment: .leading)
         .background(palette.window)
         .environment(\.colorScheme, colorScheme)
+    }
+
+    private func shareRow(_ row: Row, palette: DashboardPalette) -> some View {
+        HStack(spacing: 7) {
+            HeatmapLogo(symbol: row.symbol).frame(width: 26, height: 26)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(row.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(row.held ? "\(row.symbol) · 已持仓" : row.symbol)
+                    .font(.caption2).foregroundStyle(.secondary)
+                if let reference = row.reference {
+                    Text("\(row.held ? "成本" : "加入时价") \(reference)").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 3)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(row.rate.map(PortfolioStatusBarStyle.signedPercent) ?? "—")
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(tint(row.rate))
+                if let days = row.elapsedDays {
+                    Text("\(row.held ? "已开仓" : "已加入") \(days) 天").font(.caption2).foregroundStyle(.secondary)
+                }
+                if let current = row.current { Text(current).font(.caption2).foregroundStyle(.secondary) }
+            }
+        }
+        .padding(9)
+        .background(palette.card, in: RoundedRectangle(cornerRadius: 9))
+        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(palette.stroke) }
     }
 
     private func tint(_ rate: Double?) -> Color {

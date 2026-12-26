@@ -9,7 +9,6 @@ struct ContentView: View {
     @AppStorage(DashboardAppearanceMode.preferenceKey) private var appearance = DashboardAppearanceMode.system
     @SceneStorage("selectedDashboardSection") private var selectedSection = DashboardSection.overview
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
@@ -65,9 +64,6 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(appearance.colorScheme)
-        .onChange(of: appearance.colorScheme ?? colorScheme, initial: true) { _, colorScheme in
-            DashboardAppearanceMode.updateDockIcon(colorScheme: colorScheme)
-        }
         .task {
             try? await Task.sleep(for: .milliseconds(1150))
             withAnimation(.easeInOut(duration: 0.42)) {
@@ -525,6 +521,8 @@ private struct GlobalDashboardView: View {
     @State private var lastRefresh: Date?
     @State private var loadedCache = false
     @State private var favoriteQuoteCodes: Set<String> = []
+    @State private var detailedIndex: GlobalIndexQuote?
+    @AppStorage("marketIndexWatchlistCompact") private var indexWatchlistCompact = true
     @AppStorage("global.weather.basis.v1") private var globalWeatherBasisRaw = GlobalWeatherBasis.tradingDay.rawValue
     private let favoritesKey = "global.index.favoriteQuoteCodes.v1"
     private let regions = ["全部", "美洲", "欧洲", "亚洲", "大洋洲", "表现"]
@@ -611,21 +609,7 @@ private struct GlobalDashboardView: View {
                             showsCopyConfirmation: $showsSnapshotCopyConfirmation
                         )
 
-                        LazyVGrid(columns: globalIndexTileColumns, spacing: 12) {
-                            ForEach(displayedQuotes) { quote in
-                                GlobalIndexTile(
-                                    quote: quote,
-                                    colorScheme: viewModel.marketColorScheme,
-                                    isFavorite: favoriteQuoteCodes.contains(quote.quoteCode),
-                                    onToggleFavorite: {
-                                        toggleFavorite(quote)
-                                    }
-                                )
-                                    .onTapGesture {
-                                        selectedQuoteCode = quote.quoteCode
-                                    }
-                            }
-                        }
+                        indexWatchlist
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
@@ -646,6 +630,94 @@ private struct GlobalDashboardView: View {
             loadCachedQuotesIfNeeded()
             await refreshLoop()
         }
+        .sheet(item: $detailedIndex) { quote in
+            let latest = quotes.first { $0.quoteCode == quote.quoteCode } ?? quote
+            IndexWatchlistChart(quote: latest, color: globalMovementColor(latest, scheme: viewModel.marketColorScheme),
+                                paused: viewModel.isQuoteFetchingPaused)
+        }
+    }
+
+    private var indexWatchlist: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Label("MarketIndex Watchlist", systemImage: "chart.line.uptrend.xyaxis").font(.headline.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { indexWatchlistCompact.toggle() } label: {
+                    Image(systemName: indexWatchlistCompact ? "rectangle.grid.1x2" : "list.bullet")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(indexWatchlistCompact ? "切换指数详情卡片" : "切换指数紧凑表格")
+            }
+            if indexWatchlistCompact {
+                HStack {
+                    Text("指数")
+                    Spacer()
+                    Text("分时走势")
+                    Spacer()
+                    Text("点位 / 涨跌")
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                LazyVStack(spacing: 0) {
+                    ForEach(displayedQuotes) { quote in compactIndexRow(quote) }
+                }
+            } else {
+                LazyVGrid(columns: globalIndexTileColumns, spacing: 12) {
+                    ForEach(displayedQuotes) { quote in
+                        GlobalIndexTile(quote: quote, colorScheme: viewModel.marketColorScheme,
+                                        isFavorite: favoriteQuoteCodes.contains(quote.quoteCode),
+                                        onToggleFavorite: { toggleFavorite(quote) })
+                            .onTapGesture { openIndex(quote) }
+                            .accessibilityAction(named: Text("查看指数分时")) { openIndex(quote) }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .glassCard()
+    }
+
+    private func compactIndexRow(_ quote: GlobalIndexQuote) -> some View {
+        let favorited = favoriteQuoteCodes.contains(quote.quoteCode)
+        let color = globalMovementColor(quote, scheme: viewModel.marketColorScheme)
+        return HStack(spacing: 8) {
+            Button { toggleFavorite(quote) } label: {
+                Image(systemName: favorited ? "star.fill" : "star").foregroundStyle(favorited ? Color.accentColor : .secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(favorited ? "取消星标\(quote.name)" : "星标\(quote.name)")
+            Button { openIndex(quote) } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(quote.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(quote.country).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .frame(minWidth: 109, alignment: .leading)
+                    Spacer(minLength: 4)
+                    IndexWatchlistSparkline(code: quote.quoteCode, color: color, paused: viewModel.isQuoteFetchingPaused)
+                        .frame(minWidth: 45, idealWidth: 120, maxWidth: 180)
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(formatNumber(quote.price)).font(.subheadline.monospacedDigit().weight(.semibold))
+                        Text(formatPercent(quote.changePct))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(color)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(color.opacity(0.12), in: Capsule())
+                    }
+                    .frame(minWidth: 100, alignment: .trailing)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 7)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func openIndex(_ quote: GlobalIndexQuote) {
+        selectedQuoteCode = quote.quoteCode
+        detailedIndex = quote
     }
 
     private var subtitle: String {
@@ -5741,6 +5813,7 @@ private struct TencentSymbolSearchCard: View {
             Button(item.isFavorite ? "取消星标" : "星标收藏") { viewModel.toggleTrackedSecurityFavorite(item.symbol) }
             Button("从自选中删除", role: .destructive) { _ = viewModel.removeTrackedSecurity(item.symbol) }
                 .disabled(item.isFavorite)
+            WatchlistShareMenu(items: [item], scope: held ? "持仓" : "未持仓", viewModel: viewModel)
         }
     }
 
@@ -5754,8 +5827,7 @@ private struct TencentSymbolSearchCard: View {
         let since = held ? basis?.date : item.addedAt
         let current = viewModel.displayQuote(for: item.symbol)?.price
         let change = current.flatMap { basis?.returnPercent(currentPrice: $0) }
-        let date = Date()
-        let days = since.flatMap { $0 <= date ? Int(date.timeIntervalSince($0) / 86_400) : nil }
+        let days = viewModel.watchlistElapsedDays(since: since)
         let duration = days.map { " · \($0)d" } ?? ""
         return VStack(alignment: .leading, spacing: 3) {
             Text("\(held ? "开仓至今" : "加入至今")\(duration)")
@@ -8807,7 +8879,8 @@ private struct HoldingsCard: View {
             displayName: holdingDisplayName(holding), fullName: holdingFullName(holding), displayCode: holdingDisplayCode(holding.code),
             weight: viewModel.weight(for: holding), priceAmount: { viewModel.displayHoldingAmount($0, for: holding) },
             positionAmount: { viewModel.displayPositionAmount($0, currency: holding.currency) }, percent: viewModel.displayPercent,
-            ratio: viewModel.displayRatio, colorScheme: viewModel.marketColorScheme, showShareAmounts: viewModel.shareCardsShowAmounts
+            ratio: viewModel.displayRatio, colorScheme: viewModel.marketColorScheme, showShareAmounts: viewModel.shareCardsShowAmounts,
+            holdingDays: viewModel.holdingElapsedDays(for: holding.code)
         )
     }
 
@@ -13345,6 +13418,7 @@ private struct HoldingRow: View {
     let ratio: (Double) -> String
     let colorScheme: MarketColorScheme
     var showShareAmounts = false
+    var holdingDays: Int?
     @State private var showsRegularSessionOnly = false
 
     var body: some View {
@@ -13446,7 +13520,8 @@ private struct HoldingRow: View {
                         generatedAt: Date(),
                         costText: unitCost,
                         currentPriceText: priceAmount(holding.price),
-                        pnlAmountText: showShareAmounts ? PortfolioStatusBarStyle.signedAmount(holding.pnl, currency: holding.currency) : nil
+                        pnlAmountText: showShareAmounts ? PortfolioStatusBarStyle.signedAmount(holding.pnl, currency: holding.currency) : nil,
+                        holdingDays: holdingDays
                     ) : nil
                 )
             }

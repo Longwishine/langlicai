@@ -37,7 +37,12 @@ struct HoldingProfitSharePayload {
     var subtitle: String? = nil
     var pnlAmountText: String? = nil
     var unavailableReason: String? = nil
-    var metricTitle: String { scope == .holding && pnlAmountText != nil ? "未实现收益" : scope.metricTitle }
+    var holdingDays: Int? = nil
+    var metricTitle: String {
+        let title = scope == .holding && pnlAmountText != nil ? "未实现收益" : scope.metricTitle
+        guard scope == .holding, let holdingDays else { return title }
+        return "\(title) · 持仓中 \(holdingDays) 天"
+    }
 }
 
 @MainActor
@@ -291,7 +296,8 @@ struct HoldingProfitShareButton: View {
                         symbol: payload.symbol, name: payload.name,
                         unrealizedReturnPct: payload.unrealizedReturnPct, generatedAt: Date(),
                         costText: payload.costText, currentPriceText: payload.currentPriceText,
-                        scope: payload.scope, subtitle: payload.subtitle, pnlAmountText: payload.pnlAmountText
+                        scope: payload.scope, subtitle: payload.subtitle, pnlAmountText: payload.pnlAmountText,
+                        unavailableReason: payload.unavailableReason, holdingDays: payload.holdingDays
                     ))
                     try ShareClipboard.copyPNG(data)
                     hasCopied = true

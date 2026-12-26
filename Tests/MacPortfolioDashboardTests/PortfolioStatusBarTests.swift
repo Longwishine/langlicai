@@ -57,7 +57,7 @@ struct PortfolioStatusBarTests {
         let hk = Self.holding("HK00700", shares: 1, change: 0)
         model.currency = .cny
         #expect(model.displayHoldingAmount(100, for: us) == "$100.00")
-        #expect(model.displayHoldingAmount(100, for: hk) == "HK$100.00")
+        #expect(model.displayHoldingAmount(100, for: hk) == "$100.00")
     }
 
     @Test("持仓金额和未实现盈亏按显示币种折算，并使用所选行情时段")
@@ -88,7 +88,7 @@ struct PortfolioStatusBarTests {
         let expected: [(currency: Currency, selectedValue: String, selectedPnl: String, regularValue: String, regularPnl: String)] = [
             (.usd, "$100.00", "-$5.00", "$110.00", "$5.00"),
             (.cny, "¥700.00", "-¥35.00", "¥770.00", "¥35.00"),
-            (.hkd, "HK$780.00", "-HK$39.00", "HK$858.00", "HK$39.00")
+            (.hkd, "$780.00", "-$39.00", "$858.00", "$39.00")
         ]
 
         for display in expected {

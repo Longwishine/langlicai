@@ -12,7 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 await AppUpdateService.shared.checkAndPresent(automatic: true)
             }
         }
-        if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+        if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
+            ?? PortfolioResources.bundle.url(forResource: "AppIcon-Dark", withExtension: "icns"),
            let icon = NSImage(contentsOf: iconURL) {
             NSApp.applicationIconImage = icon
         }

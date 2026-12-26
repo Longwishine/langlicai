@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 enum DashboardAppearanceMode: String, CaseIterable, Identifiable {
@@ -23,13 +22,6 @@ enum DashboardAppearanceMode: String, CaseIterable, Identifiable {
         }
     }
 
-    @MainActor static func updateDockIcon(colorScheme: ColorScheme) {
-        let name = colorScheme == .dark ? "AppIcon-Dark" : "AppIcon-Light"
-        if let url = PortfolioResources.bundle.url(forResource: name, withExtension: "icns"),
-           let icon = NSImage(contentsOf: url) {
-            NSApp.applicationIconImage = icon
-        }
-    }
 }
 
 struct DashboardPalette {
