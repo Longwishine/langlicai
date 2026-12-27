@@ -69,6 +69,16 @@ struct MarketCandleHistoryTests {
         #expect(values.map(\.close) == [32, 34])
     }
 
+    @Test func shortTrendRetainsSessionStartForWindowAlignment() throws {
+        let open = try #require(ISO8601DateFormatter().date(from: "2026-06-08T13:30:00Z"))
+        let times = [open, open.addingTimeInterval(420)]
+        let position = PortfolioWeightedHistory.Position(symbol: "TEST", market: .us, vendor: nil, dollarShares: 1)
+        let candles = times.map { MarketCandleHistoryService.Candle(date: $0, open: 10, high: 10, low: 10, close: 10) }
+        let values = PortfolioWeightedHistory.combine(.init(positions: [position], cash: 0), period: .fiveSeconds,
+                                                      series: [position: candles])
+        #expect(values.map(\.start) == times)
+    }
+
     @Test func baiduOnlyReplacesFlatMostRecentDayOfFiveDayChart() throws {
         let last = try #require(ISO8601DateFormatter().date(from: "2026-06-09T13:39:00Z"))
         let prior = last.addingTimeInterval(-86_400)

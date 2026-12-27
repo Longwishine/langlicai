@@ -90,14 +90,7 @@ enum PortfolioWeightedHistory {
         } else if markets.count > 1 {
             keys = keys.filter { TencentMinuteHistoryService.isVerifiedRegularMinute($0, market: primary) }
         }
-        guard let latest = keys.last else { return [] }
-        let window: Double
-        switch period {
-        case .fiveSeconds: window = 300
-        case .oneMinute: window = 3_600
-        default: window = .infinity
-        }
-        if window.isFinite { keys = keys.filter { latest.timeIntervalSince($0) <= window } }
+        guard !keys.isEmpty else { return [] }
         if period.usesSessionWindow {
             let count = period == .fiveDays ? 5 : 1
             let dates = Set(keys.map { calendar.startOfDay(for: $0) }).sorted()
