@@ -708,7 +708,7 @@ final class PortfolioViewModel {
         return rate.isFinite && rate > 0 ? rate : nil
     }
 
-    private func accountDisplayValue(_ value: Double, from source: Currency, at time: Date) -> Double? {
+    func accountDisplayValue(_ value: Double, from source: Currency, at time: Date) -> Double? {
         if value == 0 || source == currency { return value.isFinite ? value : nil }
         guard let from = confirmedUSDRate(for: source, at: time), let to = confirmedUSDRate(for: currency, at: time) else { return nil }
         let converted = value / from * to
