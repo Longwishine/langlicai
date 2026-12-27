@@ -591,7 +591,7 @@ struct MarketHeatmapView: View {
             let header = detailed ? min(22, box.height * 0.27) : box.height
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    Button { pick(.industry(group.code)) } label: {
+                    Button { navigate(group.code) } label: {
                         if box.width < 16 || header < 10 {
                             Color.clear
                         } else if detailed {
@@ -622,8 +622,8 @@ struct MarketHeatmapView: View {
                         }
                     }
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    .accessibilityLabel("\(group.title)，\(group.tickers.count) 只成分股")
-                    .help("\(group.title) · \(group.tickers.count) 只 · 查看行业行情")
+                    .accessibilityLabel("\(group.title)，\(group.tickers.count) 只成分股，点按下钻")
+                    .help("\(group.title) · \(group.tickers.count) 只 · 查看成分股")
                     .accessibilityIdentifier("marketHeatmap.industry.\(group.code)")
                     if detailed && box.width >= 90 && header >= 12 {
                         Button { navigate(group.code) } label: {
