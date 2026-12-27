@@ -241,7 +241,8 @@ struct PortfolioCompositionShareCard: View {
             HStack {
                 Text("仓位分布").font(.system(size: 22, weight: .semibold)).foregroundStyle(muted)
                 Spacer()
-                Text("按持仓市值").font(.system(size: 20)).foregroundStyle(muted.opacity(0.75))
+                Text(missingCount > 0 ? "\(missingCount) 只未计入" : "按持仓市值")
+                    .font(.system(size: 20)).foregroundStyle(muted.opacity(0.75))
             }
             GeometryReader { geometry in
                 Canvas { context, size in
@@ -250,7 +251,14 @@ struct PortfolioCompositionShareCard: View {
                         return (card.symbol, weight)
                     }
                     let total = weighted.reduce(0) { $0 + $1.1 }
-                    guard total > 0 else { return }
+                    guard total > 0 else {
+                        var empty = Path()
+                        empty.move(to: CGPoint(x: 2, y: size.height / 2))
+                        empty.addLine(to: CGPoint(x: size.width - 2, y: size.height / 2))
+                        context.stroke(empty, with: .color(muted.opacity(0.60)),
+                                       style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [7, 6]))
+                        return
+                    }
                     var segments: [(String?, Double)]
                     if payload.cards.count > 14 {
                         let top = weightedCards.prefix(8).compactMap { card -> (String?, Double)? in
@@ -271,12 +279,20 @@ struct PortfolioCompositionShareCard: View {
                     for (symbol, weight) in segments {
                         let width = available * weight / total
                         let color: Color
+                        let opacity: Double
                         if let symbol, let card = payload.cards.first(where: { $0.symbol == symbol }) {
                             color = card.unrealizedReturnPct < 0 ? loss : gain
+                            if card.unrealizedReturnPct < 0 {
+                                opacity = 1
+                            } else {
+                                let rank = weightedCards.firstIndex(where: { $0.symbol == symbol }) ?? 4
+                                opacity = [1.0, 0.82, 0.66, 0.52, 0.45][min(rank, 4)]
+                            }
                         } else {
                             color = muted
+                            opacity = 0.70
                         }
-                        context.fill(Path(roundedRect: CGRect(x: x, y: 0, width: width, height: size.height), cornerRadius: 7), with: .color(color.opacity(0.82)))
+                        context.fill(Path(roundedRect: CGRect(x: x, y: 0, width: width, height: size.height), cornerRadius: 7), with: .color(color.opacity(opacity)))
                         x += width + 5
                     }
                     if missingCount > 0 {

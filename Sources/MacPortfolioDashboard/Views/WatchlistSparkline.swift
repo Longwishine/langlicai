@@ -75,6 +75,11 @@ struct MarketSparkline: View {
                     let lower = low - range * 0.1
                     let upper = high + range * 0.1
                     func y(_ price: Double) -> CGFloat { size.height * CGFloat((upper - price) / (upper - lower)) }
+                    let left = min(2, size.width * 0.04)
+                    let right = max(left, size.width - min(3, size.width * 0.06))
+                    func x(_ index: Int) -> CGFloat {
+                        left + (right - left) * CGFloat(index) / CGFloat(max(prices.count - 1, 1))
+                    }
                     if let closeReference, closeReference >= lower, closeReference <= upper {
                         let line = Path { path in
                             path.move(to: CGPoint(x: 0, y: y(closeReference)))
@@ -89,14 +94,27 @@ struct MarketSparkline: View {
                         }
                         context.stroke(line, with: .color(color.opacity(0.72)), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                     }
-                    let line = Path { path in
-                        path.move(to: CGPoint(x: 0, y: y(prices[0])))
-                        for index in prices.indices.dropFirst() {
-                            let x = size.width * CGFloat(index) / CGFloat(prices.count - 1)
-                            path.addLine(to: CGPoint(x: x, y: y(prices[index])))
-                        }
+                    var line = Path()
+                    var area = Path()
+                    line.move(to: CGPoint(x: x(0), y: y(prices[0])))
+                    area.move(to: CGPoint(x: x(0), y: y(prices[0])))
+                    for index in prices.indices.dropFirst() {
+                        line.addLine(to: CGPoint(x: x(index), y: y(prices[index])))
+                        area.addLine(to: CGPoint(x: x(index), y: y(prices[index])))
                     }
+                    area.addLine(to: CGPoint(x: right, y: size.height - 1))
+                    area.addLine(to: CGPoint(x: left, y: size.height - 1))
+                    area.closeSubpath()
+                    context.fill(
+                        area,
+                        with: .linearGradient(
+                            Gradient(colors: [color.opacity(0.15), color.opacity(0.015)]),
+                            startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: size.height)
+                        )
+                    )
                     context.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
+                    context.fill(Path(ellipseIn: CGRect(x: x(prices.count - 1) - 1.8, y: y(prices[prices.count - 1]) - 1.8,
+                                                        width: 3.6, height: 3.6)), with: .color(color))
                 }
             }
         }

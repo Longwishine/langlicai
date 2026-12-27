@@ -61,9 +61,11 @@ struct MarketTradingStatusTests {
     @Test("周末永续从周五盘后收盘持续至周一交易日夜盘开盘，并跨越夏令时")
     func weekendPerpWindow() {
         let fridayClose = date(2026, 3, 6, 20, 0, "America/New_York")
+        let thursdayAfterhours = date(2026, 6, 11, 20, 0, "America/New_York")
         let overnightOpen = date(2026, 3, 8, 20, 0, "America/New_York")
         let weekend = DateInterval(start: fridayClose, end: overnightOpen)
         #expect(weekend.duration == 47 * 60 * 60)
+        #expect(USMarketCalendar.weekendPerpInterval(containing: thursdayAfterhours) == nil)
         #expect(USMarketCalendar.weekendPerpInterval(containing: fridayClose.addingTimeInterval(-1)) == nil)
         #expect(USMarketCalendar.weekendPerpInterval(containing: fridayClose) == weekend)
         #expect(USMarketCalendar.weekendPerpInterval(containing: overnightOpen.addingTimeInterval(-1)) == weekend)

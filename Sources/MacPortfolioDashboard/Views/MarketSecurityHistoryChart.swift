@@ -137,8 +137,11 @@ struct MarketSecurityHistoryChart: View {
         let period: MarketChartPeriod
         let paused: Bool
         let retryToken: Int
+        let pausedRetryToken: Int
     }
     @State private var retryToken = 0
+    @State private var pausedRetryToken = 0
+    @State private var handledPausedRetryToken = 0
     @State private var loadedSubject: MarketCandleHistoryService.Subject?
     @State private var loadedPeriod: MarketChartPeriod?
 
@@ -170,9 +173,10 @@ struct MarketSecurityHistoryChart: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(paused ? "行情已暂停" : (loadError ? "暂时无法获取行情" : "暂无\(period.title)数据"))
                             .font(.caption).foregroundStyle(.secondary)
-                        if !paused {
-                            Button("重试") { retryToken += 1 }.buttonStyle(.link).font(.caption)
+                        Button(paused ? "点按加载" : "重试") {
+                            if paused { pausedRetryToken += 1 } else { retryToken += 1 }
                         }
+                        .buttonStyle(.link).font(.caption)
                     }
                         .frame(maxWidth: .infinity, minHeight: height / 2, alignment: .leading)
                 } else {
@@ -192,7 +196,8 @@ struct MarketSecurityHistoryChart: View {
                 .lineLimit(1)
             }
         }
-        .task(id: LoadKey(subject: subject, period: period, paused: paused, retryToken: retryToken)) {
+        .task(id: LoadKey(subject: subject, period: period, paused: paused, retryToken: retryToken,
+                          pausedRetryToken: pausedRetryToken)) {
             if loadedSubject != subject || loadedPeriod != period {
                 candles = []
                 baseline = nil
@@ -202,10 +207,15 @@ struct MarketSecurityHistoryChart: View {
                 loadedSubject = subject
                 loadedPeriod = period
             }
-            guard !paused else { return }
             selectedX = nil
             finished = false
             let selection = period
+            if paused {
+                guard pausedRetryToken > handledPausedRetryToken else { return }
+                handledPausedRetryToken = pausedRetryToken
+                await refresh(selection)
+                return
+            }
             repeat {
                 await refresh(selection)
                 do { try await Task.sleep(for: .seconds(46)) } catch { return }
