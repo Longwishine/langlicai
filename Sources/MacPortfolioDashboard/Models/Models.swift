@@ -159,6 +159,41 @@ enum PortfolioTransactionKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum PortfolioDecimal {
+    static let locale = Locale(identifier: "en_US_POSIX")
+
+    static func parse(_ source: String) -> Decimal? {
+        Decimal(string: source.trimmingCharacters(in: .whitespacesAndNewlines), locale: locale)
+    }
+
+    static func fromDouble(_ value: Double) -> Decimal? {
+        guard value.isFinite else { return nil }
+        return parse(String(value))
+    }
+
+    static func double(_ value: Decimal) -> Double {
+        NSDecimalNumber(decimal: value).doubleValue
+    }
+
+    static func isFinite(_ value: Decimal) -> Bool {
+        double(value).isFinite
+    }
+
+    static func tradeAmountMatches(shares: Decimal, price: Decimal, amount: Decimal) -> Bool {
+        guard isFinite(shares), shares > .zero,
+              isFinite(price), price > .zero,
+              isFinite(amount), amount > .zero else { return false }
+        let product = shares * price
+        guard isFinite(product) else { return false }
+        let tolerance = max(abs(product) * Decimal(string: "0.00000001")!, Decimal(string: "0.000001")!)
+        return abs(product - amount) <= tolerance
+    }
+
+    static func plainString(_ value: Decimal) -> String {
+        NSDecimalNumber(decimal: value).stringValue
+    }
+}
+
 struct PortfolioTransaction: Identifiable, Codable, Hashable {
     var id: UUID
     var sequence: Int64
@@ -174,7 +209,7 @@ struct PortfolioTransaction: Identifiable, Codable, Hashable {
     var market: TradingMarket
     var currency: Currency
     var marketVerified: Bool
-    // Android stores decimal values exactly. Keep its original values for subsequent exports.
+    // Keep exact decimal values across local JSON replay and CSV/OneDrive round trips.
     var csvDecimals: CSVDecimals?
 
     struct CSVDecimals: Codable, Hashable {
@@ -197,7 +232,8 @@ struct PortfolioTransaction: Identifiable, Codable, Hashable {
         isVoided: Bool = false,
         market: TradingMarket? = nil,
         currency: Currency? = nil,
-        marketVerified: Bool = true
+        marketVerified: Bool = true,
+        csvDecimals: CSVDecimals? = nil
     ) {
         self.id = id
         self.sequence = sequence
@@ -211,11 +247,24 @@ struct PortfolioTransaction: Identifiable, Codable, Hashable {
         self.note = note
         self.isVoided = isVoided
         self.marketVerified = marketVerified
+        self.csvDecimals = csvDecimals
         let inferredMarket = TradingMarket.inferred(from: self.symbol)
         let usesDeclaredMarket = self.symbol.isEmpty || kind == .deposit || kind == .withdrawal
         let resolvedMarket = usesDeclaredMarket ? (market ?? inferredMarket) : inferredMarket
         self.market = resolvedMarket
         self.currency = usesDeclaredMarket ? (currency ?? resolvedMarket.currency) : resolvedMarket.currency
+    }
+
+    var preciseShares: Decimal { PortfolioDecimal.parse(csvDecimals?.shares ?? "") ?? PortfolioDecimal.fromDouble(shares) ?? .zero }
+    var precisePrice: Decimal { PortfolioDecimal.parse(csvDecimals?.price ?? "") ?? PortfolioDecimal.fromDouble(price) ?? .zero }
+    var preciseAmount: Decimal {
+        if let stored = PortfolioDecimal.parse(csvDecimals?.amount ?? "") { return stored }
+        // Legacy JSON did not carry the decimal CSV fields and may contain a binary
+        // Double product. Reconstruct only those older trade amounts from decimal inputs.
+        if kind == .buy || kind == .sell {
+            return preciseShares * precisePrice
+        }
+        return PortfolioDecimal.fromDouble(amount) ?? .zero
     }
 
     enum CodingKeys: String, CodingKey {
@@ -287,19 +336,30 @@ struct PortfolioRealizedSale: Identifiable, Equatable {
     let currency: Currency
     let soldShares: Double
     let salePrice: Double
+    let preciseSalePrice: Decimal
     let averageBuyPrice: Double?
     let releasedCost: Double?
     let proceeds: Double?
+    let preciseAverageBuyPrice: Decimal?
+    let preciseReleasedCost: Decimal?
+    let preciseProceeds: Decimal?
+
+    var precisePnl: Decimal? {
+        guard let preciseProceeds, let preciseReleasedCost else { return nil }
+        return preciseProceeds - preciseReleasedCost
+    }
+
+    var preciseUnitSpread: Decimal? {
+        guard let preciseAverageBuyPrice else { return nil }
+        return preciseSalePrice - preciseAverageBuyPrice
+    }
 
     var unitSpread: Double? { averageBuyPrice.map { salePrice - $0 } }
 
     var pnl: Double? {
-        guard let proceeds, let releasedCost else { return nil }
-        let result = proceeds - releasedCost
-        guard result.isFinite else { return nil }
-        // Suppress floating-point residue when a sale breaks even.
-        let roundingTolerance = max(proceeds.ulp, releasedCost.ulp) * 8
-        return abs(result) <= roundingTolerance ? 0 : result
+        guard let precisePnl else { return nil }
+        let result = PortfolioDecimal.double(precisePnl)
+        return result.isFinite ? result : nil
     }
 
     init(
@@ -308,7 +368,10 @@ struct PortfolioRealizedSale: Identifiable, Equatable {
         soldShares: Double? = nil,
         averageBuyPrice: Double? = nil,
         releasedCost: Double? = nil,
-        proceeds: Double? = nil
+        proceeds: Double? = nil,
+        preciseAverageBuyPrice: Decimal? = nil,
+        preciseReleasedCost: Decimal? = nil,
+        preciseProceeds: Decimal? = nil
     ) {
         id = transaction.id
         date = transaction.date
@@ -317,9 +380,14 @@ struct PortfolioRealizedSale: Identifiable, Equatable {
         currency = transaction.currency
         self.soldShares = soldShares ?? transaction.shares
         salePrice = transaction.price
+        preciseSalePrice = transaction.precisePrice
         self.averageBuyPrice = averageBuyPrice.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.releasedCost = releasedCost.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.proceeds = proceeds ?? (transaction.amount.isFinite && transaction.amount > 0 ? transaction.amount : nil)
+        self.preciseAverageBuyPrice = preciseAverageBuyPrice ?? averageBuyPrice.flatMap(PortfolioDecimal.fromDouble)
+        self.preciseReleasedCost = preciseReleasedCost ?? releasedCost.flatMap(PortfolioDecimal.fromDouble)
+        let resolvedProceeds = proceeds ?? (transaction.amount.isFinite && transaction.amount > 0 ? transaction.amount : nil)
+        self.preciseProceeds = preciseProceeds ?? resolvedProceeds.flatMap(PortfolioDecimal.fromDouble)
     }
 }
 
@@ -336,6 +404,9 @@ struct PortfolioRealizedSaleGroup: Identifiable {
     let proceeds: Double?
     let releasedCost: Double?
     let pnl: Double?
+    let preciseProceeds: Decimal?
+    let preciseReleasedCost: Decimal?
+    let precisePnl: Decimal?
 
     private init(id: Key, sales: [PortfolioRealizedSale]) {
         self.id = id
@@ -344,7 +415,10 @@ struct PortfolioRealizedSaleGroup: Identifiable {
         soldShares = sales.reduce(0) { $0 + $1.soldShares }
         proceeds = Self.total(sales, value: \.proceeds)
         releasedCost = Self.total(sales, value: \.releasedCost)
-        pnl = Self.total(sales, value: \.pnl)
+        preciseProceeds = Self.preciseTotal(sales, value: \.preciseProceeds)
+        preciseReleasedCost = Self.preciseTotal(sales, value: \.preciseReleasedCost)
+        precisePnl = Self.preciseTotal(sales, value: \.precisePnl)
+        pnl = precisePnl.map(PortfolioDecimal.double)
     }
 
     static func group(_ sales: [PortfolioRealizedSale]) -> [Self] {
@@ -362,6 +436,15 @@ struct PortfolioRealizedSaleGroup: Identifiable {
             result += amount
         }
         return result.isFinite ? result : nil
+    }
+
+    private static func preciseTotal(_ sales: [PortfolioRealizedSale], value: KeyPath<PortfolioRealizedSale, Decimal?>) -> Decimal? {
+        var result = Decimal.zero
+        for sale in sales {
+            guard let amount = sale[keyPath: value] else { return nil }
+            result += amount
+        }
+        return result
     }
 }
 
@@ -418,12 +501,35 @@ struct PortfolioHoldingShareValuation {
 struct PortfolioRealizedPerformance: Equatable {
     var gainAmount: Double = 0
     var lossAmount: Double = 0
+    var preciseGainAmount: Decimal = .zero
+    var preciseLossAmount: Decimal = .zero
     var profitableCount: Int = 0
     var losingCount: Int = 0
     var flatCount: Int = 0
     var unavailableCount: Int = 0
 
+    init(
+        gainAmount: Double = 0,
+        lossAmount: Double = 0,
+        profitableCount: Int = 0,
+        losingCount: Int = 0,
+        flatCount: Int = 0,
+        unavailableCount: Int = 0,
+        preciseGainAmount: Decimal? = nil,
+        preciseLossAmount: Decimal? = nil
+    ) {
+        self.preciseGainAmount = preciseGainAmount ?? PortfolioDecimal.fromDouble(gainAmount) ?? .zero
+        self.preciseLossAmount = preciseLossAmount ?? PortfolioDecimal.fromDouble(lossAmount) ?? .zero
+        self.gainAmount = PortfolioDecimal.double(self.preciseGainAmount)
+        self.lossAmount = PortfolioDecimal.double(self.preciseLossAmount)
+        self.profitableCount = profitableCount
+        self.losingCount = losingCount
+        self.flatCount = flatCount
+        self.unavailableCount = unavailableCount
+    }
+
     var netAmount: Double { gainAmount - lossAmount }
+    var preciseNetAmount: Decimal { preciseGainAmount - preciseLossAmount }
     var calculatedSaleCount: Int { profitableCount + losingCount + flatCount }
     var saleCount: Int { calculatedSaleCount + unavailableCount }
 
@@ -440,10 +546,14 @@ struct PortfolioRealizedPerformance: Equatable {
     }
 
     mutating func recordSale(_ sale: PortfolioRealizedSale) {
-        recordResult(sale.pnl)
+        recordPreciseResult(sale.precisePnl)
     }
 
     mutating func recordResult(_ result: Double?) {
+        recordPreciseResult(result.flatMap(PortfolioDecimal.fromDouble))
+    }
+
+    mutating func recordPreciseResult(_ result: Decimal?) {
         guard let result else {
             unavailableCount += 1
             return
@@ -452,10 +562,12 @@ struct PortfolioRealizedPerformance: Equatable {
         if result == 0 {
             flatCount += 1
         } else if result > 0 {
-            gainAmount += result
+            preciseGainAmount += result
+            gainAmount = PortfolioDecimal.double(preciseGainAmount)
             profitableCount += 1
         } else {
-            lossAmount -= result
+            preciseLossAmount -= result
+            lossAmount = PortfolioDecimal.double(preciseLossAmount)
             losingCount += 1
         }
     }

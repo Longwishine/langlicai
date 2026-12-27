@@ -17,7 +17,11 @@ struct RealizedReturnShareSnapshot {
         countUnit: String,
         viewModel: PortfolioViewModel
     ) -> Self? {
-        guard performance.calculatedSaleCount > 0, performance.unavailableCount == 0 else { return nil }
+        guard performance.calculatedSaleCount > 0 else { return nil }
+        if viewModel.shareCardsShowAmounts {
+            guard performance.unavailableCount == 0,
+                  viewModel.currency == .usd || viewModel.confirmedUSDRate(for: viewModel.currency, at: Date()) != nil else { return nil }
+        }
         var metrics = [
             Metric(title: "胜率", value: (performance.winRate ?? 0).formatted(.percent.precision(.fractionLength(2)))),
             Metric(title: "盈利\(countUnit)数", value: performance.profitableCount.formatted()),
@@ -30,15 +34,18 @@ struct RealizedReturnShareSnapshot {
             metrics.append(Metric(title: "待核算\(countUnit)数", value: performance.unavailableCount.formatted()))
         }
         if viewModel.shareCardsShowAmounts {
+            let preciseNetAmount = viewModel.displayPreciseAmount(performance.preciseNetAmount) ?? "待核算"
+            let preciseGainAmount = viewModel.displayPreciseAmount(performance.preciseGainAmount) ?? "待核算"
+            let preciseLossAmount = viewModel.displayPreciseAmount(-performance.preciseLossAmount) ?? "待核算"
             metrics += [
-                Metric(title: "累计净盈亏", value: viewModel.displayAmount(performance.netAmount)),
-                Metric(title: "盈利金额", value: viewModel.displayAmount(performance.gainAmount)),
-                Metric(title: "亏损金额", value: viewModel.displayAmount(-performance.lossAmount))
+                Metric(title: "累计净盈亏", value: preciseNetAmount),
+                Metric(title: "盈利金额", value: preciseGainAmount),
+                Metric(title: "亏损金额", value: preciseLossAmount)
             ]
             metrics += viewModel.realizedGroupsByProfit().compactMap { group in
-                group.pnl.map { pnl in
+                group.precisePnl.map { pnl in
                     Metric(title: "\(group.id.symbol) · \(group.id.currency.rawValue)",
-                           value: viewModel.displayNativeAmount(pnl, currency: group.id.currency))
+                           value: viewModel.displayPreciseNativeAmount(pnl, currency: group.id.currency))
                 }
             }.prefix(4)
         }
@@ -48,21 +55,21 @@ struct RealizedReturnShareSnapshot {
     @MainActor
     static func settlement(_ sale: PortfolioRealizedSale, viewModel: PortfolioViewModel) -> Self {
         var metrics: [Metric]
-        if let pnl = sale.pnl, let cost = sale.releasedCost, (pnl / cost).isFinite {
-            let rate = (pnl / cost).formatted(.percent.precision(.fractionLength(2)))
-            metrics = [Metric(title: "已实现收益率", value: rate)]
+        if let pnl = sale.precisePnl, let cost = sale.preciseReleasedCost, cost > .zero {
+            metrics = [Metric(title: "已实现收益率", value: viewModel.displayPrecisePercent(pnl / cost))]
         } else {
             metrics = [Metric(title: "已实现收益率", value: "待核算")]
         }
         if viewModel.shareCardsShowAmounts {
             let shares = sale.soldShares.formatted(.number.precision(.fractionLength(0...6)))
             metrics.append(Metric(title: "卖出股数", value: shares))
-            let amounts: [(String, Double?)] = [
-                ("买入均价", sale.averageBuyPrice), ("卖出价", sale.salePrice), ("卖出金额", sale.proceeds),
-                ("对应买入成本", sale.releasedCost), ("已实现盈亏", sale.pnl)
+            let amounts: [(String, Decimal?)] = [
+                ("买入均价", sale.preciseAverageBuyPrice), ("卖出价", sale.preciseSalePrice),
+                ("卖出金额", sale.preciseProceeds), ("对应买入成本", sale.preciseReleasedCost),
+                ("已实现盈亏", sale.precisePnl)
             ]
             metrics += amounts.map { title, amount in
-                Metric(title: title, value: amount.map { viewModel.displayNativeAmount($0, currency: sale.currency) } ?? "—")
+                Metric(title: title, value: amount.map { viewModel.displayPreciseNativeAmount($0, currency: sale.currency) } ?? "—")
             }
         }
         let date = sale.date.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute())

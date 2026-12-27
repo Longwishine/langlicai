@@ -927,7 +927,7 @@ final class PortfolioViewModel {
         if bySymbol {
             var grouped: [Currency: PortfolioRealizedPerformance] = [:]
             for group in PortfolioRealizedSaleGroup.group(realizedSaleDetails) {
-                grouped[group.id.currency, default: PortfolioRealizedPerformance()].recordResult(group.pnl)
+                grouped[group.id.currency, default: PortfolioRealizedPerformance()].recordPreciseResult(group.precisePnl)
             }
             source = grouped
         } else {
@@ -941,8 +941,14 @@ final class PortfolioViewModel {
                 result.unavailableCount += sales.saleCount
                 continue
             }
-            result.gainAmount += sales.gainAmount / rate
-            result.lossAmount += sales.lossAmount / rate
+            guard let preciseRate = PortfolioDecimal.fromDouble(rate), preciseRate > 0 else {
+                result.unavailableCount += sales.saleCount
+                continue
+            }
+            result.preciseGainAmount += sales.preciseGainAmount / preciseRate
+            result.preciseLossAmount += sales.preciseLossAmount / preciseRate
+            result.gainAmount = PortfolioDecimal.double(result.preciseGainAmount)
+            result.lossAmount = PortfolioDecimal.double(result.preciseLossAmount)
             result.profitableCount += sales.profitableCount
             result.losingCount += sales.losingCount
             result.flatCount += sales.flatCount
@@ -1580,7 +1586,7 @@ final class PortfolioViewModel {
     }
 
     @discardableResult
-    func addTransaction(kind: PortfolioTransactionKind, symbol: String, name: String, shares: Double, price: Double, amount: Double, note: String = "", currency: Currency? = nil, date: Date = Date()) -> Bool {
+    func addTransaction(kind: PortfolioTransactionKind, symbol: String, name: String, shares: Double, price: Double, amount: Double, note: String = "", currency: Currency? = nil, date: Date = Date(), preciseValues: PortfolioTransaction.CSVDecimals? = nil) -> Bool {
         transactionErrorMessage = nil
         let normalizedSymbol = TradingMarket.normalizedSymbol(symbol)
         let normalizedName = USSecurityIdentity.meaningfulMetadata(name)
@@ -1588,15 +1594,29 @@ final class PortfolioViewModel {
         let market = TradingMarket.inferred(from: normalizedSymbol)
         let transactionCurrency = kind == .deposit || kind == .withdrawal ? (currency ?? self.currency) : market.currency
 
-        let transactionAmount: Double
+        func preciseValue(_ source: String?, fallback: Double) -> Decimal? {
+            guard let source else { return PortfolioDecimal.fromDouble(fallback) }
+            let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? PortfolioDecimal.fromDouble(fallback) : PortfolioDecimal.parse(trimmed)
+        }
+        let preciseShares = preciseValue(preciseValues?.shares, fallback: shares)
+        let precisePrice = preciseValue(preciseValues?.price, fallback: price)
+        let preciseInputAmount = preciseValue(preciseValues?.amount, fallback: amount)
+        let preciseAmount: Decimal?
         switch kind {
         case .deposit, .withdrawal:
-            transactionAmount = amount
+            preciseAmount = preciseInputAmount
         case .buy, .sell:
-            transactionAmount = shares * price
+            if let preciseShares, let precisePrice {
+                preciseAmount = preciseShares * precisePrice
+            } else {
+                preciseAmount = nil
+            }
         }
+        let transactionAmount = preciseAmount.map(PortfolioDecimal.double) ?? .nan
 
-        guard transactionAmount.isFinite, transactionAmount > 0 else {
+        guard transactionAmount.isFinite, transactionAmount > 0,
+              let preciseAmount, PortfolioDecimal.isFinite(preciseAmount), preciseAmount > .zero else {
             transactionErrorMessage = "请输入有效且大于 0 的交易金额。"
             return false
         }
@@ -1604,19 +1624,47 @@ final class PortfolioViewModel {
             guard !normalizedSymbol.isEmpty,
                   !USSecurityIdentity.hasConflictingQualifier(symbol),
                   shares.isFinite, shares > 0,
-                  price.isFinite, price > 0 else {
+                  price.isFinite, price > 0,
+                  let preciseShares, preciseShares > .zero, PortfolioDecimal.isFinite(preciseShares),
+                  let precisePrice, precisePrice > .zero, PortfolioDecimal.isFinite(precisePrice),
+                  PortfolioDecimal.double(preciseShares) == shares,
+                  PortfolioDecimal.double(precisePrice) == price else {
                 transactionErrorMessage = "请检查证券代码、股数和成交价。"
                 return false
             }
         }
         if kind == .sell {
-            let currentShares = holdings.first(where: { $0.code == normalizedSymbol })?.shares ?? 0
-            let rounding = max(shares.ulp, currentShares.ulp) * 2
-            guard currentShares > 0, shares - currentShares <= rounding else {
+            let currentShares = transactions.reduce(Decimal.zero) { total, transaction in
+                guard !transaction.isVoided, transaction.symbol == normalizedSymbol else { return total }
+                switch transaction.kind {
+                case .buy: return total + transaction.preciseShares
+                case .sell: return total - transaction.preciseShares
+                case .deposit, .withdrawal: return total
+                }
+            }
+            guard let preciseShares, PortfolioDecimal.isFinite(currentShares),
+                  currentShares > .zero, preciseShares <= currentShares else {
                 transactionErrorMessage = "卖出股数超过当前可用持仓。"
                 return false
             }
         }
+
+        guard let preciseShares, let precisePrice else {
+            transactionErrorMessage = "交易金额精度超出可保存范围。"
+            return false
+        }
+        func preserved(_ source: String?, fallback: Decimal) -> String {
+            guard let source, PortfolioDecimal.parse(source) != nil else {
+                return PortfolioDecimal.plainString(fallback)
+            }
+            return source
+        }
+        let storedPreciseValues = PortfolioTransaction.CSVDecimals(
+            shares: preserved(preciseValues?.shares, fallback: preciseShares),
+            price: preserved(preciseValues?.price, fallback: precisePrice),
+            amount: kind == .buy || kind == .sell ? PortfolioDecimal.plainString(preciseAmount)
+                : preserved(preciseValues?.amount, fallback: preciseAmount)
+        )
 
         let transaction = PortfolioTransaction(
             sequence: nextTransactionSequence,
@@ -1629,7 +1677,8 @@ final class PortfolioViewModel {
             amount: transactionAmount,
             note: note,
             market: market,
-            currency: transactionCurrency
+            currency: transactionCurrency,
+            csvDecimals: storedPreciseValues
         )
         var candidateTransactions = transactions
         candidateTransactions.insert(transaction, at: 0)
@@ -1967,6 +2016,35 @@ final class PortfolioViewModel {
 
     func displayNativeAmount(_ value: Double, currency: Currency) -> String {
         displayCurrencyAmount(value, symbol: currency.symbol)
+    }
+
+    func displayPreciseNativeAmount(_ value: Decimal, currency: Currency, signed: Bool = false) -> String {
+        displayCurrencyAmount(value, symbol: currency.symbol, signed: signed)
+    }
+
+    func displayPreciseUnitPrice(_ value: Decimal, currency: Currency, signed: Bool = false) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = .current
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 6
+        formatter.roundingMode = .halfUp
+        let magnitude = value < 0 ? -value : value
+        let absolute = formatter.string(from: NSDecimalNumber(decimal: magnitude)) ?? PortfolioDecimal.plainString(magnitude)
+        let sign = value < 0 ? "-" : (signed && value > 0 ? "+" : "")
+        return "\(sign)\(currency.symbol)\(absolute)"
+    }
+
+    func displayPrecisePercent(_ value: Decimal) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = .current
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        formatter.roundingMode = .halfUp
+        return "\(formatter.string(from: NSDecimalNumber(decimal: value * 100)) ?? PortfolioDecimal.plainString(value * 100))%"
     }
 
     func displayHoldingAmount(_ value: Double, for holding: Holding) -> String {
@@ -4513,6 +4591,18 @@ final class PortfolioViewModel {
         displayCurrencyAmount(valueFromBaseCurrency(value, to: currency), symbol: currency.symbol)
     }
 
+    func displayPreciseAmount(_ value: Decimal, signed: Bool = false, at time: Date? = nil) -> String? {
+        let rate: Decimal
+        if currency == .usd {
+            rate = 1
+        } else {
+            guard let confirmed = confirmedUSDRate(for: currency, at: time ?? quoteRefreshNow()),
+                  let preciseRate = PortfolioDecimal.fromDouble(confirmed), preciseRate > .zero else { return nil }
+            rate = preciseRate
+        }
+        return displayCurrencyAmount(value * rate, symbol: currency.symbol, signed: signed)
+    }
+
     func displayRawAmount(_ value: Double) -> String {
         displayCurrencyAmount(value, symbol: currency.symbol)
     }
@@ -4525,6 +4615,20 @@ final class PortfolioViewModel {
     private func displayCurrencyAmount(_ value: Double, symbol: String) -> String {
         let absolute = abs(value).formatted(.number.grouping(.automatic).precision(.fractionLength(2)))
         return value < 0 ? "-\(symbol)\(absolute)" : "\(symbol)\(absolute)"
+    }
+
+    private func displayCurrencyAmount(_ value: Decimal, symbol: String, signed: Bool = false) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = .current
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        formatter.roundingMode = .halfUp
+        let magnitude = value < 0 ? -value : value
+        let absolute = formatter.string(from: NSDecimalNumber(decimal: magnitude)) ?? PortfolioDecimal.plainString(magnitude)
+        let sign = value < 0 ? "-" : (signed && value > 0 ? "+" : "")
+        return "\(sign)\(symbol)\(absolute)"
     }
 
     func displayPercent(_ value: Double) -> String {
@@ -4880,46 +4984,58 @@ final class PortfolioViewModel {
     }
 
     private static func ledgerValidationError(_ transactions: [PortfolioTransaction]) -> String? {
-        var cashByCurrency: [Currency: Double] = [:]
-        var sharesBySymbol: [String: Double] = [:]
+        var cashByCurrency: [Currency: Decimal] = [:]
+        var sharesBySymbol: [String: Decimal] = [:]
 
         for transaction in orderedActiveTransactions(transactions) {
-            guard transaction.amount.isFinite, transaction.amount > 0 else {
+            let preciseAmount = transaction.preciseAmount
+            guard transaction.amount.isFinite, transaction.amount > 0,
+                  PortfolioDecimal.isFinite(preciseAmount), preciseAmount > .zero else {
                 return "流水中包含无效金额，请先处理对应记录。"
             }
             switch transaction.kind {
             case .deposit:
-                let nextCash = cashByCurrency[transaction.currency, default: 0] + transaction.amount
-                guard nextCash.isFinite else { return "流水金额超出可计算范围。" }
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] + preciseAmount
+                guard PortfolioDecimal.isFinite(nextCash) else { return "流水金额超出可计算范围。" }
                 cashByCurrency[transaction.currency] = nextCash
             case .withdrawal:
-                let nextCash = cashByCurrency[transaction.currency, default: 0] - transaction.amount
-                guard nextCash.isFinite else { return "流水金额超出可计算范围。" }
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] - preciseAmount
+                guard PortfolioDecimal.isFinite(nextCash) else { return "流水金额超出可计算范围。" }
                 cashByCurrency[transaction.currency] = nextCash
             case .buy:
                 guard !transaction.symbol.isEmpty,
                       transaction.shares.isFinite, transaction.shares > 0,
-                      transaction.price.isFinite, transaction.price > 0 else {
+                      transaction.price.isFinite, transaction.price > 0,
+                      PortfolioDecimal.isFinite(transaction.preciseShares), transaction.preciseShares > .zero,
+                      PortfolioDecimal.isFinite(transaction.precisePrice), transaction.precisePrice > .zero,
+                      PortfolioDecimal.double(transaction.preciseShares) == transaction.shares,
+                      PortfolioDecimal.double(transaction.precisePrice) == transaction.price,
+                      PortfolioDecimal.tradeAmountMatches(shares: transaction.preciseShares, price: transaction.precisePrice, amount: preciseAmount) else {
                     return "买入流水包含无效的代码、股数或成交价。"
                 }
-                let nextCash = cashByCurrency[transaction.currency, default: 0] - transaction.amount
-                let nextShares = sharesBySymbol[transaction.symbol, default: 0] + transaction.shares
-                guard nextCash.isFinite, nextShares.isFinite else { return "流水金额超出可计算范围。" }
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] - preciseAmount
+                let nextShares = sharesBySymbol[transaction.symbol, default: .zero] + transaction.preciseShares
+                guard PortfolioDecimal.isFinite(nextCash), PortfolioDecimal.isFinite(nextShares) else { return "流水金额超出可计算范围。" }
                 cashByCurrency[transaction.currency] = nextCash
                 sharesBySymbol[transaction.symbol] = nextShares
             case .sell:
                 guard !transaction.symbol.isEmpty,
                       transaction.shares.isFinite, transaction.shares > 0,
-                      transaction.price.isFinite, transaction.price > 0 else {
+                      transaction.price.isFinite, transaction.price > 0,
+                      PortfolioDecimal.isFinite(transaction.preciseShares), transaction.preciseShares > .zero,
+                      PortfolioDecimal.isFinite(transaction.precisePrice), transaction.precisePrice > .zero,
+                      PortfolioDecimal.double(transaction.preciseShares) == transaction.shares,
+                      PortfolioDecimal.double(transaction.precisePrice) == transaction.price,
+                      PortfolioDecimal.tradeAmountMatches(shares: transaction.preciseShares, price: transaction.precisePrice, amount: preciseAmount) else {
                     return "卖出流水包含无效的代码、股数或成交价。"
                 }
-                let availableShares = sharesBySymbol[transaction.symbol, default: 0]
-                guard transaction.shares <= availableShares + 0.000001 else {
+                let availableShares = sharesBySymbol[transaction.symbol, default: .zero]
+                guard transaction.preciseShares <= availableShares else {
                     return "该操作会使 \(transaction.symbol) 的卖出超过持仓，请先处理相关后续卖出流水。"
                 }
-                sharesBySymbol[transaction.symbol] = max(0, availableShares - transaction.shares)
-                let nextCash = cashByCurrency[transaction.currency, default: 0] + transaction.amount
-                guard nextCash.isFinite else { return "流水金额超出可计算范围。" }
+                sharesBySymbol[transaction.symbol] = availableShares - transaction.preciseShares
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] + preciseAmount
+                guard PortfolioDecimal.isFinite(nextCash) else { return "流水金额超出可计算范围。" }
                 cashByCurrency[transaction.currency] = nextCash
             }
         }
@@ -5110,70 +5226,102 @@ final class PortfolioViewModel {
             var symbol: String
             var openedAt: Date
             var name: String
-            var shares: Double
-            var costBasis: Double
+            var shares: Decimal
+            var costBasis: Decimal
             var sector: String
             var fallbackPrice: Double
             var market: TradingMarket
             var currency: Currency
         }
 
-        var cashByCurrency: [Currency: Double] = [:]
+        var cashByCurrency: [Currency: Decimal] = [:]
         var positions: [String: Position] = [:]
         var saleDetails: [PortfolioRealizedSale] = []
 
         for transaction in Self.orderedActiveTransactions(transactions) {
+            guard transaction.amount.isFinite, transaction.amount > 0,
+                  PortfolioDecimal.isFinite(transaction.preciseAmount), transaction.preciseAmount > .zero else {
+                if transaction.kind == .sell { saleDetails.append(PortfolioRealizedSale(transaction: transaction)) }
+                continue
+            }
+            if transaction.kind == .buy || transaction.kind == .sell {
+                guard PortfolioDecimal.tradeAmountMatches(
+                    shares: transaction.preciseShares, price: transaction.precisePrice, amount: transaction.preciseAmount
+                ), PortfolioDecimal.double(transaction.preciseShares) == transaction.shares,
+                   PortfolioDecimal.double(transaction.precisePrice) == transaction.price else {
+                    if transaction.kind == .sell { saleDetails.append(PortfolioRealizedSale(transaction: transaction)) }
+                    continue
+                }
+            }
             switch transaction.kind {
             case .deposit:
-                cashByCurrency[transaction.currency, default: 0] += transaction.amount
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] + transaction.preciseAmount
+                if PortfolioDecimal.isFinite(nextCash) { cashByCurrency[transaction.currency] = nextCash }
             case .withdrawal:
-                cashByCurrency[transaction.currency, default: 0] -= transaction.amount
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] - transaction.preciseAmount
+                if PortfolioDecimal.isFinite(nextCash) { cashByCurrency[transaction.currency] = nextCash }
             case .buy:
-                cashByCurrency[transaction.currency, default: 0] -= transaction.amount
                 var position = positions[transaction.symbol] ?? Position(
                     symbol: transaction.symbol,
                     openedAt: transaction.date,
                     name: transaction.name.isEmpty ? transaction.symbol : transaction.name,
-                    shares: 0,
-                    costBasis: 0,
+                    shares: .zero,
+                    costBasis: .zero,
                     sector: sector(for: transaction.symbol),
                     fallbackPrice: transaction.price,
                     market: transaction.market,
                     currency: transaction.currency
                 )
+                let nextShares = position.shares + transaction.preciseShares
+                let nextCost = position.costBasis + transaction.preciseAmount
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] - transaction.preciseAmount
+                guard PortfolioDecimal.isFinite(nextShares), PortfolioDecimal.isFinite(nextCost),
+                      PortfolioDecimal.isFinite(nextCash) else { continue }
                 position.name = transaction.name.isEmpty ? position.name : transaction.name
-                position.shares += transaction.shares
-                position.costBasis += transaction.amount
+                position.shares = nextShares
+                position.costBasis = nextCost
                 position.fallbackPrice = transaction.price
                 position.market = transaction.market
                 position.currency = transaction.currency
+                cashByCurrency[transaction.currency] = nextCash
                 positions[transaction.symbol] = position
             case .sell:
                 guard var position = positions[transaction.symbol],
-                      position.shares > 0,
+                      position.shares > .zero,
                       transaction.shares.isFinite,
-                      transaction.shares > 0,
-                      transaction.shares <= position.shares + 0.000001,
+                      transaction.preciseShares > .zero,
+                      transaction.preciseShares <= position.shares,
                       transaction.price.isFinite,
-                      transaction.price > 0 else {
+                      transaction.precisePrice > .zero,
+                      PortfolioDecimal.isFinite(transaction.preciseAmount),
+                      transaction.preciseAmount > .zero else {
                     saleDetails.append(PortfolioRealizedSale(transaction: transaction))
                     continue
                 }
-                let soldShares = min(transaction.shares, position.shares)
+                let soldShares = transaction.preciseShares
                 let remainingShares = position.shares - soldShares
-                let rounding = max(position.shares.ulp, soldShares.ulp) * 2
-                let closesPosition = remainingShares <= rounding
-                let realizedProceeds = transaction.amount
-                cashByCurrency[transaction.currency, default: 0] += realizedProceeds
+                let closesPosition = remainingShares <= .zero
                 let averageCost = position.costBasis / position.shares
-                let releasedCost = closesPosition ? position.costBasis : min(position.costBasis, averageCost * soldShares)
+                let releasedCost = closesPosition ? position.costBasis : position.costBasis * soldShares / position.shares
+                let realizedProceeds = transaction.preciseAmount
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] + realizedProceeds
+                guard PortfolioDecimal.isFinite(averageCost), PortfolioDecimal.isFinite(releasedCost),
+                      PortfolioDecimal.isFinite(realizedProceeds - releasedCost),
+                      PortfolioDecimal.isFinite(nextCash) else {
+                    saleDetails.append(PortfolioRealizedSale(transaction: transaction))
+                    continue
+                }
+                cashByCurrency[transaction.currency] = nextCash
                 saleDetails.append(PortfolioRealizedSale(
                     transaction: transaction,
                     positionName: position.name,
-                    soldShares: soldShares,
-                    averageBuyPrice: averageCost,
-                    releasedCost: releasedCost,
-                    proceeds: realizedProceeds
+                    soldShares: PortfolioDecimal.double(soldShares),
+                    averageBuyPrice: PortfolioDecimal.double(averageCost),
+                    releasedCost: PortfolioDecimal.double(releasedCost),
+                    proceeds: PortfolioDecimal.double(realizedProceeds),
+                    preciseAverageBuyPrice: averageCost,
+                    preciseReleasedCost: releasedCost,
+                    preciseProceeds: realizedProceeds
                 ))
                 position.shares = remainingShares
                 position.costBasis -= releasedCost
@@ -5186,16 +5334,16 @@ final class PortfolioViewModel {
             }
         }
 
-        cashBalances = cashByCurrency
-        cashBalance = cashByCurrency[.usd] ?? 0
+        cashBalances = cashByCurrency.mapValues(PortfolioDecimal.double)
+        cashBalance = cashBalances[.usd] ?? 0
         let openDates = positions.mapValues(\.openedAt)
         if positionOpenDates != openDates { positionOpenDates = openDates }
         holdings = positions.values
             .sorted { $0.symbol < $1.symbol }
             .map { position in
                 let quote = quotes[position.symbol]
-                let shares = max(0, position.shares)
-                let averageCost = shares == 0 ? 0 : position.costBasis / shares
+                let shares = max(0, PortfolioDecimal.double(position.shares))
+                let averageCost = position.shares == .zero ? 0 : PortfolioDecimal.double(position.costBasis / position.shares)
                 return Holding(
                     code: position.symbol,
                     name: securityProfiles[position.symbol]?.name ?? quote?.name ?? position.name,

@@ -12990,7 +12990,12 @@ private struct TransactionEntryCard: View {
             amount: decimal(amount),
             note: note,
             currency: resolvedTransactionCurrency,
-            date: date
+            date: date,
+            preciseValues: PortfolioTransaction.CSVDecimals(
+                shares: shares.trimmingCharacters(in: .whitespacesAndNewlines),
+                price: price.trimmingCharacters(in: .whitespacesAndNewlines),
+                amount: amount.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
         )
         guard didAdd else { return }
 

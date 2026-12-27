@@ -290,7 +290,12 @@ struct VoiceLedgerSheet: View {
         isSubmitting = true
         let saved = viewModel.addTransaction(kind: draft.kind, symbol: draft.symbol, name: draft.name,
             shares: number(draft.shares), price: number(draft.price), amount: number(draft.amount),
-            note: draft.note, currency: resolvedCurrency, date: draft.date)
+            note: draft.note, currency: resolvedCurrency, date: draft.date,
+            preciseValues: PortfolioTransaction.CSVDecimals(
+                shares: draft.shares.trimmingCharacters(in: .whitespacesAndNewlines),
+                price: draft.price.trimmingCharacters(in: .whitespacesAndNewlines),
+                amount: draft.amount.trimmingCharacters(in: .whitespacesAndNewlines)
+            ))
         if saved { recognizer.stop(); dismiss() }
         else { error = viewModel.transactionErrorMessage ?? "记账失败，草稿已保留。"; isSubmitting = false }
     }
