@@ -7,12 +7,14 @@ struct TokenProfile: Hashable {
 }
 
 enum StockTokenCatalog {
-    static let usRows: [[String]] = [
+    private static let fallbackUSRows: [[String]] = [
         ["NVDA", "TSM", "MU", "AMD", "AVGO", "INTC", "QCOM", "LRCX", "TXN", "MRVL", "KLAC", "AMAT", "ASML", "ADI"],
         ["CDNS", "SNPS", "ARM", "STM", "NXPI", "TER", "MPWR", "MCHP", "ALAB", "ON", "SWKS", "AAPL", "MSFT", "ANT", "AMZN"],
         ["GOOG", "TSLA", "SPACEX", "META", "WMT", "CSCO", "COST", "NFLX", "PLTR", "SNDK", "LIN", "PANW", "STX", "TMUS", "WDC"],
         ["PEP", "AMGN", "CRWD", "APP", "GILD", "ISRG", "SHOP", "HON", "BKNG", "VRTX", "FTNT", "SBUX", "ADBE", "MAR"]
     ]
+    static let usBaselineRowCounts = fallbackUSRows.map(\.count)
+    static let usRows: [[String]] = loadUSRows()
 
     static let shRows: [[String]] = [
         ["601318", "600104", "603259", "600030", "600900", "601766"],
@@ -46,6 +48,22 @@ enum StockTokenCatalog {
         case .us:
             return usRows
         }
+    }
+
+    private static func loadUSRows() -> [[String]] {
+        guard let url = PortfolioResources.bundle.url(forResource: "token_pool_us", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let symbols = try? JSONDecoder().decode([String].self, from: data) else {
+            return fallbackUSRows
+        }
+        var seen = Set<String>()
+        let normalized = symbols.compactMap { raw -> String? in
+            let symbol = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !symbol.isEmpty, seen.insert(symbol).inserted else { return nil }
+            return symbol
+        }
+        guard normalized.count >= 40 else { return fallbackUSRows }
+        return balancedRows(normalized)
     }
     static let chinaProfiles: [String: TokenProfile] = [
         "601318": TokenProfile(quoteSymbol: "601318", name: "中国平安", sector: "沪市股票"),

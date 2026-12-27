@@ -11,15 +11,23 @@ struct WatchlistSecurityDetail: View {
     let item: TrackedSecurity
     let viewModel: PortfolioViewModel
     var actions: TickerDetailActions? = nil
+    var regularSessionOnly = false
+    var onRegularSessionOnlyChange: (Bool) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let quote = viewModel.displayQuote(for: item.symbol)
+        let quote = viewModel.watchlistQuote(for: item.symbol, regularSessionOnly: regularSessionOnly)
         let basis = viewModel.watchlistBasis(for: item)
         let measurement = QuoteChangeMeasurementResolver.resolve(
             quote: quote, market: item.market,
+            mode: regularSessionOnly ? .regularSessionOnly : .selectedQuote,
             isWeekendReference: viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
         )
+        let selectedQuote = viewModel.displayQuote(for: item.symbol)
+        let hasSelectableExtendedQuote = selectedQuote.map {
+            [.premarket, .postmarket, .postmarketClose, .overnight, .overnightClose, .weekendPerp].contains($0.sessionPhase)
+                || viewModel.isWeekendReferenceQuote($0, for: item.symbol)
+        } ?? false
         VStack(alignment: .leading, spacing: 15) {
             HStack(spacing: 9) {
                 HeatmapLogo(symbol: item.symbol).frame(width: 34, height: 34)
@@ -28,6 +36,23 @@ struct WatchlistSecurityDetail: View {
                     Text(item.symbol).font(.caption.monospaced()).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if item.market == .us && viewModel.quoteDataSourceMode == .automatic && hasSelectableExtendedQuote {
+                    Button {
+                        onRegularSessionOnlyChange(!regularSessionOnly)
+                    } label: {
+                        HStack(spacing: 5) {
+                            MarketSessionGlyph(kind: regularSessionOnly ? .regular : (MarketSessionPresentation.forQuote(
+                                market: item.market, phase: measurement.phase,
+                                isWeekendReference: viewModel.isWeekendReferenceQuote(quote, for: item.symbol), at: Date()
+                            )?.icon ?? .regular), size: 15)
+                            Text(regularSessionOnly ? "常规时段" : measurement.badgeTitle)
+                                .font(.caption.weight(.semibold))
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(regularSessionOnly ? "切换到该自选的所选报价时段" : "仅该自选切换为常规交易时段")
+                }
                 Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             HStack(spacing: 12) {
@@ -43,7 +68,7 @@ struct WatchlistSecurityDetail: View {
             MarketSecurityHistoryChart(
                 subject: .stock(item.symbol, vendor: quote?.vendorSymbol), color: .cyan,
                 paused: viewModel.isQuoteFetchingPaused, cost: basis?.price, height: 205,
-                colorScheme: viewModel.marketColorScheme, referenceQuote: viewModel.quote(for: item.symbol)
+                colorScheme: viewModel.marketColorScheme, referenceQuote: quote
             )
             if let actions {
                 HStack(spacing: 8) {

@@ -1059,6 +1059,51 @@ final class PortfolioViewModel {
         return weekendPerpQuote(for: symbol) ?? weekendReferenceQuote(for: symbol) ?? stock
     }
 
+    func watchlistQuote(for symbol: String, regularSessionOnly: Bool) -> Quote? {
+        Self.quoteForWatchlistMode(
+            displayQuote(for: symbol), regularQuote: quote(for: symbol),
+            symbol: symbol, regularSessionOnly: regularSessionOnly
+        )
+    }
+
+    static func quoteForWatchlistMode(
+        _ selected: Quote?, regularQuote: Quote? = nil,
+        symbol: String, regularSessionOnly: Bool
+    ) -> Quote? {
+        guard regularSessionOnly, TradingMarket.inferred(from: symbol) == .us, let selected else { return selected }
+        if let regularQuote,
+           [.regular, .regularClose].contains(regularQuote.sessionPhase),
+           regularQuote.price.isFinite, regularQuote.price > 0 {
+            return regularQuote
+        }
+        let regularPrice = selected.regularSessionPrice.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            ?? ([QuoteSessionPhase.regular, .regularClose].contains(selected.sessionPhase) && selected.price.isFinite && selected.price > 0 ? selected.price : nil)
+        guard let regularPrice else { return nil }
+
+        let regularChange = selected.regularSessionChange.flatMap { $0.isFinite ? $0 : nil }
+        let regularChangePct = selected.regularSessionChangePct.flatMap { $0.isFinite ? $0 : nil }
+        let alreadyRegular = selected.sessionPhase == .regular || selected.sessionPhase == .regularClose
+        let changeBasis: QuoteChangeBasis = regularChange != nil && regularChangePct != nil
+            ? .previousClose
+            : (alreadyRegular ? selected.changeBasis : .unknown)
+        let change = regularChange ?? (alreadyRegular && selected.change.isFinite ? selected.change : 0)
+        let changePct = regularChangePct ?? (alreadyRegular && selected.changePct.isFinite ? selected.changePct : 0)
+        let phase: QuoteSessionPhase = [.premarket, .regularClose, .postmarket, .postmarketClose, .overnight, .overnightClose, .weekendPerp].contains(selected.sessionPhase)
+            ? .regularClose : .regular
+
+        return Quote(
+            symbol: selected.symbol, name: selected.name, price: regularPrice,
+            change: change, changePct: changePct, changeBasis: changeBasis,
+            sector: selected.sector, source: selected.source, sourceTime: selected.sourceTime,
+            sessionPhase: phase, regularSessionPrice: regularPrice,
+            regularSessionChange: regularChange ?? (alreadyRegular ? selected.change : nil),
+            regularSessionChangePct: regularChangePct ?? (alreadyRegular ? selected.changePct : nil),
+            vendorSymbol: selected.vendorSymbol, instrumentKind: selected.instrumentKind,
+            indicativeNAV: selected.indicativeNAV, premiumDiscountPct: selected.premiumDiscountPct,
+            fundNAV: selected.fundNAV, availability: selected.availability, pricedThrough: selected.pricedThrough
+        )
+    }
+
     private func accountSpotQuote(for symbol: String, at time: Date) -> Quote? {
         let stock = quotes[symbol]
         let quote = stock?.source == Self.manualPriceSource

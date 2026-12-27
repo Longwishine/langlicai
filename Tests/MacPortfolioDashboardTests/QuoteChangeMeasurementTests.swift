@@ -74,6 +74,84 @@ struct QuoteChangeMeasurementTests {
         }
     }
 
+    @Test("自选常规时段视图同时切换价格、涨跌基准和图表参考报价")
+    @MainActor
+    func watchlistQuoteModeUsesRegularSessionValues() throws {
+        let selected = Quote(
+            symbol: "AAPL", name: "Apple", price: 110, change: 10, changePct: 10,
+            changeBasis: .regularClose, sector: "Technology", source: "TradingView盘后数据",
+            sourceTime: Date(timeIntervalSince1970: 1_784_111_400), sessionPhase: .postmarket,
+            regularSessionPrice: 108, regularSessionChange: 1, regularSessionChangePct: 0.93,
+            vendorSymbol: "NASDAQ:AAPL"
+        )
+        let regular = try #require(PortfolioViewModel.quoteForWatchlistMode(
+            selected, symbol: "AAPL", regularSessionOnly: true
+        ))
+        #expect(regular.price == 108)
+        #expect(regular.change == 1)
+        #expect(regular.changePct == 0.93)
+        #expect(regular.changeBasis == .previousClose)
+        #expect(regular.sessionPhase == .regularClose)
+        #expect(regular.vendorSymbol == selected.vendorSymbol)
+
+        let premarket = Quote(
+            symbol: "AAPL", name: "Apple", price: 112, change: 2, changePct: 1.82,
+            changeBasis: .previousClose, sector: "Technology", source: "TradingView盘前数据",
+            sourceTime: selected.sourceTime, sessionPhase: .premarket,
+            regularSessionPrice: 110, regularSessionChange: 3, regularSessionChangePct: 2.80
+        )
+        let premarketRegular = try #require(PortfolioViewModel.quoteForWatchlistMode(
+            premarket, symbol: "AAPL", regularSessionOnly: true
+        ))
+        #expect(premarketRegular.price == 110)
+        #expect(premarketRegular.sessionPhase == .regularClose)
+
+        let selectedAgain = PortfolioViewModel.quoteForWatchlistMode(
+            selected, symbol: "AAPL", regularSessionOnly: false
+        )
+        #expect(selectedAgain == selected)
+
+        let nonUS = PortfolioViewModel.quoteForWatchlistMode(
+            selected, symbol: "600000", regularSessionOnly: true
+        )
+        #expect(nonUS == selected)
+    }
+
+    @Test("缺少独立常规时段报价时不冒充延长时段价格")
+    @MainActor
+    func watchlistRegularModeDoesNotReuseExtendedPriceWithoutBaseline() {
+        let extended = Quote(
+            symbol: "AAPL", name: "Apple", price: 110, change: 10, changePct: 10,
+            changeBasis: .regularClose, sector: nil, source: "测试盘后报价", sourceTime: Date(),
+            sessionPhase: .postmarket
+        )
+        #expect(PortfolioViewModel.quoteForWatchlistMode(
+            extended, symbol: "AAPL", regularSessionOnly: true
+        ) == nil)
+    }
+
+    @Test("扩展源缺少常规字段时优先采用单独的常规行情快照")
+    @MainActor
+    func watchlistRegularModeFallsBackToRegularQuoteSnapshot() throws {
+        let selected = Quote(
+            symbol: "AAPL", name: "Apple", price: 110, change: 10, changePct: 10,
+            changeBasis: .regularClose, sector: nil, source: "扩展行情", sourceTime: Date(),
+            sessionPhase: .postmarket
+        )
+        let regular = Quote(
+            symbol: "AAPL", name: "Apple", price: 101, change: 1, changePct: 1,
+            changeBasis: .previousClose, sector: nil, source: "常规行情", sourceTime: Date(),
+            sessionPhase: .regularClose, vendorSymbol: "NASDAQ:AAPL"
+        )
+        let resolved = try #require(PortfolioViewModel.quoteForWatchlistMode(
+            selected, regularQuote: regular, symbol: "AAPL", regularSessionOnly: true
+        ))
+        #expect(resolved == regular)
+        #expect(resolved.price == 101)
+        #expect(resolved.changePct == 1)
+        #expect(resolved.changeBasis == .previousClose)
+    }
+
     @Test("只看盘中会同步重算该标的整行行情数据")
     func regularSessionOnlyRecalculatesTheSelectedHoldingRow() {
         let holding = Holding(

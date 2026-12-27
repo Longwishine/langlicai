@@ -5732,6 +5732,7 @@ private struct TencentSymbolSearchCard: View {
     @State private var listMarket: TradingMarket?
     @State private var isCollapsed = false
     @State private var selectedWatchlistItem: TrackedSecurity?
+    @State private var regularSessionOnlySymbols: Set<String> = []
 
     private let marketChoices: [TradingMarket] = [.chinaA, .hongKong, .us]
 
@@ -5783,7 +5784,11 @@ private struct TencentSymbolSearchCard: View {
         }
         .task(id: symbolInput) { await updateSearchMatches(symbolInput) }
         .sheet(item: $selectedWatchlistItem) { item in
-            WatchlistSecurityDetail(item: item, viewModel: viewModel, actions: tickerActions)
+            WatchlistSecurityDetail(
+                item: item, viewModel: viewModel, actions: tickerActions,
+                regularSessionOnly: isRegularSessionOnly(item),
+                onRegularSessionOnlyChange: { setRegularSessionOnly($0, for: item) }
+            )
         }
         .onChange(of: viewModel.trackedSecuritiesMarket) { _, _ in
             symbolInput = ""
@@ -5905,13 +5910,13 @@ private struct TencentSymbolSearchCard: View {
                                 VStack(alignment: .leading, spacing: 0) {
                                     trackedSecurityRow(item)
                                     MarketSecurityHistoryChart(
-                                        subject: .stock(item.symbol, vendor: viewModel.displayQuote(for: item.symbol)?.vendorSymbol),
+                                        subject: .stock(item.symbol, vendor: watchlistQuote(item)?.vendorSymbol),
                                         color: .cyan,
                                         paused: viewModel.isQuoteFetchingPaused,
                                         cost: viewModel.watchlistBasis(for: item)?.price,
                                         height: 144,
                                         colorScheme: viewModel.marketColorScheme,
-                                        referenceQuote: viewModel.quote(for: item.symbol)
+                                        referenceQuote: watchlistQuote(item)
                                     )
                                     .padding(.horizontal, 11)
                                     watchlistPerformance(item, held: heldSymbols.contains(item.symbol))
@@ -5948,11 +5953,9 @@ private struct TencentSymbolSearchCard: View {
     }
 
     private func compactRow(_ item: TrackedSecurity, held: Bool) -> some View {
-        let quote = viewModel.displayQuote(for: item.symbol)
+        let quote = watchlistQuote(item)
         let reference = viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
-        let change = reference || quote?.sessionPhase == .weekendPerp
-            ? QuoteChangeMeasurementResolver.weekendChangePct(for: quote, isReference: reference)
-            : quote.flatMap { $0.availability != .stale && $0.changeBasis != .unknown ? $0.changePct : nil }
+        let change = watchlistChangePct(quote, item: item, isWeekendReference: reference)
         let color = change.map { movementColor($0, scheme: viewModel.marketColorScheme) } ?? .secondary
         return HStack(spacing: 9) {
             reorderHandle(item)
@@ -5964,6 +5967,7 @@ private struct TencentSymbolSearchCard: View {
                 }
                 Text(displaySymbol(item.symbol)).font(.caption2.monospaced()).foregroundStyle(.secondary)
             }
+            sessionModeButton(item)
             Spacer(minLength: 8)
             sparkline(for: item).frame(minWidth: 45, idealWidth: 100, maxWidth: 145)
             watchlistPerformance(item, held: held)
@@ -5977,7 +5981,7 @@ private struct TencentSymbolSearchCard: View {
                     .background(color.opacity(0.12), in: Capsule())
             }
             .frame(minWidth: 88, alignment: .trailing)
-            Button { selectedWatchlistItem = item } label: {
+            Button { selectWatchlistItem(item) } label: {
                 Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                     .frame(width: 22, height: 24)
             }
@@ -5987,7 +5991,7 @@ private struct TencentSymbolSearchCard: View {
         .padding(.horizontal, 7).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Divider() }
         .contextMenu {
-            Button("查看个股走势") { selectedWatchlistItem = item }
+            Button("查看个股走势") { selectWatchlistItem(item) }
             Button(item.isFavorite ? "取消星标" : "星标收藏") { viewModel.toggleTrackedSecurityFavorite(item.symbol) }
             Button("从自选中删除", role: .destructive) { _ = viewModel.removeTrackedSecurity(item.symbol) }
                 .disabled(item.isFavorite)
@@ -6000,10 +6004,101 @@ private struct TencentSymbolSearchCard: View {
         return WatchlistSparkline(symbol: item.symbol, cost: cost, paused: viewModel.isQuoteFetchingPaused)
     }
 
+    private func isRegularSessionOnly(_ item: TrackedSecurity) -> Bool {
+        item.market == .us && regularSessionOnlySymbols.contains(item.symbol)
+    }
+
+    private func watchlistQuote(_ item: TrackedSecurity) -> Quote? {
+        viewModel.watchlistQuote(for: item.symbol, regularSessionOnly: isRegularSessionOnly(item))
+    }
+
+    private func regularSessionChangePct(_ quote: Quote?) -> Double? {
+        guard let quote, quote.availability != .stale, quote.changeBasis != .unknown,
+              quote.changePct.isFinite else { return nil }
+        return quote.changePct
+    }
+
+    private func watchlistChangePct(_ quote: Quote?, item: TrackedSecurity, isWeekendReference: Bool) -> Double? {
+        if isRegularSessionOnly(item) { return regularSessionChangePct(quote) }
+        if quote?.sessionPhase == .weekendPerp || isWeekendReference {
+            return QuoteChangeMeasurementResolver.weekendChangePct(for: quote, isReference: isWeekendReference)
+        }
+        guard let quote, quote.availability != .stale, quote.changeBasis != .unknown,
+              quote.changePct.isFinite else { return nil }
+        return quote.changePct
+    }
+
+    private func sessionModeButton(_ item: TrackedSecurity) -> some View {
+        let regularOnly = isRegularSessionOnly(item)
+        let quote = watchlistQuote(item)
+        let selectedQuote = viewModel.displayQuote(for: item.symbol)
+        let hasSelectableExtendedQuote = selectedQuote.map {
+            [.premarket, .postmarket, .postmarketClose, .overnight, .overnightClose, .weekendPerp].contains($0.sessionPhase)
+                || viewModel.isWeekendReferenceQuote($0, for: item.symbol)
+        } ?? false
+        let measurement = QuoteChangeMeasurementResolver.resolve(
+            quote: quote, market: item.market,
+            mode: regularOnly ? .regularSessionOnly : .selectedQuote,
+            isWeekendReference: viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
+        )
+        let isWeekendReference = viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
+        let session = MarketSessionPresentation.forQuote(
+            market: item.market, phase: measurement.phase,
+            isWeekendReference: isWeekendReference, at: Date()
+        ) ?? MarketSessionPresentation(
+            title: quote == nil ? "等待行情" : (measurement.phase == .unknown ? "口径待确认" : "常规时段"),
+            icon: .regular
+        )
+        let title = regularOnly ? "常规时段" : session.title
+        return Group {
+            if item.market == .us {
+                if viewModel.quoteDataSourceMode == .automatic && hasSelectableExtendedQuote {
+                    Button {
+                        setRegularSessionOnly(!regularOnly, for: item)
+                    } label: {
+                        HStack(spacing: 4) {
+                            MarketSessionGlyph(kind: regularOnly ? .regular : session.icon, size: 13)
+                            Text(title).lineLimit(1)
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 7, weight: .semibold)).opacity(0.56)
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(regularOnly ? .secondary : .cyan)
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .background((regularOnly ? Color.secondary : Color.cyan).opacity(0.10), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(regularOnly ? "切换到该自选的所选报价时段" : "仅该自选切换为常规交易时段")
+                    .accessibilityLabel("\(item.symbol) 报价时段：\(title)")
+                    .accessibilityHint(regularOnly ? "点击切换到所选报价时段" : "点击仅查看常规交易时段")
+                } else {
+                    HStack(spacing: 4) {
+                        MarketSessionGlyph(kind: .regular, size: 13)
+                        Text("常规时段").lineLimit(1)
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7).padding(.vertical, 4)
+                    .background(Color.secondary.opacity(0.10), in: Capsule())
+                }
+            }
+        }
+    }
+
+    private func setRegularSessionOnly(_ enabled: Bool, for item: TrackedSecurity) {
+        guard item.market == .us, viewModel.quoteDataSourceMode == .automatic else { return }
+        if enabled { regularSessionOnlySymbols.insert(item.symbol) }
+        else { regularSessionOnlySymbols.remove(item.symbol) }
+    }
+
+    private func selectWatchlistItem(_ item: TrackedSecurity) {
+        selectedWatchlistItem = item
+    }
+
     private func watchlistPerformance(_ item: TrackedSecurity, held: Bool) -> some View {
         let basis = viewModel.watchlistBasis(for: item)
         let since = held ? basis?.date : item.addedAt
-        let current = viewModel.displayQuote(for: item.symbol)?.price
+        let current = watchlistQuote(item)?.price
         let change = current.flatMap { basis?.returnPercent(currentPrice: $0) }
         let days = viewModel.watchlistElapsedDays(since: since)
         let duration = days.map { " · \($0)d" } ?? ""
@@ -6035,12 +6130,17 @@ private struct TencentSymbolSearchCard: View {
     }
 
     private func trackedSecurityRow(_ item: TrackedSecurity) -> some View {
-        let quote = viewModel.displayQuote(for: item.symbol)
+        let quote = watchlistQuote(item)
         let market = item.market
+        let regularOnly = isRegularSessionOnly(item)
         let isWeekendReference = viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
         let isWeekendQuote = isWeekendReference || quote?.sessionPhase == .weekendPerp
-        let weekendChangePct = QuoteChangeMeasurementResolver.weekendChangePct(for: quote, isReference: isWeekendReference)
-        let changePct = isWeekendQuote ? weekendChangePct : quote?.changePct
+        let changePct = watchlistChangePct(quote, item: item, isWeekendReference: isWeekendReference)
+        let displayedChange = quote.map { quote in
+            if !regularOnly && isWeekendQuote { return changePct.map(viewModel.displayPercent) ?? "—" }
+            guard changePct != nil else { return "—" }
+            return changeText(quote)
+        } ?? "—"
         let tint = changePct.map { movementColor($0, scheme: viewModel.marketColorScheme) } ?? .cyan
         let currentName = quote?.name ?? item.name
         let currentKind = quote?.instrumentKind == .unknown ? item.instrumentKind : (quote?.instrumentKind ?? item.instrumentKind)
@@ -6063,6 +6163,7 @@ private struct TencentSymbolSearchCard: View {
                     Text(displaySymbol(item.symbol))
                         .font(.caption.monospaced().weight(.semibold))
                         .foregroundStyle(.cyan.opacity(0.82))
+                    sessionModeButton(item)
                     if item.isSystemRecommended == true {
                         Label("系统推荐", systemImage: "sparkles")
                             .font(.system(size: 10, weight: .semibold))
@@ -6089,7 +6190,7 @@ private struct TencentSymbolSearchCard: View {
                     Text(viewModel.displayQuoteAmount(quote))
                         .font(.title3.monospacedDigit().weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text(isWeekendQuote ? weekendChangePct.map(viewModel.displayPercent) ?? "—" : changeText(quote))
+                    Text(displayedChange)
                         .font(.caption.monospacedDigit().weight(.semibold))
                         .foregroundStyle(tint)
                 } else {
@@ -6108,9 +6209,9 @@ private struct TencentSymbolSearchCard: View {
                     Text(marketTimeText(quote))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Color.primary.opacity(0.72))
-                    Text(isWeekendQuote ? QuoteChangeMeasurementResolver.resolve(
+                    Text(regularOnly ? "常规时段" : (isWeekendQuote ? QuoteChangeMeasurementResolver.resolve(
                         quote: quote, market: market, isWeekendReference: isWeekendReference
-                    ).badgeTitle : quote.source)
+                    ).badgeTitle : quote.source))
                         .font(.caption2)
                         .foregroundStyle(Color.primary.opacity(0.48))
                         .help(quote.source)
@@ -6392,8 +6493,6 @@ private struct StockTokenStage: View {
 
     private var rows: [[String]] {
         StockTokenCatalog.rows(for: viewModel.trackedSecuritiesMarket)
-            .map { $0.filter { ResourceImageCache.image(named: "logo-\($0.lowercased())", subdirectory: "Logos") != nil } }
-            .filter { !$0.isEmpty }
     }
 
     var body: some View {
@@ -6418,7 +6517,7 @@ private struct StockTokenStage: View {
 
     private func rowDuration(rowIndex: Int, symbolCount: Int) -> TimeInterval {
         let baseDurations = [68.0, 74.0, 70.0, 78.0]
-        let baseCount = max(1, StockTokenCatalog.usRows[rowIndex % StockTokenCatalog.usRows.count].count)
+        let baseCount = max(1, StockTokenCatalog.usBaselineRowCounts[rowIndex % StockTokenCatalog.usBaselineRowCounts.count])
         let currentCount = max(1, symbolCount)
         return baseDurations[rowIndex % baseDurations.count] * Double(currentCount) / Double(baseCount)
     }
