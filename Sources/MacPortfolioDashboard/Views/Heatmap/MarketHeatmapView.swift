@@ -828,6 +828,7 @@ struct MarketHeatmapView: View {
             .offset(mapCanZoom ? mapPanOffset : .zero)
             .frame(width: size.width, height: size.height, alignment: .center)
             .clipped()
+            .contentShape(Rectangle())
             .simultaneousGesture(
                 MagnificationGesture()
                     .onChanged { amount in
