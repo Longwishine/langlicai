@@ -6,7 +6,7 @@
 - Mac `3.0.18` 发布配置已在提交 `a9305ed2d671d8b1579f29ca814923856aec71f0` 暂存，目前没有公开发行版。
 - Lite 最新源码为 `34a19c239e247b4fb674ecd8177a7dc93693222a`，Gradle 版本名 `1.3.10fix`，构建号 `131`，源码提交时间为 2026-12-26 19:12 UTC。最新公开发行版 `v1.3.10fix` 于 2026-12-26 19:17 UTC 发布。[源码提交](https://github.com/Longwishine/langlicai-lite-android/commit/34a19c239e247b4fb674ecd8177a7dc93693222a) · [版本配置](https://github.com/Longwishine/langlicai-lite-android/blob/34a19c239e247b4fb674ecd8177a7dc93693222a/app/build.gradle#L15-L16) · [公开发行版](https://github.com/Longwishine/langlicai-lite-releases/releases/tag/v1.3.10fix)
 - Lite 从先前核对的 `840658e` 到最新 `34a19c2` 只有 `tools/release.py` 的版本排序改动。`ver_key` 现在会去掉尾随的数字零，并在数字部分相同时按清理后的版本文本排序，以匹配 Android 更新器的数字加文本排序。该变更影响增量包发布时的版本比较和升级路径构造，不改变 App 功能。[差异](https://github.com/Longwishine/langlicai-lite-android/compare/840658ea4d85fba266510b501876d7b1bfddbc6a...34a19c239e247b4fb674ecd8177a7dc93693222a)
-- 当前候选源码头为 `23e2bfc350d6ab5b57a0948e4a99f05fecb87858`，还包含持仓分享金额币种修正、已确认汇率汇总、索引自选颜色与缓存修正、组合趋势按 Lite 的 45 秒刷新周期更新。[候选提交](https://github.com/Longwishine/langlicai/commit/23e2bfc350d6ab5b57a0948e4a99f05fecb87858)
+- 当前云端候选源码头为 `0727207`，补入成对汇率确认、已实现收益完整性门槛、FX 新鲜度约束、独立天气样本选择和天气专用动态指数选项。完整原生编译、测试及打包尚未验证。[候选提交](https://github.com/Longwishine/langlicai/commit/0727207)
 - Liquid Glass 不在本次对齐范围内。
 
 ## 代码与验收状态
@@ -18,7 +18,7 @@
 | 标普热力图 | 源码包含 500 个成分标的、三级行业分类、钻取、搜索、自选高亮、徽标、分享和渐进加载；新增行业钻取、双指缩放、拖动平移及视口命中限制。`Views/Heatmap/MarketHeatmapView.swift`、`MarketHeatmapModels.swift`、`MarketHeatmapService.swift` | 手势与点击仅有静态代码证据，未做原生运行和实机截图核对。旧热力图阶段 CI 不验证本次候选的手势行为。 |
 | 周末永续与延长时段 | 已实现 Trade.xyz、Binance TradFi、Polymarket 周末报价，以及百度夜盘、东方财富备用快照和腾讯延长时段补价。`WeekendPerpQuoteService.swift`、`BaiduExtendedQuote.swift`、`EastmoneyExtendedQuote.swift`、`TencentExtendedQuoteTests.swift` | 旧周末行情阶段仅 Swift 测试通过。实时源可用性、源切换、时效与节假日边界待运行态核对。 |
 | 行情源优先级与回退 | 静态对照 Lite 与 Mac：常规行情均以腾讯批量报价为主；美股延长时段均含百度与东方财富路径，Mac 还在特定时段使用腾讯 `pandata`/收盘回退、BOATS 和同会话缓存；周末两端均支持 Trade.xyz、Binance TradFi、Polymarket，并按新鲜度和会话筛选；Mac 分钟图另有百度回退。当前没有发现 Mac 缺少 Lite 现有主要行情来源。 | 这是源码层面的路径比较，不能证明实时报价可用或网络失败时实际切换成功。每个来源的时效、市场日与错误边界仍需原生运行验收。 |
-| 市场天气样本 | Mac 已将天气样本选择从普通指数关注列表拆开，并持久化独立选择；默认三大美股指数，拒绝 Lite 也排除的富时中国 A50。天气只按所选且符合市场状态的指数计算。Lite 还按其实时指数列表动态提供选择项，Mac 静态选项表的动态范围仍在补齐。 | 静态选项 UI 尚未原生运行验收；动态指数覆盖和临时缺行情时的选项保留待补。 |
+| 市场天气样本 | Mac 将天气样本选择从普通指数关注列表拆开并独立持久化，默认三大美股指数，排除 Lite 同样剔除的富时中国 A50。另从腾讯 rank 接口解析天气专用动态指数，动态项只进入天气选择/评分，不扩展普通指数列表；未知已选项在临时缺报价时保留，只有 `open` 且抓取不超过 120 秒的报价计入样本。Lite 的 `extraIndices` 所覆盖沪深/港股标的在 Mac 有对应的直接报价代码。 | 动态选项 UI 和腾讯分类/状态数据质量尚未原生核对；Lite 与 Mac 的额外指数缓存路径不同，实时故障回退还需运行态检查。 |
 | 市场和组合图表 | 源码包含多周期个股与指数图表、分时/五日分钟坐标、交易时区显示、刷新、同日昨收和成本参考线；组合走势图按所选币种转换，支持小窗口、全日和五日区间坐标，并保留稀疏采样数据。`Views/MarketSecurityHistoryChart.swift`、`Services/ChartMinuteHistoryService.swift`、`Views/PortfolioWeightedTrendView.swift` | 这是代码静态核对，不证明实时数据完整、图表操作和布局已原生运行。跨日/午休映射和 FX 缺失状态仍需原生验证。 |
 | 自选、持仓、指数与交易录入 | 源码含自选详情图表、持仓详情图表入口、可配置指数行详情入口及图表周期快捷选择。交易录入、融资显示和分享有独立实现。`Views/ContentView.swift`、`Views/MarketSecurityHistoryChart.swift`、`Views/Heatmap/MarketHeatmapInspector.swift`、`Views/WatchlistShare.swift` | 路由和控件有静态证据；交易、图表弹层和窗口内交互未由本轮原生运行确认。 |
 | 资讯与论坛 | 已实现关注、快讯、外媒、论坛和收藏入口，外媒 RSS/Atom、翻译、屏蔽、归档和分享。近期代码增加论坛公开网页搜索回退，并限制请求目标到已验证站点；移除了资讯状态卡中的重复频道开关。`FinanceNewsDesk.swift`、`InternationalNewsService.swift`、`FinanceFeedArchive.swift`、`EastmoneyLiveContextService.swift`、`EastmoneyLiveContextTests.swift`、`FinanceNewsShareTests.swift`、`ContentView.swift` | 归档、分享和部分论坛解析有测试代码。外部源可用性及翻译权限回退待运行态核对。 |
@@ -35,6 +35,7 @@
 - 行情来源静态对照没有发现 Mac 省略 Lite 已有主来源的情况。美股延长时段中 Mac 比 Lite 多出腾讯 `pandata`/常规收盘补位、BOATS 缺口填补与同会话历史缓存；Mac 分钟图在腾讯无数据或数据异常时有百度补位。它们是额外 fallback，不代表来源实时可用性已验收。
 - 收益口径对照确认，两端账户未实现收益方向均为持仓现值减成本，卖出实现收益均按加权平均成本释放；区间收益都以窗口起始持仓、窗口内买卖净额与窗口末市值结算，并排除报价时间之后的未定价交易。Mac 已将 USDCNY 与 USDHKD 更新改为成对接收和单调时间校验；单边、无效、未来过远或旧时间报价不会覆盖上次完整汇率对。只有带有成对来源时间的保存汇率才作为已确认缓存使用。无有效 FX 时，跨币种已实现汇总记为待核算，卡片与分享不再展示部分金额。非美元组合的资产走势采样和补线同样要求有不超过 7 天的成对汇率。
 - 已实现收益的金额汇总还需保持 Lite 的完整性门槛：存在待核算卖出或跨币种 FX 缺失时显示占位符，不将已知项目子集伪装成完整总额；盈利比例条仅在完整且净盈为正时显示。单笔流水和待核算计数仍可查看。
+- 天气选项已补入腾讯 rank 动态指数，按代码去重并单独缓存；失败刷新沿用缓存选项，动态样本超过 120 秒或非 `open` 状态时不参与评分。Lite 从 `extraIndices` 缓存补入的已知沪深/港股指数，在 Mac 有相应直接报价路径；两端缓存/补价实现不同，网络故障时的运行态行为仍待核对。
 - 最终加权趋势代码用市场交易时段作为全日和五日 x 轴，设置交易时段内位置，避免休市时段拉宽图表；小窗口也按交易时间定位并保留稀疏点。成本线仅在当前图表价格范围内绘制，图表周期/组合输入变化时不会短暂显示不兼容旧数据。持仓详情路由 `ContentView.swift` 已将参考报价传给图表，以便校验同日昨收。上述均为源码检查，不是 native UI 运行证据。
 - 指数详情路由可从配置指数行和资讯指数入口打开；新闻详情含交易、加入自选和指数详情等入口。`Views/FinanceNewsDesk.swift`、`Views/ContentView.swift` 中可见具体路由。自选详情与热力图检查器也调用共享个股图表。上述为静态入口核对，不代表每条路由已实机点击验收。
 - `Views/HoldingsProfitCollage.swift` 有收益拼图生成器和按钮实现，`ContentView.swift` 有面板入口。这只确认实现和入口，不确认实物图像或分享工作流。
