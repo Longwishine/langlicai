@@ -6,7 +6,7 @@
 - Mac `3.0.18` 发布配置已在提交 `a9305ed2d671d8b1579f29ca814923856aec71f0` 暂存，目前没有公开发行版。
 - Lite 最新源码为 `34a19c239e247b4fb674ecd8177a7dc93693222a`，Gradle 版本名 `1.3.10fix`，构建号 `131`，源码提交时间为 2026-12-26 19:12 UTC。最新公开发行版 `v1.3.10fix` 于 2026-12-26 19:17 UTC 发布。[源码提交](https://github.com/Longwishine/langlicai-lite-android/commit/34a19c239e247b4fb674ecd8177a7dc93693222a) · [版本配置](https://github.com/Longwishine/langlicai-lite-android/blob/34a19c239e247b4fb674ecd8177a7dc93693222a/app/build.gradle#L15-L16) · [公开发行版](https://github.com/Longwishine/langlicai-lite-releases/releases/tag/v1.3.10fix)
 - Lite 从先前核对的 `840658e` 到最新 `34a19c2` 只有 `tools/release.py` 的版本排序改动。`ver_key` 现在会去掉尾随的数字零，并在数字部分相同时按清理后的版本文本排序，以匹配 Android 更新器的数字加文本排序。该变更影响增量包发布时的版本比较和升级路径构造，不改变 App 功能。[差异](https://github.com/Longwishine/langlicai-lite-android/compare/840658ea4d85fba266510b501876d7b1bfddbc6a...34a19c239e247b4fb674ecd8177a7dc93693222a)
-- 当前云端候选源码头为 `11763fba1f6a095d271c6b9a7ca579054f47de07`，基于之前的成对汇率确认、已实现收益完整性门槛、FX 新鲜度约束和天气样本改动，继续补齐自选/持仓扩展态分时、ETF 与股票图标、交易时段 glyph、分享卡片主题和时段徽标。完整原生编译、测试及打包尚未验证。[候选提交](https://github.com/Longwishine/langlicai/commit/11763fba1f6a095d271c6b9a7ca579054f47de07)
+- 当前云端候选源码头为 `2d99593eb86143801592b6bd7b12196c088bfbb7`，包含已实现收益与行情兜底改动、自选和持仓多密度分时、股票/ETF 图标覆盖、Lite 风格交易时段 glyph，以及按 Lite 视觉重排的分享卡。完整原生编译、测试、窗口截图和打包尚未验证。[候选提交](https://github.com/Longwishine/langlicai/commit/2d99593eb86143801592b6bd7b12196c088bfbb7)
 - Liquid Glass 不在本次对齐范围内。
 
 ## 代码与验收状态
@@ -20,12 +20,12 @@
 | 行情源优先级与回退 | 静态对照 Lite 与 Mac：常规行情均以腾讯批量报价为主；美股延长时段均含百度与东方财富路径，Mac 还在特定时段使用腾讯 `pandata`/收盘回退、BOATS 和同会话缓存；周末两端均支持 Trade.xyz、Binance TradFi、Polymarket，并按新鲜度和会话筛选；Mac 分钟图另有百度回退。当前没有发现 Mac 缺少 Lite 现有主要行情来源。 | 这是源码层面的路径比较，不能证明实时报价可用或网络失败时实际切换成功。每个来源的时效、市场日与错误边界仍需原生运行验收。 |
 | 市场天气样本 | Mac 将天气样本选择从普通指数关注列表拆开并独立持久化，默认三大美股指数，排除 Lite 同样剔除的富时中国 A50。另从腾讯 rank 接口解析天气专用动态指数，动态项只进入天气选择/评分，不扩展普通指数列表；未知已选项在临时缺报价时保留，只有 `open` 且抓取不超过 120 秒的报价计入样本。Lite 的 `extraIndices` 所覆盖沪深/港股标的在 Mac 有对应的直接报价代码。 | 动态选项 UI 和腾讯分类/状态数据质量尚未原生核对；Lite 与 Mac 的额外指数缓存路径不同，实时故障回退还需运行态检查。 |
 | 市场和组合图表 | 源码包含多周期个股与指数图表、分时/五日分钟坐标、交易时区显示、刷新、同日昨收和成本参考线；组合走势图按所选币种转换，支持小窗口、全日和五日区间坐标，并保留稀疏采样数据。`Views/MarketSecurityHistoryChart.swift`、`Services/ChartMinuteHistoryService.swift`、`Views/PortfolioWeightedTrendView.swift` | 这是代码静态核对，不证明实时数据完整、图表操作和布局已原生运行。跨日/午休映射和 FX 缺失状态仍需原生验证。 |
-| 自选、持仓、指数与交易录入 | Lite 对应的紧凑/宽松两态已逐项复核：Mac 自选紧凑态原有分时保留，宽松态补入分时；指数卡宽松态补入分时，展开个股持仓卡补入分时并保留详情图表入口。交易录入、融资显示和分享有独立实现。`Views/ContentView.swift`、`Views/MarketSecurityHistoryChart.swift`、`Views/Heatmap/MarketHeatmapInspector.swift`、`Views/WatchlistShare.swift` | 代码路径已对齐到静态层面；两种密度和分时刷新/暂停行为还没有原生窗口截图及交互验证。 |
+| 自选、持仓、指数与交易录入 | Lite 对应的紧凑/宽松两态已逐项复核：Mac 股票自选紧凑态保留迷你分时，宽松态现在内嵌现有完整多周期图表；指数卡宽松态和持仓卡两种密度均有分时预览，持仓详情图表入口保留。股票 mini chart 空态改为中性虚线基线，失败刷新保留最近有效点；指数成功 series 缓存 TTL 对齐 Lite 为 90 秒。交易录入和融资显示另有实现。`Views/ContentView.swift`、`Views/MarketSecurityHistoryChart.swift`、`Views/WatchlistSparkline.swift`、`Services/IndexMinuteHistoryService.swift` | 这是静态路径核对；刷新/暂停、路由、布局高度和实际分时结果尚未原生交互验收。 |
 | 交易时段与图标 | 增加 Lite 五类交易时段 Canvas glyph，状态胶囊和时钟弹层复用同一展示映射；分享卡美股报价按夜盘、盘前、盘后、周末显示对应徽标。周末/休市标题区分真实周末，并补入 Lite CNY/HKD 2027 假日与半日市表。`Support/MarketSessionPresentation.swift`、`Support/MarketTradingStatus.swift` | 日历和图标映射有测试代码；无原生窗口像素对比，且 Lite 2027 内地日历自身仍属临时安排。 |
 | 股票、ETF 与代币图标 | 导入 Lite 缺失的 344 个 ticker 图标及 25 个 issuer 标记，增加 476 条 ETF issuer 映射和 Lite 旧 ticker alias；股票分享、热力图与股票代币 artwork 共用 resolver。`Support/HoldingShareLogoLibrary.swift`、`Resources/Logos`、`Resources/ShareLogos`、`Resources/HeatmapLogos` | 资源和映射完整性做过静态检查，代表性 ticker、ETF 和 alias 有测试代码；未执行 Swift 测试或逐个视觉检查资源。 |
-| 分享卡片 UI | 持仓分享卡增加当前美股 session badge，导出主题随 Mac 当前浅/深色外观走；保留现有信息结构和 1080×1800 画布，并增加深色带盘后徽标的样张用例。`Views/HoldingProfitShareView.swift`、`Tests/MacPortfolioDashboardTests/ShareCardVisualFixturesTests.swift` | 有静态结构与样张测试代码，未运行测试或导出图片做 Lite/Mac 并排像素验收。 |
+| 分享卡片 UI | 主体按 Lite 改为暖色浅底/近黑深底、品牌 masthead 与日期、左对齐标的标题、session badge、轨道和金属 medallion、分区收益/金额/均价现价及底部说明；保留 Mac 的币种金额、持仓天数和不可用原因。画布为 Lite 的 1080×1920，多行金额按行扩高。`Views/HoldingProfitShareView.swift`、`Tests/MacPortfolioDashboardTests/ShareCardVisualFixturesTests.swift` | 有源码布局预算与样张测试代码，未运行原生渲染或测试，也没有 Lite/Mac 图片并排像素验收。 |
 | 资讯与论坛 | 已实现关注、快讯、外媒、论坛和收藏入口，外媒 RSS/Atom、翻译、屏蔽、归档和分享。近期代码增加论坛公开网页搜索回退，并限制请求目标到已验证站点；移除了资讯状态卡中的重复频道开关。`FinanceNewsDesk.swift`、`InternationalNewsService.swift`、`FinanceFeedArchive.swift`、`EastmoneyLiveContextService.swift`、`EastmoneyLiveContextTests.swift`、`FinanceNewsShareTests.swift`、`ContentView.swift` | 归档、分享和部分论坛解析有测试代码。外部源可用性及翻译权限回退待运行态核对。 |
-| 已实现收益 | 已实现按标的和逐笔统计、胜率、金额盈亏比例、排序和交割分享。两端已实现收益均按加权平均成本释放卖出成本；Mac 更新为 USDCNY/USDHKD 成对有效后才更新财务换算，缺少 FX 或存在未核算流水时不展示不完整金额汇总。`RealizedReturnsCard.swift`、`RealizedReturnShareView.swift`、`PortfolioViewModel.swift`、`PortfolioRealizedPerformanceTests.swift` | 代码和测试夹具已更新；当前云端无 Swift/Xcode 工具，尚不能执行原生测试。 |
+| 已实现收益 | 已实现按标的和逐笔统计、胜率、金额盈亏比例、排序和交割分享。两端卖出成本释放规则均为加权平均成本；Mac 更新为 USDCNY/USDHKD 成对有效后才更新财务换算，缺少 FX 或存在未核算流水时不展示不完整金额汇总。Mac 持仓流水计算字段仍用 `Double`，Lite 用 `BigDecimal` DECIMAL128；CSV 会保留导入十进制文本供后续导出，但计算精度类型尚未完全对齐。`RealizedReturnsCard.swift`、`RealizedReturnShareView.swift`、`PortfolioViewModel.swift`、`PortfolioRealizedPerformanceTests.swift` | 规则、完整性门槛和代表性夹具有代码/测试覆盖；浮点与十进制在极端精度长流水上的差异尚未量化，且当前云端无 Swift/Xcode 工具，未执行原生测试。 |
 | OneDrive 与流水 | 已实现持仓快照上传、流水备份/恢复和失败重试；候选包含负现金流水持久化修正。`PortfolioAssetSnapshot.swift`、`OneDriveLedgerBackup.swift`、`OneDriveLedgerTests.swift`、`PortfolioLedgerStore.swift` | 静态及隔离测试代码覆盖文件格式和现金边界。授权、真实账号上传下载及跨设备恢复待验收。 |
 | 外观与版本亮点 | 已实现系统、浅色、深色主题、Lite 风格行情卡和版本亮点。`DashboardAppearance.swift`、`MacVersionHighlights.swift`、`DashboardAppearanceTests.swift` | 主题模型有测试。真实窗口截图和布局待验收。候选另有可选合成预览夹具，不能替代真实窗口截图。 |
 
@@ -36,7 +36,7 @@
 - Lite `StockChartPanel.kt` 的 `primary = periods.take(5)` 和 `more = periods.drop(5)` 对应 Mac 直接显示分时、五日、日K、周K、月K，并在“更多”中显示市场支持的其余周期。两端代码结构目前有静态对应；没有真实窗口截图来证明视觉等同。
 - `Views/PortfolioWeightedTrendView.swift` 将组合数据转换到当前显示币种后直接格式化，不重复换汇；正基线才显示百分比；选点按最近时间保留，刷新失败保留原有兼容数据。该描述是代码证据，FX 实时可用性和图表正确性仍待运行验证。
 - 行情来源静态对照没有发现 Mac 省略 Lite 已有主来源的情况。美股延长时段中 Mac 比 Lite 多出腾讯 `pandata`/常规收盘补位、BOATS 缺口填补与同会话历史缓存；Mac 分钟图在腾讯无数据或数据异常时有百度补位。它们是额外 fallback，不代表来源实时可用性已验收。
-- 收益口径对照确认，两端账户未实现收益方向均为持仓现值减成本，卖出实现收益均按加权平均成本释放；区间收益都以窗口起始持仓、窗口内买卖净额与窗口末市值结算，并排除报价时间之后的未定价交易。Mac 已将 USDCNY 与 USDHKD 更新改为成对接收和单调时间校验；单边、无效、未来过远或旧时间报价不会覆盖上次完整汇率对。只有带有成对来源时间的保存汇率才作为已确认缓存使用。无有效 FX 时，跨币种已实现汇总记为待核算，卡片与分享不再展示部分金额。非美元组合的资产走势采样和补线同样要求有不超过 7 天的成对汇率。
+- 收益口径对照确认，两端账户未实现收益方向均为持仓现值减成本，卖出实现收益均按加权平均成本释放；区间收益都以窗口起始持仓、窗口内买卖净额与窗口末市值结算，并排除报价时间之后的未定价交易。Mac 已将 USDCNY 与 USDHKD 更新改为成对接收和单调时间校验；单边、无效、未来过远或旧时间报价不会覆盖上次完整汇率对。只有带有成对来源时间的保存汇率才作为已确认缓存使用。无有效 FX 时，跨币种已实现汇总记为待核算，卡片与分享不再展示部分金额。非美元组合的资产走势采样和补线同样要求有不超过 7 天的成对汇率。Mac 用 Double 计算流水，Lite 用 DECIMAL128 BigDecimal；这是金额末位的潜在数值差异，不改变当前对照出的成本释放和区间收益口径，且还没有用长流水/高精度夹具量化。
 - 已实现收益的金额汇总还需保持 Lite 的完整性门槛：存在待核算卖出或跨币种 FX 缺失时显示占位符，不将已知项目子集伪装成完整总额；盈利比例条仅在完整且净盈为正时显示。单笔流水和待核算计数仍可查看。
 - 天气选项已补入腾讯 rank 动态指数，按代码去重并单独缓存；失败刷新沿用缓存选项，动态样本超过 120 秒或非 `open` 状态时不参与评分。Lite 从 `extraIndices` 缓存补入的已知沪深/港股指数，在 Mac 有相应直接报价路径；两端缓存/补价实现不同，网络故障时的运行态行为仍待核对。
 - 最终加权趋势代码用市场交易时段作为全日和五日 x 轴，设置交易时段内位置，避免休市时段拉宽图表；小窗口也按交易时间定位并保留稀疏点。成本线仅在当前图表价格范围内绘制，图表周期/组合输入变化时不会短暂显示不兼容旧数据。持仓详情路由 `ContentView.swift` 已将参考报价传给图表，以便校验同日昨收。上述均为源码检查，不是 native UI 运行证据。
@@ -87,7 +87,7 @@
 
 - 最近的 GitHub run [52137274348](https://github.com/Longwishine/langlicai/actions/runs/52137274348) 已取消；只读检查 `gh run list` 未显示排队或执行中的 run。用户要求在源码差距完成且能预判不会失败前不打包，因此没有启动新 workflow。
 - 最近一次成功的 compile-only run [52099127760](https://github.com/Longwishine/langlicai/actions/runs/52099127760) pinned 到旧提交 `ddc4faf76c061a98661a52c5c3f7be9c8f81a90d`，没有执行测试或生成安装包，不能代表当前候选。
-- `52136860869` 和 `52134432561` 失败在旧候选的编译问题，相关源码已修正；当前 `d00606f` 以及本轮尚未提交的修改没有 exact-head 原生编译/测试结果。Linux 云端没有 `swift` 或 `xcodebuild`，故无法在本机做 macOS 预检。
+- `52136860869` 和 `52134432561` 失败在旧候选的编译问题，相关源码已修正；这些旧结果不代表本地候选 `2d99593`。本地 Mac 分支当前比 GitHub 上的旧 `codex/mac-lite-parity` 头多 14 个提交；`gh run list` 只显示已结束的旧 SHA run，没有新候选 run。Linux 云端没有 `swift` 或 `xcodebuild`，故无法在本机做 macOS 预检。为避免给用户制造新的失败构建通知，没有推送或启动 workflow。
 
 ## 待完成
 
