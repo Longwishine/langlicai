@@ -1071,6 +1071,7 @@ final class PortfolioViewModel {
         symbol: String, regularSessionOnly: Bool
     ) -> Quote? {
         guard regularSessionOnly, TradingMarket.inferred(from: symbol) == .us, let selected else { return selected }
+        guard selected.source != Self.manualPriceSource else { return selected }
         if let regularQuote,
            [.regular, .regularClose].contains(regularQuote.sessionPhase),
            regularQuote.price.isFinite, regularQuote.price > 0 {

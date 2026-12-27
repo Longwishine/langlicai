@@ -115,6 +115,14 @@ struct QuoteChangeMeasurementTests {
             selected, symbol: "600000", regularSessionOnly: true
         )
         #expect(nonUS == selected)
+
+        let manual = Quote(
+            symbol: "AAPL", name: "Apple", price: 111, change: 0, changePct: 0,
+            changeBasis: .manual, sector: nil, source: "手动录入价格", sourceTime: Date(), sessionPhase: .manual
+        )
+        #expect(PortfolioViewModel.quoteForWatchlistMode(
+            manual, symbol: "AAPL", regularSessionOnly: true
+        ) == manual)
     }
 
     @Test("缺少独立常规时段报价时不冒充延长时段价格")
