@@ -2,6 +2,8 @@ import SwiftUI
 
 // The manual card and the independent voice menu use the same input form.
 struct TransactionInputFields: View {
+    private enum FocusField: Hashable { case symbol }
+
     @Binding var kind: PortfolioTransactionKind
     @Binding var symbol: String
     @Binding var name: String
@@ -10,6 +12,8 @@ struct TransactionInputFields: View {
     @Binding var amount: String
     @Binding var note: String
     @Binding var currency: Currency
+    var focusSymbolOnAppear = false
+    @FocusState private var focusedField: FocusField?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -26,7 +30,7 @@ struct TransactionInputFields: View {
                         .background(.cyan.opacity(0.14), in: Capsule())
                 }
                 HStack(spacing: 10) {
-                    field("代码", text: $symbol, placeholder: "SPCX")
+                    field("代码", text: $symbol, placeholder: "SPCX", focusesSymbol: true)
                     field("名称", text: $name, placeholder: "可留空")
                 }
                 HStack(spacing: 10) {
@@ -44,6 +48,9 @@ struct TransactionInputFields: View {
             }
             field("备注", text: $note, placeholder: "选填")
         }
+        .onAppear {
+            if focusSymbolOnAppear { focusedField = .symbol }
+        }
     }
 
     private var estimatedTotal: String {
@@ -56,10 +63,11 @@ struct TransactionInputFields: View {
         return "预估成交总额 \(currency) \(total.formatted(.number.precision(.fractionLength(2))))"
     }
 
-    private func field(_ title: String, text: Binding<String>, placeholder: String, numeric: Bool = false) -> some View {
+    private func field(_ title: String, text: Binding<String>, placeholder: String, numeric: Bool = false, focusesSymbol: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             TextField(placeholder, text: text).textFieldStyle(.plain)
+                .focused($focusedField, equals: focusesSymbol ? .symbol : nil)
                 .font(.subheadline.monospacedDigit().weight(.semibold))
                 .padding(.horizontal, 10).padding(.vertical, 9)
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))

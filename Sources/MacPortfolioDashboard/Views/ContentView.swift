@@ -1794,32 +1794,38 @@ private struct DataDashboardView: View {
             ZStack {
                 SpaceBackground()
 
-                ScrollView {
-                    VStack(spacing: 16) {
-                        FetchStatusCard(viewModel: viewModel)
-                        RealizedReturnsCard(viewModel: viewModel)
-                        TransactionEntryCard(
-                            viewModel: viewModel,
-                            initialSymbol: initialTradeSymbol,
-                            onInitialSymbolConsumed: onInitialTradeSymbolConsumed
-                        )
-                        DataLogCard(viewModel: viewModel)
-                        TencentDataEnhancementCard(viewModel: viewModel)
-                        OverviewTokenPoolCard(viewModel: viewModel)
-                        ManualPriceCard(viewModel: viewModel)
-                        TransactionHistoryCard(viewModel: viewModel)
-                        LedgerTransferCard(viewModel: viewModel)
-                        DashboardAppearanceCard()
-                        MarketColorSettingsCard(viewModel: viewModel)
-                        ShareAmountSettingsCard(viewModel: viewModel)
-                        CustomerNameSettingsCard(viewModel: viewModel)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            FetchStatusCard(viewModel: viewModel)
+                            RealizedReturnsCard(viewModel: viewModel)
+                            TransactionEntryCard(
+                                viewModel: viewModel,
+                                initialSymbol: initialTradeSymbol,
+                                onInitialSymbolWillDisplay: {
+                                    withAnimation(.snappy) { proxy.scrollTo("transaction-entry", anchor: .top) }
+                                },
+                                onInitialSymbolConsumed: onInitialTradeSymbolConsumed
+                            )
+                            .id("transaction-entry")
+                            DataLogCard(viewModel: viewModel)
+                            TencentDataEnhancementCard(viewModel: viewModel)
+                            OverviewTokenPoolCard(viewModel: viewModel)
+                            ManualPriceCard(viewModel: viewModel)
+                            TransactionHistoryCard(viewModel: viewModel)
+                            LedgerTransferCard(viewModel: viewModel)
+                            DashboardAppearanceCard()
+                            MarketColorSettingsCard(viewModel: viewModel)
+                            ShareAmountSettingsCard(viewModel: viewModel)
+                            CustomerNameSettingsCard(viewModel: viewModel)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 28)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 28)
-                }
-                .refreshable {
-                    await viewModel.fetchLatestQuotes()
+                    .refreshable {
+                        await viewModel.fetchLatestQuotes()
+                    }
                 }
             }
             .navigationTitle("数据")
@@ -1839,6 +1845,7 @@ private struct NewsDashboardView: View {
             ZStack {
                 SpaceBackground()
 
+                ScrollViewReader { proxy in
 	                ScrollView {
 	                    VStack(alignment: .leading, spacing: 16) {
 	                        NewsStatusCard(viewModel: viewModel)
@@ -1848,8 +1855,12 @@ private struct NewsDashboardView: View {
                             viewModel: viewModel,
                             pendingNewsSymbol: $pendingNewsSymbol,
                             onRecordTrade: onRecordTrade,
-                            onOpenHeatmap: onOpenHeatmap
+                            onOpenHeatmap: onOpenHeatmap,
+                            onPendingNewsSymbolOpened: {
+                                withAnimation(.snappy) { proxy.scrollTo("finance-news-desk", anchor: .top) }
+                            }
                         )
+                        .id("finance-news-desk")
                         NewsHistoryEntryCard(viewModel: viewModel)
                     }
                     .padding(.horizontal, 16)
@@ -1876,6 +1887,7 @@ private struct NewsDashboardView: View {
 	                }
                 .task {
                     await viewModel.fetchLatestNewsIfNeeded()
+                }
                 }
             }
             .navigationTitle("新闻")
@@ -9040,7 +9052,7 @@ private struct HoldingsCard: View {
                         Button { selectedHolding = holding } label: { compactRow(holding) }
                             .buttonStyle(.plain)
                     } else {
-                        holdingDetails(holding)
+                        holdingDetails(holding, showsChartButton: true)
                     }
                     if holding.id != holdings.last?.id { Divider() }
                 }
@@ -9068,7 +9080,7 @@ private struct HoldingsCard: View {
         }
     }
 
-    private func holdingDetails(_ holding: Holding) -> some View {
+    private func holdingDetails(_ holding: Holding, showsChartButton: Bool = false) -> some View {
         let quote = viewModel.displayQuote(for: holding.code)
         return HoldingRow(
             holding: holding, quote: quote,
@@ -9078,7 +9090,8 @@ private struct HoldingsCard: View {
             weight: viewModel.weight(for: holding), priceAmount: { viewModel.displayHoldingAmount($0, for: holding) },
             positionAmount: { viewModel.displayPositionAmount($0, currency: holding.currency) }, percent: viewModel.displayPercent,
             ratio: viewModel.displayRatio, colorScheme: viewModel.marketColorScheme, showShareAmounts: viewModel.shareCardsShowAmounts,
-            holdingDays: viewModel.holdingElapsedDays(for: holding.code)
+            holdingDays: viewModel.holdingElapsedDays(for: holding.code),
+            onShowChart: showsChartButton ? { selectedHolding = holding } : nil
         )
     }
 
@@ -12690,6 +12703,7 @@ private struct DataLogCard: View {
 private struct TransactionEntryCard: View {
     var viewModel: PortfolioViewModel
     var initialSymbol: String?
+    var onInitialSymbolWillDisplay: () -> Void
     var onInitialSymbolConsumed: () -> Void
     @State private var showingVoiceLedger = false
     @State private var kind: PortfolioTransactionKind = .buy
@@ -12724,7 +12738,8 @@ private struct TransactionEntryCard: View {
 
             TransactionInputFields(kind: $kind, symbol: $symbol, name: $name,
                 shares: $shares, price: $price, amount: $amount, note: $note,
-                currency: $transactionCurrency)
+                currency: $transactionCurrency,
+                focusSymbolOnAppear: initialSymbol != nil)
             DatePicker("发生时间", selection: $date, displayedComponents: [.date, .hourAndMinute])
 
             HStack {
@@ -12763,6 +12778,7 @@ private struct TransactionEntryCard: View {
         .onChange(of: amount) { _, _ in viewModel.clearTransactionError() }
         .onAppear {
             guard let initialSymbol, !initialSymbol.isEmpty else { return }
+            onInitialSymbolWillDisplay()
             symbol = initialSymbol
             onInitialSymbolConsumed()
         }
@@ -13561,6 +13577,7 @@ private struct HoldingRow: View {
     let colorScheme: MarketColorScheme
     var showShareAmounts = false
     var holdingDays: Int?
+    var onShowChart: (() -> Void)? = nil
     @State private var showsRegularSessionOnly = false
 
     var body: some View {
@@ -13666,6 +13683,14 @@ private struct HoldingRow: View {
                         holdingDays: holdingDays
                     ) : nil
                 )
+            }
+            if let onShowChart {
+                Button(action: onShowChart) {
+                    Label("查看个股走势", systemImage: "chart.xyaxis.line")
+                        .font(.caption.weight(.medium))
+                }
+                .buttonStyle(.borderless)
+                .help("打开持仓走势与成本参考")
             }
         }
         .padding(.vertical, 8)

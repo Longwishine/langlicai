@@ -131,6 +131,7 @@ struct FinanceNewsDesk: View {
     @Binding var pendingNewsSymbol: String?
     var onRecordTrade: (String) -> Void
     var onOpenHeatmap: () -> Void
+    var onPendingNewsSymbolOpened: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("newsDeskChannel") private var channel = Channel.focus
@@ -277,6 +278,7 @@ struct FinanceNewsDesk: View {
 
     private func consumePendingNewsSymbol() {
         guard let symbol = pendingNewsSymbol else { return }
+        onPendingNewsSymbolOpened()
         pendingNewsSymbol = nil
         openRelatedNews(symbol)
     }
