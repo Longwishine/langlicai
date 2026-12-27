@@ -119,16 +119,26 @@ struct MarketSecurityHistoryChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label("价格走势", systemImage: "chart.xyaxis.line").font(.callout.weight(.semibold))
-                Spacer(minLength: 6)
-                Picker("周期", selection: $period) {
-                    ForEach(MarketChartPeriod.options(market: subject.market), id: \.self) { item in
-                        Text(item.title).tag(item)
-                    }
+            HStack(spacing: 3) {
+                ForEach(primaryPeriods, id: \.self) { item in
+                    periodButton(item)
                 }
-                .labelsHidden().fixedSize()
-                .accessibilityLabel("走势图周期")
+                if extraPeriods.isEmpty == false {
+                    Menu {
+                        ForEach(extraPeriods, id: \.self) { item in
+                            Button(item.title) { period = item }
+                        }
+                    } label: {
+                        Text(extraPeriods.contains(period) ? period.title : "更多")
+                            .font(.caption.weight(.medium))
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                            .frame(maxWidth: .infinity, minHeight: 27)
+                            .padding(.horizontal, 4)
+                            .background(extraPeriods.contains(period) ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .accessibilityLabel("更多走势图周期")
+                }
             }
             if candles.isEmpty {
                 if finished || paused {
@@ -176,6 +186,26 @@ struct MarketSecurityHistoryChart: View {
                 do { try await Task.sleep(for: .seconds(46)) } catch { return }
             } while !Task.isCancelled
         }
+    }
+
+    private var supportedPeriods: [MarketChartPeriod] {
+        MarketChartPeriod.options(market: subject.market)
+    }
+
+    private var primaryPeriods: [MarketChartPeriod] { Array(supportedPeriods.prefix(5)) }
+    private var extraPeriods: [MarketChartPeriod] { Array(supportedPeriods.dropFirst(5)) }
+
+    private func periodButton(_ item: MarketChartPeriod) -> some View {
+        Button { period = item } label: {
+            Text(item.title)
+                .font(.caption.weight(period == item ? .semibold : .regular))
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity, minHeight: 27)
+                .padding(.horizontal, 3)
+                .background(period == item ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(period == item ? .isSelected : [])
     }
 
     private var chart: some View {
