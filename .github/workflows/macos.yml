@@ -15,17 +15,21 @@ on:
         description: Type-check and build on the Intel cloud runner
         type: boolean
         default: false
-      macos_26_arm64:
-        description: Use the standard macOS 26 arm64 runner for package verification
-        type: boolean
-        default: false
+      arm64_runner:
+        description: Runner image for manual package verification
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+          - xcode-27
+        default: macos-15
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_only && 'macos-15-intel' || github.event_name == 'workflow_dispatch' && inputs.verify_package && inputs.macos_26_arm64 && 'macos-26' || 'macos-15' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_only && 'macos-15-intel' || github.event_name == 'workflow_dispatch' && inputs.verify_package && (inputs.arm64_runner == 'macos-26' || inputs.arm64_runner == 'xcode-27') && inputs.arm64_runner || 'macos-15' }}
     timeout-minutes: 120
     permissions:
       contents: write
