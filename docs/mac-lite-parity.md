@@ -43,6 +43,7 @@
 - 最终加权趋势代码用市场交易时段作为全日和五日 x 轴，设置交易时段内位置，避免休市时段拉宽图表；小窗口也按交易时间定位并保留稀疏点。成本线仅在当前图表价格范围内绘制，图表周期/组合输入变化时不会短暂显示不兼容旧数据。持仓详情路由 `ContentView.swift` 已将参考报价传给图表，以便校验同日昨收。上述均为源码检查，不是 native UI 运行证据。
 - 指数详情路由可从配置指数行和资讯指数入口打开；新闻详情含交易、加入自选和指数详情等入口。`Views/FinanceNewsDesk.swift`、`Views/ContentView.swift` 中可见具体路由。自选详情与热力图检查器也调用共享个股图表。上述为静态入口核对，不代表每条路由已实机点击验收。
 - `Views/HoldingsProfitCollage.swift` 连接组合分享生成器和按钮，`ContentView.swift` 有面板入口。图像布局在 `Views/PortfolioCompositionShareCard.swift`，但没有当前候选的原生截图或实物图像验收。
+- 分时刷新调度仍需单独对齐：Lite 由可见行共享约 1.2 秒调度，底层行情数据新鲜度约 45 秒；Mac `WatchlistSparkline` 的视图任务约每 45 秒轮询。需要证明两者在可见行更新延迟、后台请求和视图离屏取消上等价，或做最小修正。当前没有将这项差异判为已完成。
 - 当前候选另包含热力图行业钻取和视口交互提交 `85b95da`、`ff37ff9`、`8c16892`；其中 pinch zoom 有界，平移和点选命中受当前可见视口约束。此为源码行为，不等同于触控板、鼠标和截图的原生验收。
 - 组合趋势的模型投影只在可确认 USD 汇率时构造：`Stores/PortfolioViewModel.swift` 的 `weightedTrendProjection` 依赖 `confirmedUSDRate`，将持仓、现金及成本投影到显示币种；历史数据服务由 `Services/PortfolioWeightedHistory.swift` 负责。FX 缺失时 UI 显示等待/重试状态。尚未证明任何给定实时汇率源在本机运行时始终可用。
 - 负现金流水支持及备份写入位于 `PortfolioLedgerStore.swift`、`OneDriveLedgerBackup.swift`，`1ab79d3` 调整保存及备份校验以支持 Lite 兼容的负现金流水；`5fc3167` 按 JSON 实际时间精度核对存储时间戳，同时保留对备注和日期修改的保护。Linux 本地存储 smoke 已覆盖写入、重载、恢复、超卖拒绝和编辑检测，但不代表 macOS 应用或真实 OneDrive 账号通过。
