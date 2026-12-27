@@ -4,6 +4,104 @@ import SwiftUI
 import Translation
 #endif
 
+private struct NewsCountryIndex: Identifiable {
+    let flagCode: String
+    let label: String
+    let indexCode: String
+    let indexName: String
+    let region: String
+
+    var id: String { indexCode }
+}
+
+private enum NewsCountryIndexMatcher {
+    private struct Rule {
+        let item: NewsCountryIndex
+        let patterns: [NSRegularExpression]
+
+        init(_ flag: String, _ label: String, _ code: String, _ name: String, _ region: String, _ patterns: [String]) {
+            item = NewsCountryIndex(flagCode: flag, label: label, indexCode: code, indexName: name, region: region)
+            self.patterns = patterns.compactMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
+        }
+
+        func firstPosition(in text: String) -> Int? {
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            return patterns.compactMap { $0.firstMatch(in: text, range: range)?.range.location }.min()
+        }
+    }
+
+    private static let indexRules = [
+        Rule("US", "纳指", "s_usIXIC", "纳斯达克综合", "america", [#"纳指|纳斯达克|\bNasdaq\b|\bIXIC\b|\bNDX\b"#]),
+        Rule("US", "道指", "s_usDJI", "道琼斯工业", "america", [#"道指|道琼斯|\bDow\s+Jones\b|\bDow\b|\bDJIA\b"#]),
+        Rule("US", "标普500", "s_usINX", "标普500", "america", [#"标普\s*500|标普|\bS&P\s*500\b|\bS&P\b|\bSPX\b"#]),
+        Rule("CN", "上证", "sh000001", "上证指数", "asia", [#"上证指数|上证综指|上证|\bShanghai\s+Composite\b|\bSSE\b"#]),
+        Rule("CN", "沪深300", "sh000300", "沪深300", "asia", [#"沪深\s*300|\bCSI\s*300\b"#]),
+        Rule("CN", "深证", "sz399001", "深证成指", "asia", [#"深证成指|深成指|深指"#]),
+        Rule("CN", "创业板", "sz399006", "创业板指", "asia", [#"创业板指|创业板"#]),
+        Rule("CN", "科创50", "sh000688", "科创50", "asia", [#"科创\s*50|科创板|\bSTAR\s*50\b"#]),
+        Rule("HK", "恒指", "hkHSI", "恒生指数", "asia", [#"恒生指数|恒指|\bHang\s+Seng\b|\bHSI\b"#]),
+        Rule("HK", "恒科", "hkHSTECH", "恒生科技", "asia", [#"恒生科技|恒科指|\bHSTECH\b"#]),
+        Rule("TW", "台股加权", "gzTWII", "台湾加权", "asia", [#"台湾加权|\bTAIEX\b|\bTWII\b"#]),
+        Rule("JP", "日经225", "gzN225", "日经225", "asia", [#"日经\s*225|日经指数|日经|\bNikkei\b"#]),
+        Rule("KR", "韩国KOSPI", "gzKS11", "韩国综合", "asia", [#"韩国综合|\bKOSPI\b"#]),
+        Rule("IN", "孟买30", "gzENSEX", "印度孟买SENSEX", "asia", [#"\bSENSEX\b|孟买\s*30|\bNifty\b"#]),
+        Rule("SG", "海峡时报", "gzFTSTI", "富时海峡时报", "asia", [#"海峡时报|\bSTI\b"#]),
+        Rule("GB", "富时100", "ukUKX", "富时100", "europe", [#"富时\s*100|\bFTSE\s*100\b|\bFTSE\b"#]),
+        Rule("DE", "德国DAX", "ftDAX30", "德国DAX30", "europe", [#"德国\s*DAX|\bDAX\b"#]),
+        Rule("FR", "法国CAC", "gzFCHI", "法国CAC40", "europe", [#"法国\s*CAC|\bCAC\s*40\b"#]),
+        Rule("EU", "欧洲50", "ftE3X", "泛欧绩优300", "europe", [#"欧洲斯托克|\bStoxx\s*50\b|\bEuro\s+Stoxx\b"#]),
+    ]
+
+    private static let countryRules = [
+        Rule("US", "美国", "s_usINX", "标普500", "america", [#"美国|美股|\bUnited\s+States\b|\bAmerica\b|\bAmerican\b|(?<![A-Za-z])(?:U\.S\.A?\.?|USA|US)(?![A-Za-z])"#]),
+        Rule("CN", "中国", "sh000001", "上证指数", "asia", [#"中国|A股|\bChina\b|\bChinese\b"#]),
+        Rule("HK", "中国香港", "hkHSI", "恒生指数", "asia", [#"香港|港股|\bHong\s+Kong\b"#]),
+        Rule("TW", "中国台湾", "gzTWII", "台湾加权", "asia", [#"台湾|台股|\bTaiwan\b"#]),
+        Rule("JP", "日本", "gzN225", "日经225", "asia", [#"日本|日股|\bJapan\b|\bJapanese\b"#]),
+        Rule("KR", "韩国", "gzKS11", "韩国综合", "asia", [#"韩国|韩股|\bSouth\s+Korea\b|\bKorea\b|\bKorean\b"#]),
+        Rule("IN", "印度", "gzENSEX", "印度孟买SENSEX", "asia", [#"印度|\bIndia\b|\bIndian\b"#]),
+        Rule("SG", "新加坡", "gzFTSTI", "富时海峡时报", "asia", [#"新加坡|\bSingapore\b"#]),
+        Rule("MY", "马来西亚", "ftFBMKLCI", "富时隆综", "asia", [#"马来西亚|\bMalaysia\b"#]),
+        Rule("GB", "英国", "ukUKX", "富时100", "europe", [#"英国|\bUnited\s+Kingdom\b|\bBritain\b|\bBritish\b|(?<![A-Za-z])(?:U\.K\.|UK)(?![A-Za-z])"#]),
+        Rule("DE", "德国", "ftDAX30", "德国DAX30", "europe", [#"德国|德股|\bGermany\b|\bGerman\b"#]),
+        Rule("FR", "法国", "gzFCHI", "法国CAC40", "europe", [#"法国|\bFrance\b|\bFrench\b"#]),
+        Rule("IT", "意大利", "ftFTSEMIB", "富时意大利MIB", "europe", [#"意大利|\bItaly\b|\bItalian\b"#]),
+        Rule("NL", "荷兰", "gzAEX", "荷兰AEX", "europe", [#"荷兰|\bNetherlands\b|\bDutch\b"#]),
+        Rule("ES", "西班牙", "gzIBEX", "西班牙IBEX35", "europe", [#"西班牙|\bSpain\b|\bSpanish\b"#]),
+        Rule("EU", "欧洲", "ftE3X", "泛欧绩优300", "europe", [#"欧洲|欧元区|\bEurope\b|\bEuropean\b|\bEurozone\b"#]),
+        Rule("CA", "加拿大", "gzGSPTSE", "加拿大S&P/TSX", "america", [#"加拿大|\bCanada\b|\bCanadian\b"#]),
+        Rule("MX", "墨西哥", "gzMXX", "墨西哥MXX", "america", [#"墨西哥|\bMexico\b|\bMexican\b"#]),
+        Rule("AU", "澳大利亚", "gzS51", "标普澳交所200", "oceania", [#"澳大利亚|澳洲|\bAustralia\b|\bAustralian\b"#]),
+    ]
+
+    static func detect(_ text: String, max: Int = 3) -> [NewsCountryIndex] {
+        guard !text.isEmpty else { return [] }
+        var hits: [(position: Int, item: NewsCountryIndex)] = []
+        var indices: Set<String> = []
+        var flags: Set<String> = []
+
+        for rule in indexRules {
+            guard let position = rule.firstPosition(in: text), isSupported(rule.item.indexCode) else { continue }
+            if indices.insert(rule.item.indexCode).inserted {
+                hits.append((position, rule.item))
+                flags.insert(rule.item.flagCode)
+            }
+        }
+        for rule in countryRules where !flags.contains(rule.item.flagCode) {
+            guard let position = rule.firstPosition(in: text), isSupported(rule.item.indexCode) else { continue }
+            if indices.insert(rule.item.indexCode).inserted {
+                hits.append((position, rule.item))
+                flags.insert(rule.item.flagCode)
+            }
+        }
+        return hits.sorted { $0.position < $1.position }.prefix(max).map(\.item)
+    }
+
+    private static func isSupported(_ code: String) -> Bool {
+        IndexMinuteHistoryService.yahooSymbols[code] != nil || IndexMinuteHistoryService.tencentIndex(code) != nil
+    }
+}
+
 @MainActor
 struct FinanceNewsDesk: View {
     enum Channel: String, CaseIterable {
@@ -60,6 +158,7 @@ struct FinanceNewsDesk: View {
     @State private var actionError: String?
     @State private var copiedShare = false
     @State private var selectedSecurity: TrackedSecurity?
+    @State private var selectedCountryIndex: NewsCountryIndex?
     private let archivePageSize = 30
 
     private var archive: FinanceFeedArchive { viewModel.financeFeedArchive }
@@ -146,6 +245,12 @@ struct FinanceNewsDesk: View {
         .popover(isPresented: $copiedShare) { ShareCopyConfirmationPopover() }
         .sheet(item: $selectedSecurity) { item in
             WatchlistSecurityDetail(item: item, viewModel: viewModel, actions: tickerActions)
+        }
+        .sheet(item: $selectedCountryIndex) { item in
+            IndexHistoryDetail(
+                code: item.indexCode, name: item.indexName,
+                paused: viewModel.isQuoteFetchingPaused, colorScheme: viewModel.marketColorScheme
+            )
         }
         .onAppear { consumePendingNewsSymbol() }
         .onChange(of: pendingNewsSymbol) { _, _ in consumePendingNewsSymbol() }
@@ -336,6 +441,8 @@ struct FinanceNewsDesk: View {
     private func articleRow(_ row: ArchivedFinanceFeedItem) -> some View {
         let item = row.item
         let title = displayedTitle(row)
+        let tickers = detectedTickers(for: item)
+        let countryIndices = NewsCountryIndexMatcher.detect(item.title)
         return VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(item.outlet).font(.caption.weight(.semibold)).foregroundStyle(.cyan)
@@ -375,6 +482,42 @@ struct FinanceNewsDesk: View {
             .help("打开原文")
             if let summary = item.summary, summary != item.title {
                 Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            if !tickers.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(tickers, id: \.symbol) { ticker in
+                        Button {
+                            selectedSecurity = ticker
+                        } label: {
+                            Label(ticker.symbol, systemImage: "chart.xyaxis.line")
+                                .font(.caption2.weight(.medium))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(Color.cyan.opacity(0.09), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help("查看 \(ticker.name) 标的走势")
+                        .accessibilityLabel("查看 \(ticker.name)（\(ticker.symbol)）标的走势")
+                    }
+                }
+            }
+            if !countryIndices.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(countryIndices) { index in
+                        Button {
+                            selectedCountryIndex = index
+                        } label: {
+                            Label(index.label, systemImage: "chart.xyaxis.line")
+                                .font(.caption2.weight(.medium))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(Color.secondary.opacity(0.09), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help("查看 \(index.indexName) 分时")
+                        .accessibilityLabel("查看 \(index.label) \(index.indexName) 分时")
+                    }
+                }
             }
             HStack(spacing: 13) {
                 icon(row.isLiked ? "hand.thumbsup.fill" : "hand.thumbsup", label: row.isLiked ? "取消点赞" : "点赞并收藏") {
@@ -434,6 +577,60 @@ struct FinanceNewsDesk: View {
 
     private func addKeyword() {
         if viewModel.addNewsFilterKeyword(customKeyword) { customKeyword = "" }
+    }
+
+    private func detectedTickers(for item: FinanceFeedItem) -> [TrackedSecurity] {
+        let searchable = item.title
+        var candidates: [String: TrackedSecurity] = [:]
+        for holding in viewModel.holdings {
+            let symbol = TradingMarket.normalizedSymbol(holding.code)
+            candidates[symbol] = TrackedSecurity(
+                symbol: symbol, name: holding.name, market: TradingMarket.inferred(from: symbol),
+                instrumentKind: .stock
+            )
+        }
+        for tracked in viewModel.displayedTrackedSecurities {
+            candidates[tracked.symbol] = tracked
+        }
+        if let symbol = item.symbol {
+            let normalized = TradingMarket.normalizedSymbol(symbol)
+            candidates[normalized] = TrackedSecurity(
+                symbol: normalized,
+                name: viewModel.displayQuote(for: normalized)?.name ?? normalized,
+                market: TradingMarket.inferred(from: normalized), instrumentKind: .stock
+            )
+        }
+
+        return candidates.values.compactMap { candidate -> (Int, TrackedSecurity)? in
+            let terms = [candidate.symbol] + (candidate.name.count >= 3 ? [candidate.name] : [])
+            let positions = terms.compactMap { safeTickerMatchPosition($0, in: searchable) }
+            guard let position = positions.min() else { return nil }
+            return (position, candidate)
+        }
+        .sorted { lhs, rhs in
+            if lhs.0 != rhs.0 { return lhs.0 < rhs.0 }
+            return lhs.1.symbol < rhs.1.symbol
+        }
+        .prefix(3)
+        .map(\.1)
+    }
+
+    private func safeTickerMatchPosition(_ term: String, in text: String) -> Int? {
+        let term = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return nil }
+        let isASCII = term.unicodeScalars.allSatisfy(\.isASCII)
+        if isASCII {
+            let upper = term.uppercased()
+            let isSymbol = upper == term && upper.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) }
+            if isSymbol && term.count < 3 { return nil }
+            let pattern = "(?<![A-Za-z0-9])" + NSRegularExpression.escapedPattern(for: term) + "(?![A-Za-z0-9])"
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            return regex.firstMatch(in: text, range: range)?.range.location
+        }
+        guard term.count >= 3,
+              let range = text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) else { return nil }
+        return NSRange(range, in: text).location
     }
 
     private func copyShare(_ row: ArchivedFinanceFeedItem) {

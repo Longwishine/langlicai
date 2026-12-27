@@ -61,6 +61,33 @@ struct WatchlistSecurityDetail: View {
     }
 }
 
+struct IndexHistoryDetail: View {
+    let code: String
+    let name: String
+    let paused: Bool
+    let colorScheme: MarketColorScheme
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(.title3.bold())
+                    Text(code).font(.caption.monospaced()).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            MarketSecurityHistoryChart(
+                subject: .index(code), color: .cyan, paused: paused,
+                height: 250, colorScheme: colorScheme
+            )
+        }
+        .padding(20)
+        .frame(width: 620, alignment: .leading)
+    }
+}
+
 struct MarketSecurityHistoryChart: View {
     let subject: MarketCandleHistoryService.Subject
     let color: Color
