@@ -324,6 +324,12 @@ struct AdvisorBubbleSegmentationTests {
     #expect(session(year: 2026, month: 11, day: 27, hour: 17, minute: 0) == .closed)
 }
 
+@Test func julyEarlyCloseDoesNotMoveToAnEarlierTradingDay() {
+    #expect(session(year: 2025, month: 7, day: 3, hour: 14, minute: 0) == .postmarket)
+    #expect(session(year: 2026, month: 7, day: 2, hour: 15, minute: 0) == .regular)
+    #expect(!USMarketCalendar.isTradingDay(nyDate(year: 2026, month: 7, day: 3, hour: 12, minute: 0)))
+}
+
 @Test func latestCloseKeepsPreviousTradingDayOnWeekend() {
     let date = nyDate(year: 2026, month: 6, day: 13, hour: 10, minute: 0)
     let regularClose = USMarketCalendar.latestRegularClose(at: date)

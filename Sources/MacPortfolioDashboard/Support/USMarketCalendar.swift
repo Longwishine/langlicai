@@ -151,8 +151,9 @@ enum USMarketCalendar {
     private static func computeEarlyCloseDays(for year: Int) -> Set<Date> {
         let calendar = calendar
         var days: Set<Date> = []
-        if let independenceEve = dayBeforeIndependenceDay(year: year) {
-            days.insert(independenceEve)
+        let independenceEve = date(year, 7, 3)
+        if isTradingDay(independenceEve) {
+            days.insert(calendar.startOfDay(for: independenceEve))
         }
         if let thanksgivingFriday = dayAfterThanksgiving(year: year) {
             days.insert(calendar.startOfDay(for: thanksgivingFriday))
@@ -162,16 +163,6 @@ enum USMarketCalendar {
             days.insert(calendar.startOfDay(for: christmasEve))
         }
         return days
-    }
-
-    private static func dayBeforeIndependenceDay(year: Int) -> Date? {
-        let calendar = calendar
-        var candidate = date(year, 7, 3)
-        while !isTradingDay(candidate) {
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: candidate) else { return nil }
-            candidate = previous
-        }
-        return calendar.startOfDay(for: candidate)
     }
 
     private static func dayAfterThanksgiving(year: Int) -> Date? {
