@@ -9072,7 +9072,8 @@ private struct HoldingsCard: View {
                 MarketSecurityHistoryChart(
                     subject: .stock(holding.code, vendor: viewModel.displayQuote(for: holding.code)?.vendorSymbol),
                     color: .cyan, paused: viewModel.isQuoteFetchingPaused, cost: holding.cost,
-                    colorScheme: viewModel.marketColorScheme
+                    colorScheme: viewModel.marketColorScheme,
+                    referenceQuote: viewModel.quote(for: holding.code)
                 )
             }
             .padding(20)
