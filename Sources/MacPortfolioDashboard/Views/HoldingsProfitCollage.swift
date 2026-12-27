@@ -16,7 +16,7 @@ struct HoldingsCollageSummary {
 struct HoldingsProfitCollagePayload {
     let generatedAt: Date
     let customerName: String
-    let scope: PortfolioReturnShareScope
+    var scope: PortfolioReturnShareScope = .total
     let cards: [HoldingProfitSharePayload]
     var summary: HoldingsCollageSummary? = nil
 }
@@ -35,7 +35,7 @@ extension PortfolioViewModel {
         let cards = positions.map { holding in
             let valuation = holdingShareValuation(for: holding, intraday: intraday, at: generatedAt)
             let quote = valuation.quote
-            let hasPrice = isLiveQuote(quote) && valuation.latestPrice?.isFinite == true && (valuation.latestPrice ?? 0) > 0
+            let hasPrice = quote != nil && valuation.latestPrice?.isFinite == true && (valuation.latestPrice ?? 0) > 0
             let pnl = valuation.pnl.flatMap { $0.isFinite ? $0 : nil }
             let basis = valuation.costBasis.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             let rate = valuation.returnPercent.flatMap { $0.isFinite ? $0 : nil }
@@ -56,7 +56,7 @@ extension PortfolioViewModel {
                 unrealizedReturnPct: hasReturn ? (rate ?? .nan) : .nan,
                 generatedAt: generatedAt,
                 costText: valuation.referencePrice.map { displayHoldingAmount($0, for: holding) } ?? "—",
-                currentPriceText: hasPrice ? valuation.latestPrice.map { displayHoldingAmount($0, for: holding) } : "—",
+                currentPriceText: hasPrice ? valuation.latestPrice.map { displayHoldingAmount($0, for: holding) } ?? "—" : "—",
                 scope: scope,
                 subtitle: missing ?? quote.flatMap { collageQuoteNote($0, symbol: holding.code) },
                 pnlAmountText: shareCardsShowAmounts ? (hasReturn ? pnl.map { PortfolioStatusBarStyle.signedAmount($0, currency: currency) } : "—") : nil,
@@ -64,8 +64,7 @@ extension PortfolioViewModel {
             )
         }
         let summaryRate = knownPnl / knownBasis * 100
-        let complete = scope == .total ? overviewValuation.isComplete : missingCount == 0
-        let validSummary = complete && knownBasis.isFinite && knownBasis > 0 && knownPnl.isFinite && summaryRate.isFinite
+        let validSummary = knownBasis.isFinite && knownBasis > 0 && knownPnl.isFinite && summaryRate.isFinite
         return .init(generatedAt: generatedAt, customerName: customerName, scope: scope, cards: cards, summary: .init(
             returnPct: validSummary ? summaryRate : nil,
             amountText: shareCardsShowAmounts && validSummary ? PortfolioStatusBarStyle.signedAmount(knownPnl, currency: currency) : nil,
@@ -296,9 +295,14 @@ private struct HoldingsCollageHeader: View {
         .frame(width: width, height: 42)
     }
 
+    private var partialSummaryLabel: String {
+        guard let missingCount = payload.summary?.missingCount, missingCount > 0 else { return "" }
+        return " · 部分数据缺失：\(missingCount) 只未计入"
+    }
+
     private var metrics: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("MyHoldings Watchlist · \(payload.scope == .daily ? "今日盘中收益" : "持仓组合未实现收益")")
+            Text("MyHoldings Watchlist · \(payload.scope == .daily ? "今日盘中收益" : "持仓组合未实现收益")\(partialSummaryLabel)")
                 .font(.system(size: 36, weight: .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.60)
