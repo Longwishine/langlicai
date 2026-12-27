@@ -6,7 +6,7 @@
 - Mac `3.0.18` 发布配置已在提交 `a9305ed2d671d8b1579f29ca814923856aec71f0` 暂存，目前没有公开发行版。
 - Lite 最新源码为 `34a19c239e247b4fb674ecd8177a7dc93693222a`，Gradle 版本名 `1.3.10fix`，构建号 `131`，源码提交时间为 2026-12-26 19:12 UTC。最新公开发行版 `v1.3.10fix` 于 2026-12-26 19:17 UTC 发布。[源码提交](https://github.com/Longwishine/langlicai-lite-android/commit/34a19c239e247b4fb674ecd8177a7dc93693222a) · [版本配置](https://github.com/Longwishine/langlicai-lite-android/blob/34a19c239e247b4fb674ecd8177a7dc93693222a/app/build.gradle#L15-L16) · [公开发行版](https://github.com/Longwishine/langlicai-lite-releases/releases/tag/v1.3.10fix)
 - Lite 从先前核对的 `840658e` 到最新 `34a19c2` 只有 `tools/release.py` 的版本排序改动。`ver_key` 现在会去掉尾随的数字零，并在数字部分相同时按清理后的版本文本排序，以匹配 Android 更新器的数字加文本排序。该变更影响增量包发布时的版本比较和升级路径构造，不改变 App 功能。[差异](https://github.com/Longwishine/langlicai-lite-android/compare/840658ea4d85fba266510b501876d7b1bfddbc6a...34a19c239e247b4fb674ecd8177a7dc93693222a)
-- 当前云端候选源码头为 `0d4e1f291db88573c1f6667d487826705dd40262`，包含 Lite 597 项美股 token pool 和每只美股自选的常规/所选时段报价切换，以及已实现收益十进制精度、OneDrive 同 ID 精确值冲突检测、行情兜底、多密度分时、股票/ETF 图标、Lite 风格交易时段 glyph、按 Lite 视觉重排的分享卡。完整原生编译、测试、窗口截图和打包尚未验证。[候选提交](https://github.com/Longwishine/langlicai/commit/0d4e1f291db88573c1f6667d487826705dd40262)
+- 当前云端候选源码头为 `75393b9b0c28fb8bdc50b4bf9b196e6c06e91871`，包含 Lite 597 项美股 token pool 和每只美股自选的常规/所选时段报价切换，以及已实现收益十进制精度、OneDrive 同 ID 精确值冲突检测、行情兜底、多密度分时、股票/ETF 图标、Lite 风格交易时段 glyph、按 Lite 视觉重排的分享卡。手动估值不会被 per-symbol 常规时段选择隐藏。完整原生编译、测试、窗口截图和打包尚未验证。[候选提交](https://github.com/Longwishine/langlicai/commit/75393b9b0c28fb8bdc50b4bf9b196e6c06e91871)
 - Liquid Glass 不在本次对齐范围内。
 
 ## 代码与验收状态
