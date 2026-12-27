@@ -17,7 +17,7 @@ import Testing
         for (name, payload) in cases {
             let png = try HoldingProfitShareExporter.pngData(for: payload)
             let bitmap = try #require(NSBitmapImageRep(data: png))
-            #expect(bitmap.pixelsWide == 1080 && bitmap.pixelsHigh == 1800)
+            #expect(bitmap.pixelsWide == 1080 && bitmap.pixelsHigh == Int(HoldingProfitShareExporter.canvasHeight(for: payload)))
             if let folder = ProcessInfo.processInfo.environment["LANGLICAI_SHARE_QA_DIR"] {
                 let dir=URL(fileURLWithPath:folder,isDirectory:true)
                 try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)

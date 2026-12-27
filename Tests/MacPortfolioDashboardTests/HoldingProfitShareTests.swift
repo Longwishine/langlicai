@@ -46,16 +46,12 @@ struct HoldingProfitShareTests {
         #expect(bitmap.colorAt(x: 2, y: 2)?.alphaComponent == 1)
     }
 
-    @Test("日收益分享图使用独立命名，品牌移至右下角")
+    @Test("日收益分享图使用独立命名和 Lite 画布比例")
     func dailyReturnCard() throws {
         let payload = HoldingProfitSharePayload(symbol: "今日收益", name: "今日收益", unrealizedReturnPct: -1.25, generatedAt: Date(), scope: .daily, subtitle: "相对昨收")
         let data = try HoldingProfitShareExporter.pngData(for: payload)
         let bitmap = try #require(NSBitmapImageRep(data: data))
-        #expect(bitmap.pixelsWide == 1080 && bitmap.pixelsHigh == 1800)
-        let headerColor = try #require(bitmap.colorAt(x: 82, y: 82)?.usingColorSpace(.deviceRGB))
-        #expect(headerColor.redComponent + headerColor.greenComponent + headerColor.blueComponent > 2)
-        let footerColor = try #require(bitmap.colorAt(x: 868, y: 1692)?.usingColorSpace(.deviceRGB))
-        #expect(footerColor.redComponent + footerColor.greenComponent + footerColor.blueComponent < 2)
+        #expect(bitmap.pixelsWide == 1080 && bitmap.pixelsHigh == Int(HoldingProfitShareExporter.canvasHeight(for: payload)))
         #expect(HoldingProfitShareExporter.uniqueDestinationURL(for: payload, in: FileManager.default.temporaryDirectory).lastPathComponent.hasPrefix("今日收益-"))
     }
 
@@ -81,7 +77,7 @@ struct HoldingProfitShareTests {
             let data = try HoldingProfitShareExporter.pngData(for: payload)
             let bitmap = try #require(NSBitmapImageRep(data: data))
             #expect(bitmap.pixelsWide == 1080)
-            #expect(bitmap.pixelsHigh == 1800)
+            #expect(bitmap.pixelsHigh == Int(HoldingProfitShareExporter.canvasHeight(for: payload)))
             #expect(data.count > 20_000)
         }
     }

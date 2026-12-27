@@ -67,8 +67,8 @@ enum HoldingShareLogoLibrary {
         return nil
     }
 
-    // Share cards have a light canvas. White-only transparent brand variants
-    // need dark ink, while multicolor marks and enclosed white details keep
+    // The share medallion has a light face. White-only transparent brand variants
+    // need dark ink there, while multicolor marks and enclosed white details keep
     // their original colors. Trim empty margins rather than scaling whitespace.
     static func shareReadyImage(_ source: NSImage) -> NSImage? {
         guard let original = source.cgImage(forProposedRect: nil, context: nil, hints: nil),
