@@ -17,6 +17,12 @@ enum PortfolioWeightedHistory {
             if markets.contains(.us) { return .us }
             return markets.contains(.hongKong) ? .hongKong : .chinaA
         }
+
+        var calendarMarket: TradingMarket {
+            let markets = Set(positions.map(\.market))
+            if markets.contains(.chinaA) { return .chinaA }
+            return markets.contains(.hongKong) ? .hongKong : .us
+        }
     }
 
     struct Projection: Hashable, Sendable {
@@ -61,7 +67,9 @@ enum PortfolioWeightedHistory {
         let markets = Set(input.positions.map(\.market))
         let primary = input.primaryMarket
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = MarketTradingStatus.timeZone(for: primary)
+        // K-line dates are exchange-local midnights. Grouping an Asian midnight in
+        // New York would assign its bar to the previous date, week, or month.
+        calendar.timeZone = MarketTradingStatus.timeZone(for: period.usesCalendarWindow ? input.calendarMarket : primary)
         var indexed: [Position: [Date: MarketCandleHistoryService.Candle]] = [:]
         var dates = Set<Date>()
         for position in input.positions {

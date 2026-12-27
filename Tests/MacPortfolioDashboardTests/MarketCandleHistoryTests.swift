@@ -69,6 +69,28 @@ struct MarketCandleHistoryTests {
         #expect(values.map(\.close) == [32, 34])
     }
 
+    @Test func weightedCalendarHistoryKeepsAsianAndUSBarsInTheSameTradingPeriod() throws {
+        let us = PortfolioWeightedHistory.Position(symbol: "TEST", market: .us, vendor: nil, dollarShares: 1)
+        let hk = PortfolioWeightedHistory.Position(symbol: "0700.HK", market: .hongKong, vendor: nil, dollarShares: 1)
+        let input = PortfolioWeightedHistory.Input(positions: [us, hk], cash: 5)
+        let formatter = ISO8601DateFormatter()
+        let hkMay = try #require(formatter.date(from: "2026-04-30T16:00:00Z"))
+        let hkJune = try #require(formatter.date(from: "2026-05-31T16:00:00Z"))
+        let usMay = try #require(formatter.date(from: "2026-05-01T04:00:00Z"))
+        let usJune = try #require(formatter.date(from: "2026-06-01T04:00:00Z"))
+        func candle(_ date: Date, _ price: Double) -> MarketCandleHistoryService.Candle {
+            .init(date: date, open: price, high: price, low: price, close: price)
+        }
+        let series = [us: [candle(usMay, 10), candle(usJune, 50)], hk: [candle(hkMay, 20), candle(hkJune, 100)]]
+        #expect(input.primaryMarket == .us)
+        #expect(input.calendarMarket == .hongKong)
+        for period: AssetTrendInterval in [.day, .week, .month] {
+            let rows = PortfolioWeightedHistory.combine(input, period: period, series: series)
+            #expect(rows.map(\.close) == [35, 155])
+            #expect(rows.last?.start == hkJune)
+        }
+    }
+
     @Test func shortTrendRetainsSessionStartForWindowAlignment() throws {
         let open = try #require(ISO8601DateFormatter().date(from: "2026-06-08T13:30:00Z"))
         let times = [open, open.addingTimeInterval(420)]
