@@ -158,7 +158,6 @@ struct MarketSecurityHistoryChart: View {
             }
         }
         .task(id: LoadKey(subject: subject, period: period, paused: paused, retryToken: retryToken)) {
-            guard !paused else { return }
             if loadedSubject != subject || loadedPeriod != period {
                 candles = []
                 baseline = nil
@@ -168,10 +167,12 @@ struct MarketSecurityHistoryChart: View {
                 loadedSubject = subject
                 loadedPeriod = period
             }
+            guard !paused else { return }
             selectedX = nil
             finished = false
+            let selection = period
             repeat {
-                await refresh(period)
+                await refresh(selection)
                 do { try await Task.sleep(for: .seconds(46)) } catch { return }
             } while !Task.isCancelled
         }
@@ -179,7 +180,7 @@ struct MarketSecurityHistoryChart: View {
 
     private var chart: some View {
         let xValues = coordinates(for: candles, period: period)
-        Chart {
+        return Chart {
             ForEach(Array(candles.enumerated()), id: \.offset) { index, candle in
                 let x = period.isLine ? xValues[index] : Double(index)
                 if period.isLine {
@@ -273,22 +274,16 @@ struct MarketSecurityHistoryChart: View {
         }
     }
 
-    private func yahooMarket(_ code: String) -> TradingMarket {
-        if ["gzN225", "gzKS11", "gzTWII", "gzFTSTI"].contains(code) { return .chinaA }
-        if ["ukUKX", "ftDAX30", "gzFCHI", "ftE3X", "ftFTSEMIB", "gzIBEX", "gzAEX", "gzPSI20", "ftFBMKLCI", "gzGSPTSE"].contains(code) { return .us }
-        return .us
-    }
-
     private func coordinates(for candles: [MarketCandleHistoryService.Candle], period: MarketChartPeriod) -> [Double] {
         var result: [Double] = []
         var dayOffset = 0.0
         var priorDay: Int?
         var priorPosition = 0.0
         let calendar = Calendar(identifier: .gregorian)
+        var localCalendar = calendar
+        localCalendar.timeZone = chartTimeZone
         for (index, candle) in candles.enumerated() {
             if !period.isLine { result.append(Double(index)); continue }
-            var localCalendar = calendar
-            localCalendar.timeZone = chartTimeZone
             let parts = localCalendar.dateComponents([.year, .month, .day, .hour, .minute], from: candle.date)
             let day = (parts.year ?? 0) * 10_000 + (parts.month ?? 0) * 100 + (parts.day ?? 0)
             let newDay = period == .five && priorDay != nil && day != priorDay
@@ -317,12 +312,6 @@ struct MarketSecurityHistoryChart: View {
         }
     }
 
-    private var subjectMarketFallback: TradingMarket {
-        if case .index(let code) = subject { return IndexMinuteHistoryService.tencentIndex(code)?.0 ?? yahooMarket(code) }
-        if case .stock(let symbol, _) = subject { return TradingMarket.inferred(from: symbol) }
-        return .us
-    }
-
     private var selectedIndex: Int? {
         guard let selectedX else { return nil }
         return nearestIndex(to: selectedX)
@@ -330,7 +319,7 @@ struct MarketSecurityHistoryChart: View {
 
     private func axisCoordinates(for values: [Double]) -> [Double] {
         guard !values.isEmpty else { return [] }
-        return [values[0], values[values.count / 2], values[values.count - 1]]
+        return Array(Set([values[0], values[values.count / 2], values[values.count - 1]])).sorted()
     }
 
     private func nearestIndex(to x: Double, in values: [Double]? = nil) -> Int? {
@@ -359,6 +348,7 @@ struct MarketSecurityHistoryChart: View {
         let oldAdjusted = adjusted
         do {
             try await load(selection)
+            guard !Task.isCancelled else { return }
             if candles.isEmpty, !oldCandles.isEmpty {
                 candles = oldCandles
                 baseline = oldBaseline
