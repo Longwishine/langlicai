@@ -86,17 +86,19 @@ actor MarketCandleHistoryService {
 
     func fetch(subject: Subject, period: MarketChartPeriod) async throws -> Series {
         let key = Key(subject: subject, period: period)
-        if let (date, history) = cache[key], Date().timeIntervalSince(date) < 120 { return history }
+        if let (date, history) = cache[key], Date().timeIntervalSince(date) < 45 { return history }
         let feed: MarketFeed = if case .index = subject { .indexChart } else { .kline }
         let history = try await MarketFeedActivity.track(
             feed, hasData: { !$0.candles.isEmpty }, sourceTime: { $0.candles.last?.date }
         ) {
             try await Self.load(subject: subject, period: period)
         }
-        if cache.count >= 150, let oldest = cache.min(by: { $0.value.0 < $1.value.0 }) {
-            cache.removeValue(forKey: oldest.key)
+        if !history.candles.isEmpty {
+            if cache.count >= 150, let oldest = cache.min(by: { $0.value.0 < $1.value.0 }) {
+                cache.removeValue(forKey: oldest.key)
+            }
+            cache[key] = (Date(), history)
         }
-        cache[key] = (Date(), history)
         return history
     }
 
@@ -113,50 +115,55 @@ actor MarketCandleHistoryService {
 
         let market: TradingMarket
         let isIndex: Bool
-        let codes: [String]
+        let code: String
         switch subject {
         case .stock(let symbol, let vendor):
             guard symbol.range(of: #"^[A-Z0-9][A-Z0-9.-]{0,19}$"#, options: .regularExpression) != nil
             else { throw URLError(.badURL) }
             market = TradingMarket.inferred(from: symbol)
             isIndex = false
-            let base = TencentQuoteService.tencentCode(for: symbol)
-            if market == .us, let vendor, ["OQ", "N", "AM"].contains(where: { vendor == "\(symbol).\($0)" }) {
-                codes = ["us" + vendor, base]
+            if market == .us {
+                let hint = validUSVendor(vendor, symbol: symbol)
+                if let hint {
+                    code = "us" + hint
+                } else {
+                    let quotes = try await TencentQuoteService().fetch(symbols: [symbol])
+                    try Task.checkCancellation()
+                    let rawCode = quotes.first(where: { $0.symbol == symbol })?.vendorSymbol
+                    guard let verified = validUSVendor(rawCode, symbol: symbol) else {
+                        throw URLError(.cannotParseResponse)
+                    }
+                    code = "us" + verified
+                }
             } else {
-                codes = [base]
+                code = TencentQuoteService.tencentCode(for: symbol)
             }
-        case .index(let code):
-            guard let (venue, _, vendor) = IndexMinuteHistoryService.tencentIndex(code) else { throw URLError(.badURL) }
+        case .index(let index):
+            guard let (venue, _, vendor) = IndexMinuteHistoryService.tencentIndex(index) else { throw URLError(.badURL) }
             market = venue
             isIndex = true
-            codes = [vendor]
+            code = vendor
         }
 
-        var lastError: Error?
-        for code in codes {
-            try Task.checkCancellation()
-            var url: URLComponents
-            let query: String
-            if period.isMinute {
-                url = URLComponents(string: "https://ifzq.gtimg.cn/appstock/app/kline/mkline")!
-                query = "\(code),\(period.rawValue),,120"
-            } else {
-                let path = isIndex ? "kline/kline" : market == .us ? "usfqkline/get" : "fqkline/get"
-                url = URLComponents(string: "https://web.ifzq.gtimg.cn/appstock/app/\(path)")!
-                query = "\(code),\(period.rawValue),,,120" + (isIndex ? "" : ",qfq")
-            }
-            url.queryItems = [URLQueryItem(name: "param", value: query)]
-            do {
-                let data = try await request(url.url)
-                let history = try parseTencent(data, code: code, market: market, period: period, now: .now)
-                if !history.candles.isEmpty { return history }
-            } catch {
-                lastError = error
-            }
+        try Task.checkCancellation()
+        var url: URLComponents
+        let query: String
+        if period.isMinute {
+            url = URLComponents(string: "https://ifzq.gtimg.cn/appstock/app/kline/mkline")!
+            query = "\(code),\(period.rawValue),,120"
+        } else {
+            let path = isIndex ? "kline/kline" : market == .us ? "usfqkline/get" : "fqkline/get"
+            url = URLComponents(string: "https://web.ifzq.gtimg.cn/appstock/app/\(path)")!
+            query = "\(code),\(period.rawValue),,,120" + (isIndex ? "" : ",qfq")
         }
-        if let lastError { throw lastError }
-        return Series(candles: [], source: "腾讯行情", adjusted: false)
+        url.queryItems = [URLQueryItem(name: "param", value: query)]
+        let data = try await request(url.url)
+        return try parseTencent(data, code: code, market: market, period: period, now: .now)
+    }
+
+    static func validUSVendor(_ vendor: String?, symbol: String) -> String? {
+        guard let vendor, ["OQ", "N", "AM"].contains(where: { vendor == "\(symbol).\($0)" }) else { return nil }
+        return vendor
     }
 
     static func parseTencent(_ data: Data, code: String, market: TradingMarket, period: MarketChartPeriod, now: Date) throws -> Series {

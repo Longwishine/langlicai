@@ -3,6 +3,13 @@ import Testing
 @testable import MacPortfolioDashboard
 
 struct MarketCandleHistoryTests {
+    @Test func requiresExchangeQualifiedUSTickerFromTheSameSymbol() {
+        #expect(MarketCandleHistoryService.validUSVendor("TEST.OQ", symbol: "TEST") == "TEST.OQ")
+        #expect(MarketCandleHistoryService.validUSVendor("TEST.N", symbol: "TEST") == "TEST.N")
+        #expect(MarketCandleHistoryService.validUSVendor("TEST", symbol: "TEST") == nil)
+        #expect(MarketCandleHistoryService.validUSVendor("DEMO.OQ", symbol: "TEST") == nil)
+    }
+
     @Test func tencentRequiresMatchingSymbolAndValidCandle() throws {
         let bytes = Data("""
             {"code":0,"data":{"usTEST":{"qfqday":[

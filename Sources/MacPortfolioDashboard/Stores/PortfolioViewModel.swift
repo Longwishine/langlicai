@@ -686,9 +686,7 @@ final class PortfolioViewModel {
         var costUSD = cashUSD
         for holding in holdings where holding.shares > 0 {
             guard let rate = overviewUSDRate(for: holding.currency, at: now) else { return nil }
-            let vendor = quotes[holding.code]?.vendorSymbol.flatMap { value in
-                ["OQ", "N", "AM"].contains { value == "\(holding.code).\($0)" } ? value : nil
-            }
+            let vendor = MarketCandleHistoryService.validUSVendor(quotes[holding.code]?.vendorSymbol, symbol: holding.code)
             let dollarShares = holding.shares / rate
             guard dollarShares.isFinite, dollarShares > 0 else { return nil }
             positions.append(.init(symbol: holding.code, market: holding.market, vendor: vendor, dollarShares: dollarShares))
