@@ -43,6 +43,16 @@ enum MarketTradingStatus {
         "2026-09-25",
         "2026-10-01", "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07"
     ]
+    // Lite's 2027 mainland schedule is provisional and should yield to later exchange notices.
+    private static let chinaAHolidays2027: Set<String> = [
+        "2027-01-01",
+        "2027-02-05", "2027-02-08", "2027-02-09", "2027-02-10", "2027-02-11", "2027-02-12",
+        "2027-04-05",
+        "2027-05-03", "2027-05-04", "2027-05-05",
+        "2027-06-09",
+        "2027-09-15",
+        "2027-10-01", "2027-10-04", "2027-10-05", "2027-10-06", "2027-10-07"
+    ]
 
     // SEHK 2026 securities-market holiday and half-day schedules.
     private static let hongKongHolidays2026: Set<String> = [
@@ -57,6 +67,22 @@ enum MarketTradingStatus {
     ]
     private static let hongKongHalfDays2026: Set<String> = [
         "2026-02-16", "2026-12-24", "2026-12-31"
+    ]
+    // HKEX circular CT/077/26, securities-market holidays and half-days.
+    private static let hongKongHolidays2027: Set<String> = [
+        "2027-01-01",
+        "2027-02-08", "2027-02-09",
+        "2027-03-26", "2027-03-29",
+        "2027-04-05",
+        "2027-05-13",
+        "2027-06-09",
+        "2027-07-01",
+        "2027-09-16",
+        "2027-10-01", "2027-10-08",
+        "2027-12-27"
+    ]
+    private static let hongKongHalfDays2027: Set<String> = [
+        "2027-02-05", "2027-12-24", "2027-12-31"
     ]
 
     static func phase(for market: TradingMarket, at date: Date = Date()) -> MarketTradingPhase {
@@ -82,12 +108,17 @@ enum MarketTradingStatus {
             return USMarketCalendar.isTradingDay(date)
         case .chinaA:
             let calendar = marketCalendar(timeZone: shanghaiTimeZone)
+            let key = dayKey(for: date, calendar: calendar)
+            let holidays = calendar.component(.year, from: date) == 2027 ? chinaAHolidays2027 : chinaAHolidays2026
             return isWeekday(date, calendar: calendar)
-                && !chinaAHolidays2026.contains(dayKey(for: date, calendar: calendar))
+                && !holidays.contains(key)
         case .hongKong:
             let calendar = marketCalendar(timeZone: hongKongTimeZone)
+            let key = dayKey(for: date, calendar: calendar)
+            let year = calendar.component(.year, from: date)
+            let holidays = year == 2027 ? hongKongHolidays2027 : hongKongHolidays2026
             return isWeekday(date, calendar: calendar)
-                && !hongKongHolidays2026.contains(dayKey(for: date, calendar: calendar))
+                && !holidays.contains(key)
         }
     }
 
@@ -99,7 +130,7 @@ enum MarketTradingStatus {
             return 15 * 60
         case .hongKong:
             let key = dayKey(for: date, calendar: marketCalendar(timeZone: hongKongTimeZone))
-            return hongKongHalfDays2026.contains(key) ? 12 * 60 + 10 : 16 * 60 + 10
+            return (hongKongHalfDays2026.union(hongKongHalfDays2027).contains(key)) ? 12 * 60 + 10 : 16 * 60 + 10
         }
     }
 

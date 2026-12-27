@@ -109,6 +109,22 @@ struct MarketTradingStatusTests {
         #expect(phase(.hongKong, 2026, 7, 1, 10, 0, "Asia/Hong_Kong") == .closed)
     }
 
+    @Test("中国与香港 2027 年交易日和港股半日市跟随最新日历")
+    func classifies2027ChinaAndHongKongSessions() {
+        #expect(phase(.chinaA, 2027, 2, 4, 10, 0, "Asia/Shanghai") == .regular)
+        #expect(phase(.chinaA, 2027, 2, 5, 10, 0, "Asia/Shanghai") == .closed)
+        #expect(phase(.chinaA, 2027, 2, 8, 10, 0, "Asia/Shanghai") == .closed)
+        #expect(phase(.chinaA, 2027, 2, 18, 10, 0, "Asia/Shanghai") == .regular)
+
+        #expect(phase(.hongKong, 2027, 2, 5, 12, 9, "Asia/Hong_Kong") == .regular)
+        #expect(phase(.hongKong, 2027, 2, 5, 12, 10, "Asia/Hong_Kong") == .closed)
+        #expect(phase(.hongKong, 2027, 2, 8, 10, 0, "Asia/Hong_Kong") == .closed)
+        #expect(phase(.hongKong, 2027, 2, 10, 10, 0, "Asia/Hong_Kong") == .regular)
+        #expect(MarketTradingStatus.regularCloseMinutes(
+            for: .hongKong, on: date(2027, 12, 24, 10, 0, "Asia/Hong_Kong")
+        ) == 12 * 60 + 10)
+    }
+
     @Test("夜盘时给出盘前切换倒计时节点")
     func resolvesNextOpeningAfterUSMarketClose() {
         let now = date(2026, 6, 15, 21, 0, "America/New_York")
