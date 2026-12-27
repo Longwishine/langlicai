@@ -72,7 +72,7 @@ struct RealizedReturnsCard: View {
     }
 
     private func summary(_ performance: PortfolioRealizedPerformance) -> some View {
-        let displayFXAvailable = viewModel.currency == .usd
+        let displayFXAvailable = performance.amountCurrency == viewModel.currency
             || viewModel.confirmedUSDRate(for: viewModel.currency, at: Date()) != nil
         let amountsComplete = performance.unavailableCount == 0 && displayFXAvailable
         VStack(alignment: .leading, spacing: 10) {
@@ -94,7 +94,7 @@ struct RealizedReturnsCard: View {
                 }
             }
             HStack(spacing: 10) {
-                amountText(amountsComplete ? performance.preciseNetAmount : nil)
+                amountText(amountsComplete ? performance.preciseNetAmount : nil, currency: performance.amountCurrency)
                     .font(.system(size: 27, weight: .semibold).monospacedDigit())
                 Spacer(minLength: 0)
                 detailsButton(count: performance.saleCount)
@@ -157,18 +157,21 @@ struct RealizedReturnsCard: View {
     private func gainMetric(_ performance: PortfolioRealizedPerformance, complete: Bool) -> some View {
         metric(
             "盈利", amount: performance.preciseGainAmount,
-            count: performance.profitableCount, tint: tint(1), complete: complete
+            count: performance.profitableCount, tint: tint(1), complete: complete,
+            currency: performance.amountCurrency
         )
     }
 
     private func lossMetric(_ performance: PortfolioRealizedPerformance, complete: Bool) -> some View {
         metric(
             "亏损", amount: -performance.preciseLossAmount,
-            count: performance.losingCount, tint: tint(-1), complete: complete
+            count: performance.losingCount, tint: tint(-1), complete: complete,
+            currency: performance.amountCurrency
         )
     }
 
-    private func metric(_ title: String, amount: Decimal, count: Int, tint: Color, complete: Bool) -> some View {
+    private func metric(_ title: String, amount: Decimal, count: Int, tint: Color, complete: Bool,
+                        currency: Currency) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Circle().fill(tint).frame(width: 6, height: 6)
@@ -179,7 +182,7 @@ struct RealizedReturnsCard: View {
             .font(.caption2)
             .lineLimit(1)
 
-            amountText(complete ? amount : nil)
+            amountText(complete ? amount : nil, currency: currency)
                 .font(.system(size: 16, weight: .semibold).monospacedDigit())
         }
         .padding(.horizontal, 11)
@@ -189,19 +192,14 @@ struct RealizedReturnsCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func amountText(_ amount: Decimal?) -> some View {
+    private func amountText(_ amount: Decimal?, currency: Currency) -> some View {
         guard let amount, PortfolioDecimal.double(amount).isFinite else {
             return Text("—")
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.64)
         }
-        guard let text = viewModel.displayPreciseAmount(amount, signed: true) else {
-            return Text("—")
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.64)
-        }
+        let text = viewModel.displayPreciseNativeAmount(amount, currency: currency, signed: true)
         let displayed = PortfolioDecimal.double(amount)
         return Text(text)
             .foregroundStyle(displayed == 0 ? .primary : tint(displayed))

@@ -134,8 +134,29 @@ struct PortfolioRealizedPerformanceTests {
                 Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0, changePct: 0,
                       changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: fxTime)
             ])
-            #expect(abs(model.realizedPerformance().netAmount - 9) < 0.000_001)
+            #expect(abs(model.realizedPerformance().netAmount - 31.5) < 0.000_001)
             #expect(model.realizedSaleDetails == sales)
+        }
+    }
+
+    @Test("显示币种与全部卖出币种相同时无需依赖外汇报价")
+    func sameCurrencyRealizedSummaryDoesNotRequireFX() throws {
+        try withModel { model in
+            model.currency = .cny
+            #expect(model.addTransaction(kind: .buy, symbol: "600111", name: "北方稀土",
+                                          shares: 1, price: 110, amount: 110, currency: .cny))
+            #expect(model.addTransaction(kind: .sell, symbol: "600111", name: "北方稀土",
+                                          shares: 1, price: 117, amount: 117, currency: .cny))
+
+            let performance = model.realizedPerformance()
+            #expect(performance.amountCurrency == .cny)
+            #expect(performance.unavailableCount == 0)
+            #expect(performance.saleCount == 1)
+            #expect(performance.preciseNetAmount == 7)
+            #expect(model.displayPreciseNativeAmount(performance.preciseNetAmount,
+                                                     currency: performance.amountCurrency, signed: true) ==
+                    model.displayPreciseNativeAmount(7, currency: .cny, signed: true))
+            #expect(RealizedReturnShareSnapshot.summary(performance, countUnit: "笔", viewModel: model) != nil)
         }
     }
 

@@ -27,13 +27,16 @@ struct WatchlistShareSnapshot {
     let marketColors: MarketColorScheme
 
     @MainActor
-    init(items: [TrackedSecurity], scope: String, mode: WatchlistShareMode, viewModel: PortfolioViewModel) {
+    init(items: [TrackedSecurity], scope: String, mode: WatchlistShareMode, viewModel: PortfolioViewModel,
+         regularSessionOnlySymbols: Set<String> = []) {
         self.scope = scope
         self.mode = mode
         marketColors = viewModel.marketColorScheme
         let heldSymbols = Set(viewModel.holdings.filter { $0.shares > 0 }.map(\.code))
         rows = items.map { item in
-            let quote = viewModel.displayQuote(for: item.symbol)
+            let quote = viewModel.watchlistQuote(
+                for: item.symbol, regularSessionOnly: regularSessionOnlySymbols.contains(item.symbol)
+            )
             let basis = viewModel.watchlistBasis(for: item)
             let reference = viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
             let rate: Double?
@@ -153,6 +156,7 @@ struct WatchlistShareMenu: View {
     let items: [TrackedSecurity]
     let scope: String
     var viewModel: PortfolioViewModel
+    var regularSessionOnlySymbols: Set<String> = []
     @Environment(\.colorScheme) private var colorScheme
     @State private var copied = false
     @State private var error: String?
@@ -162,7 +166,9 @@ struct WatchlistShareMenu: View {
             ForEach(WatchlistShareMode.allCases) { mode in
                 Button(mode.rawValue) {
                     do {
-                        let snapshot = WatchlistShareSnapshot(items: items, scope: scope, mode: mode, viewModel: viewModel)
+                        let snapshot = WatchlistShareSnapshot(items: items, scope: scope, mode: mode,
+                                                              viewModel: viewModel,
+                                                              regularSessionOnlySymbols: regularSessionOnlySymbols)
                         try ShareClipboard.copyPNG(snapshot.pngData(colorScheme: colorScheme))
                         copied = true
                     } catch let failure {

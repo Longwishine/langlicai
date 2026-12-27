@@ -499,6 +499,8 @@ struct PortfolioHoldingShareValuation {
 }
 
 struct PortfolioRealizedPerformance: Equatable {
+    // Realized amount fields are normalized to this currency at calculation time.
+    var amountCurrency: Currency = .usd
     var gainAmount: Double = 0
     var lossAmount: Double = 0
     var preciseGainAmount: Decimal = .zero
@@ -516,8 +518,10 @@ struct PortfolioRealizedPerformance: Equatable {
         flatCount: Int = 0,
         unavailableCount: Int = 0,
         preciseGainAmount: Decimal? = nil,
-        preciseLossAmount: Decimal? = nil
+        preciseLossAmount: Decimal? = nil,
+        amountCurrency: Currency = .usd
     ) {
+        self.amountCurrency = amountCurrency
         self.preciseGainAmount = preciseGainAmount ?? PortfolioDecimal.fromDouble(gainAmount) ?? .zero
         self.preciseLossAmount = preciseLossAmount ?? PortfolioDecimal.fromDouble(lossAmount) ?? .zero
         self.gainAmount = PortfolioDecimal.double(self.preciseGainAmount)

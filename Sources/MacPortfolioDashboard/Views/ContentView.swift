@@ -5766,7 +5766,8 @@ private struct TencentSymbolSearchCard: View {
                 .buttonStyle(.bordered)
                 .help(compact ? "切换至详情卡片" : "切换至紧凑列表")
                 .accessibilityLabel(compact ? "切换至详情卡片" : "切换至紧凑列表")
-                WatchlistShareMenu(items: displayedItems, scope: holdingFilter.rawValue, viewModel: viewModel)
+                WatchlistShareMenu(items: displayedItems, scope: holdingFilter.rawValue, viewModel: viewModel,
+                                   regularSessionOnlySymbols: regularSessionOnlySymbols)
             }
 
             if !isCollapsed {
@@ -5998,7 +5999,8 @@ private struct TencentSymbolSearchCard: View {
             Button(item.isFavorite ? "取消星标" : "星标收藏") { viewModel.toggleTrackedSecurityFavorite(item.symbol) }
             Button("从自选中删除", role: .destructive) { _ = viewModel.removeTrackedSecurity(item.symbol) }
                 .disabled(item.isFavorite)
-            WatchlistShareMenu(items: [item], scope: held ? "持仓" : "未持仓", viewModel: viewModel)
+            WatchlistShareMenu(items: [item], scope: held ? "持仓" : "未持仓", viewModel: viewModel,
+                               regularSessionOnlySymbols: regularSessionOnlySymbols)
         }
     }
 

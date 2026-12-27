@@ -131,6 +131,38 @@ struct QuoteChangeMeasurementTests {
         ))
     }
 
+    @Test("自选分享沿用行内的常规时段选择")
+    @MainActor
+    func watchlistShareUsesSelectedSessionQuote() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-06-15T15:00:00Z")!
+        let suite = "WatchlistShareSession.\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        preferences.set(true, forKey: PortfolioViewModel.systemRecommendationsSeededKey)
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let snapshot = PortfolioSnapshot(cash: 0, holdings: [], historyDates: [], priceHistory: [:],
+                                         indices: [], etfExposures: [], usdCnyRate: 7, dataDate: "2026-06-15")
+        let model = PortfolioViewModel(snapshot: snapshot,
+                                       storageDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(suite),
+                                       preferences: preferences)
+        model.quoteRefreshNow = { now }
+        model.quotes["AAPL"] = Quote(
+            symbol: "AAPL", name: "Apple", price: 110, change: 10, changePct: 10,
+            changeBasis: .regularClose, sector: "Technology", source: "测试盘后", sourceTime: now,
+            sessionPhase: .postmarket, regularSessionPrice: 100,
+            regularSessionChange: 5, regularSessionChangePct: 5
+        )
+        let item = TrackedSecurity(symbol: "AAPL", name: "Apple", market: .us, instrumentKind: .stock,
+                                   addedAt: now, addedBasis: WatchlistAddedBasis(price: 90, date: now, isDailyLow: false))
+
+        let selectedQuote = WatchlistShareSnapshot(items: [item], scope: "全部", mode: .latest, viewModel: model)
+        let regularQuote = WatchlistShareSnapshot(items: [item], scope: "全部", mode: .latest, viewModel: model,
+                                                  regularSessionOnlySymbols: ["AAPL"])
+        #expect(selectedQuote.rows.first?.rate == 10)
+        #expect(regularQuote.rows.first?.rate == 5)
+        #expect(selectedQuote.rows.first?.current == "$110.00")
+        #expect(regularQuote.rows.first?.current == "$100.00")
+    }
+
     @Test("盘后与周末选择报价不替代图表的常规昨收参考")
     func selectedExtendedQuoteDoesNotReplaceRegularChartReference() throws {
         let date = Date(timeIntervalSince1970: 1_784_111_400)

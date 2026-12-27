@@ -20,7 +20,8 @@ struct RealizedReturnShareSnapshot {
         guard performance.calculatedSaleCount > 0 else { return nil }
         if viewModel.shareCardsShowAmounts {
             guard performance.unavailableCount == 0,
-                  viewModel.currency == .usd || viewModel.confirmedUSDRate(for: viewModel.currency, at: Date()) != nil else { return nil }
+                  viewModel.currency == performance.amountCurrency
+                    || viewModel.confirmedUSDRate(for: viewModel.currency, at: Date()) != nil else { return nil }
         }
         var metrics = [
             Metric(title: "胜率", value: (performance.winRate ?? 0).formatted(.percent.precision(.fractionLength(2)))),
@@ -34,9 +35,9 @@ struct RealizedReturnShareSnapshot {
             metrics.append(Metric(title: "待核算\(countUnit)数", value: performance.unavailableCount.formatted()))
         }
         if viewModel.shareCardsShowAmounts {
-            let preciseNetAmount = viewModel.displayPreciseAmount(performance.preciseNetAmount) ?? "待核算"
-            let preciseGainAmount = viewModel.displayPreciseAmount(performance.preciseGainAmount) ?? "待核算"
-            let preciseLossAmount = viewModel.displayPreciseAmount(-performance.preciseLossAmount) ?? "待核算"
+            let preciseNetAmount = viewModel.displayPreciseNativeAmount(performance.preciseNetAmount, currency: performance.amountCurrency, signed: true)
+            let preciseGainAmount = viewModel.displayPreciseNativeAmount(performance.preciseGainAmount, currency: performance.amountCurrency, signed: true)
+            let preciseLossAmount = viewModel.displayPreciseNativeAmount(-performance.preciseLossAmount, currency: performance.amountCurrency, signed: true)
             metrics += [
                 Metric(title: "累计净盈亏", value: preciseNetAmount),
                 Metric(title: "盈利金额", value: preciseGainAmount),

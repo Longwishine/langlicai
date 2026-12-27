@@ -933,20 +933,30 @@ final class PortfolioViewModel {
         } else {
             source = realizedSalesByCurrency
         }
-        var result = PortfolioRealizedPerformance()
+        var result = PortfolioRealizedPerformance(amountCurrency: currency)
         let now = quoteRefreshNow()
         for currency in Currency.allCases {
             guard let sales = source[currency] else { continue }
-            guard let rate = confirmedUSDRate(for: currency, at: now) else {
+            let multiplier: Decimal
+            if currency == self.currency {
+                multiplier = .one
+            } else {
+                guard let sourceRate = confirmedUSDRate(for: currency, at: now),
+                      let displayRate = confirmedUSDRate(for: self.currency, at: now),
+                      let preciseSourceRate = PortfolioDecimal.fromDouble(sourceRate),
+                      let preciseDisplayRate = PortfolioDecimal.fromDouble(displayRate),
+                      preciseSourceRate > .zero, preciseDisplayRate > .zero else {
+                    result.unavailableCount += sales.saleCount
+                    continue
+                }
+                multiplier = preciseDisplayRate / preciseSourceRate
+            }
+            guard PortfolioDecimal.isFinite(multiplier), multiplier > .zero else {
                 result.unavailableCount += sales.saleCount
                 continue
             }
-            guard let preciseRate = PortfolioDecimal.fromDouble(rate), preciseRate > 0 else {
-                result.unavailableCount += sales.saleCount
-                continue
-            }
-            result.preciseGainAmount += sales.preciseGainAmount / preciseRate
-            result.preciseLossAmount += sales.preciseLossAmount / preciseRate
+            result.preciseGainAmount += sales.preciseGainAmount * multiplier
+            result.preciseLossAmount += sales.preciseLossAmount * multiplier
             result.gainAmount = PortfolioDecimal.double(result.preciseGainAmount)
             result.lossAmount = PortfolioDecimal.double(result.preciseLossAmount)
             result.profitableCount += sales.profitableCount
