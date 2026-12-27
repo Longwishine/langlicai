@@ -29,14 +29,16 @@ enum StockTokenCatalog {
         ["000063", "300760", "000338", "000977", "002594"]
     ]
     static let hkRows: [[String]] = [
-        ["HK00700", "HK01398", "HK02015", "HK01299", "HK00688", "HK03968", "HK09999", "HK00941", "HK03988", "HK02513", "HK03931"],
-        ["HK09988", "HK00005", "HK09866", "HK02020", "HK02359", "HK01810", "HK00939", "HK01288", "HK02388", "HK00100", "HK00981"],
-        ["HK03690", "HK01024", "HK09868", "HK00883", "HK00016", "HK00175", "HK02888", "HK02628", "HK09961", "HK00020", "HK09660"],
-        ["HK02318", "HK00388", "HK02331", "HK01093", "HK01919", "HK09888", "HK01211", "HK00857", "HK09618", "HK03750", "HK06082"]
+        ["HK00700", "HK01398", "HK02015", "HK01299", "HK00688", "HK03968"],
+        ["HK09988", "HK00005", "HK09866", "HK02020", "HK02359", "HK01810"],
+        ["HK03690", "HK01024", "HK09868", "HK00883", "HK00175", "HK02628"],
+        ["HK02318", "HK00388", "HK02331", "HK01093", "HK01919", "HK01211"]
     ]
 
-    static let aShareRows: [[String]] = balancedRows(shRows.flatMap { $0 } + szRows.flatMap { $0 })
-    static let chinaRows: [[String]] = balancedRows(aShareRows.flatMap { $0 } + hkRows.flatMap { $0 })
+    static let aShareRows: [[String]] = shRows
+    // Keep the wider Mac profile universe for search and AI recognition while
+    // the visible market token stages use Lite's exact Shanghai/HK pool.
+    static let chinaRows: [[String]] = balancedRows(shRows.flatMap { $0 } + szRows.flatMap { $0 } + hkRows.flatMap { $0 })
     static let mixedRows: [[String]] = balancedRows(usRows.flatMap { $0 } + chinaRows.flatMap { $0 })
 
     static func rows(for market: TradingMarket) -> [[String]] {
@@ -48,6 +50,10 @@ enum StockTokenCatalog {
         case .us:
             return usRows
         }
+    }
+
+    static func randomizedRows(for market: TradingMarket) -> [[String]] {
+        balancedRows(rows(for: market).flatMap { $0 }.shuffled())
     }
 
     private static func loadUSRows() -> [[String]] {

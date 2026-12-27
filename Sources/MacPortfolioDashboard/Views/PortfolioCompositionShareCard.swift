@@ -161,7 +161,8 @@ struct PortfolioCompositionShareCard: View {
                     .frame(width: 880, height: 208).rotationEffect(.degrees(-4)).position(x: geometry.size.width / 2, y: 228)
                 ForEach(placements) { placement in
                     VStack(spacing: 8) {
-                        CompositionShareCoin(symbol: placement.card.symbol, size: placement.size)
+                        CompositionShareCoin(symbol: placement.card.symbol, size: placement.size,
+                                             tilt: [-4, -9, 8, -14, 13][placement.index])
                         Text(PortfolioStatusBarStyle.signedPercent(placement.card.unrealizedReturnPct))
                             .font(.system(size: placement.index == 0 ? 22 : 19, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundStyle(placement.card.unrealizedReturnPct < 0 ? loss : gain)
@@ -271,8 +272,7 @@ struct PortfolioCompositionShareCard: View {
                     } else {
                         segments = weighted.map { (Optional($0.0), $0.1) }
                     }
-                    let waitWidth = missingCount > 0
-                        ? min(90, max(30, size.width * CGFloat(missingCount) / CGFloat(max(payload.cards.count, 1)))) : 0
+                    let waitWidth = missingCount > 0 ? max(36, size.width * 0.06) : 0
                     let gaps = CGFloat(max(0, segments.count - 1)) * 5 + (missingCount > 0 ? 5 : 0)
                     let available = max(0, size.width - gaps - waitWidth)
                     var x: CGFloat = 0
@@ -296,12 +296,11 @@ struct PortfolioCompositionShareCard: View {
                         x += width + 5
                     }
                     if missingCount > 0 {
-                        context.fill(Path(roundedRect: CGRect(x: size.width - waitWidth, y: 0, width: waitWidth, height: size.height), cornerRadius: 7), with: .color(muted.opacity(0.30)))
                         var hatch = Path()
-                        stride(from: size.width - waitWidth, to: size.width, by: 9).forEach { x in
-                            hatch.move(to: CGPoint(x: x, y: size.height)); hatch.addLine(to: CGPoint(x: x + size.height, y: 0))
-                        }
-                        context.stroke(hatch, with: .color(muted.opacity(0.50)), lineWidth: 1)
+                        hatch.move(to: CGPoint(x: size.width - waitWidth, y: size.height / 2))
+                        hatch.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                        context.stroke(hatch, with: .color(muted.opacity(0.75)),
+                                       style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [7, 6]))
                     }
                 }
             }
@@ -440,10 +439,16 @@ struct PortfolioCompositionShareCard: View {
 private struct CompositionShareCoin: View {
     let symbol: String
     let size: CGFloat
+    var tilt: Double = -22
 
     var body: some View {
         ZStack {
-            Circle().fill(LinearGradient(colors: [Color(red: 0.82, green: 0.72, blue: 0.55), Color(red: 0.42, green: 0.32, blue: 0.20)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            Ellipse().fill(Color.black.opacity(0.18)).frame(width: size * 1.04, height: size * 0.28)
+                .blur(radius: max(3, size * 0.045)).offset(y: size * 0.16)
+            Circle().fill(LinearGradient(colors: [Color(red: 0.50, green: 0.42, blue: 0.34), Color(red: 0.88, green: 0.80, blue: 0.70), Color(red: 0.48, green: 0.39, blue: 0.31)], startPoint: .leading, endPoint: .trailing))
+                .offset(y: size * 0.035)
+            Circle().fill(AngularGradient(colors: [Color(red: 0.70, green: 0.60, blue: 0.49), Color(red: 0.94, green: 0.87, blue: 0.78), Color(red: 0.60, green: 0.49, blue: 0.38), Color(red: 0.92, green: 0.84, blue: 0.74), Color(red: 0.70, green: 0.60, blue: 0.49)], center: .center))
+            Circle().stroke(Color(red: 0.36, green: 0.29, blue: 0.22).opacity(0.32), lineWidth: max(1, size * 0.012)).padding(size * 0.022)
             Circle().fill(RadialGradient(colors: [.white, Color(red: 0.95, green: 0.93, blue: 0.89)], center: .topLeading, startRadius: 1, endRadius: size * 0.8)).padding(size * 0.075)
             if let artwork = HoldingShareLogoLibrary.artwork(for: symbol) {
                 Image(nsImage: artwork.image).resizable().interpolation(.high).scaledToFit().padding(size * 0.17).clipShape(Circle())
@@ -455,5 +460,7 @@ private struct CompositionShareCoin: View {
         .clipShape(Circle())
         .overlay(Circle().stroke(Color.white.opacity(0.65), lineWidth: max(1, size * 0.008)))
         .shadow(color: .black.opacity(0.18), radius: max(3, size * 0.045), x: 0, y: max(2, size * 0.025))
+        .scaleEffect(x: 1, y: 0.88)
+        .rotationEffect(.degrees(tilt))
     }
 }

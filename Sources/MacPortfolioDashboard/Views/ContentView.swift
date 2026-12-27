@@ -6512,19 +6512,16 @@ private struct GreetingCard: View {
 private struct StockTokenStage: View {
     var viewModel: PortfolioViewModel
     @State private var activeSelection: StockTokenStageSelection?
-
-    private var rows: [[String]] {
-        StockTokenCatalog.rows(for: viewModel.trackedSecuritiesMarket)
-    }
+    @State private var rows = StockTokenCatalog.randomizedRows(for: .us)
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             ForEach(rows.indices, id: \.self) { index in
                 StockTokenRow(
                     symbols: rows[index],
                     rowIndex: index,
                     reverse: index % 2 == 1,
-                    duration: rowDuration(rowIndex: index, symbolCount: rows[index].count),
+                    duration: rowDuration(symbolCount: rows[index].count),
                     viewModel: viewModel,
                     activePopoverTarget: activePopoverBinding(for: index)
                 )
@@ -6532,16 +6529,17 @@ private struct StockTokenStage: View {
             }
         }
         .padding(.vertical, 8)
-        .onChange(of: viewModel.trackedSecuritiesMarket) { _, _ in
+        .onAppear {
+            rows = StockTokenCatalog.randomizedRows(for: viewModel.trackedSecuritiesMarket)
+        }
+        .onChange(of: viewModel.trackedSecuritiesMarket) { _, market in
+            rows = StockTokenCatalog.randomizedRows(for: market)
             activeSelection = nil
         }
     }
 
-    private func rowDuration(rowIndex: Int, symbolCount: Int) -> TimeInterval {
-        let baseDurations = [68.0, 74.0, 70.0, 78.0]
-        let baseCount = max(1, StockTokenCatalog.usBaselineRowCounts[rowIndex % StockTokenCatalog.usBaselineRowCounts.count])
-        let currentCount = max(1, symbolCount)
-        return baseDurations[rowIndex % baseDurations.count] * Double(currentCount) / Double(baseCount)
+    private func rowDuration(symbolCount: Int) -> TimeInterval {
+        Double(max(1, symbolCount)) * 5
     }
 
     private func activePopoverBinding(for rowIndex: Int) -> Binding<StockTokenHoverTarget?> {
@@ -6575,7 +6573,7 @@ private struct StockTokenRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let contentWidth = CGFloat(symbols.count) * 88
+        let contentWidth = CGFloat(symbols.count) * 74
 
         ZStack {
             TimelineView(.animation(
@@ -6599,7 +6597,7 @@ private struct StockTokenRow: View {
                     ZStack(alignment: .topLeading) {
                         HStack(spacing: 0) {
                             ForEach(0..<tileCount, id: \.self) { tile in
-                                HStack(spacing: 14) {
+                                HStack(spacing: 0) {
                                     ForEach(symbols.indices, id: \.self) { index in
                                         let target = StockTokenHoverTarget(
                                             symbol: symbols[index],
@@ -6636,7 +6634,7 @@ private struct StockTokenRow: View {
                 }
             }
         }
-        .frame(height: 76)
+        .frame(height: 70)
         .contentShape(Rectangle())
         .onChange(of: activePopoverTarget) { oldTarget, newTarget in
             let wasPaused = hoveredTargetID != nil || oldTarget != nil
@@ -6850,6 +6848,8 @@ private struct StockTokenArtwork: View {
             ZStack {
                 if symbol == "ANT" {
                     AntPoolArtwork()
+                } else if symbol == "SPACEX" || symbol == "SPCX" {
+                    SpaceXTokenMark()
                 } else if let artwork = HoldingShareLogoLibrary.artwork(for: symbol) {
                     Circle().fill(Color.white)
                     Image(nsImage: artwork.image)
@@ -6864,7 +6864,7 @@ private struct StockTokenArtwork: View {
                         .foregroundStyle(.primary)
                 }
             }
-        .frame(width: 68, height: 68)
+        .frame(width: 54, height: 54)
         .clipShape(Circle())
         .overlay(
             Circle()
@@ -6872,7 +6872,40 @@ private struct StockTokenArtwork: View {
         )
         .shadow(color: isHovered ? .cyan.opacity(0.20) : .black.opacity(0.30), radius: isHovered ? 12 : 10, x: 0, y: isHovered ? 4 : 7)
         .scaleEffect(isHovered && !reduceMotion ? 1.045 : 1)
-        .frame(width: 74, height: 74)
+        .frame(width: 74, height: 70)
+    }
+}
+
+private struct SpaceXTokenMark: View {
+    var body: some View {
+        Canvas { context, _ in
+            context.scaleBy(x: 0.54, y: 0.54)
+            var blue = Path()
+            blue.move(to: CGPoint(x: 17, y: 38))
+            blue.addLine(to: CGPoint(x: 34, y: 38))
+            blue.addLine(to: CGPoint(x: 44, y: 46))
+            blue.addQuadCurve(to: CGPoint(x: 33, y: 53), control: CGPoint(x: 38, y: 49))
+            blue.addLine(to: CGPoint(x: 16, y: 40))
+            blue.closeSubpath()
+            blue.move(to: CGPoint(x: 46, y: 62))
+            blue.addQuadCurve(to: CGPoint(x: 56, y: 54), control: CGPoint(x: 51, y: 57))
+            blue.addLine(to: CGPoint(x: 76, y: 69))
+            blue.addLine(to: CGPoint(x: 75, y: 71))
+            blue.addLine(to: CGPoint(x: 58, y: 71))
+            blue.closeSubpath()
+            context.fill(blue, with: .color(Color(red: 0, green: 82.0 / 255, blue: 136.0 / 255)))
+
+            var arc = Path()
+            arc.move(to: CGPoint(x: 16, y: 69))
+            arc.addCurve(to: CGPoint(x: 91, y: 28), control1: CGPoint(x: 29, y: 56), control2: CGPoint(x: 54, y: 36))
+            arc.addCurve(to: CGPoint(x: 29, y: 71), control1: CGPoint(x: 62, y: 39), control2: CGPoint(x: 43, y: 54))
+            arc.addLine(to: CGPoint(x: 17, y: 71))
+            arc.closeSubpath()
+            context.fill(arc, with: .color(Color(red: 72.0 / 255, green: 93.0 / 255, blue: 113.0 / 255)))
+        }
+        .frame(width: 54, height: 54)
+        .background(.white, in: Circle())
+        .clipShape(Circle())
     }
 }
 
