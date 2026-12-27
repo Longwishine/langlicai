@@ -87,7 +87,7 @@
 
 - 最近的 GitHub run [52137274348](https://github.com/Longwishine/langlicai/actions/runs/52137274348) 已取消；只读检查 `gh run list` 未显示排队或执行中的 run。用户要求在源码差距完成且能预判不会失败前不打包，因此没有启动新 workflow。
 - 最近一次成功的 compile-only run [52099127760](https://github.com/Longwishine/langlicai/actions/runs/52099127760) pinned 到旧提交 `ddc4faf76c061a98661a52c5c3f7be9c8f81a90d`，没有执行测试或生成安装包，不能代表当前候选。
-- `52136860869` 和 `52134432561` 失败在旧候选的编译问题，相关源码已修正；这些旧结果不代表本地候选 `2d99593`。本地 Mac 分支当前比 GitHub 上的旧 `codex/mac-lite-parity` 头多 14 个提交；`gh run list` 只显示已结束的旧 SHA run，没有新候选 run。Linux 云端没有 `swift` 或 `xcodebuild`，故无法在本机做 macOS 预检。为避免给用户制造新的失败构建通知，没有推送或启动 workflow。
+- `52136860869` 和 `52134432561` 失败在旧候选的编译问题，相关源码已修正；这些旧结果不代表本地代码候选 `2d99593`。当前 GitHub 上的旧 `codex/mac-lite-parity` 头仍为 `d00606f`，最新本地候选尚未推送；`gh run list` 只显示已结束的旧 SHA run，没有新候选 run。Linux 云端没有 `swift` 或 `xcodebuild`，故无法在本机做 macOS 预检。为避免给用户制造新的失败构建通知，没有推送或启动 workflow。
 
 ## 待完成
 
