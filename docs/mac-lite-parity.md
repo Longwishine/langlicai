@@ -6,7 +6,7 @@
 - Mac `3.0.18` 发布配置已在提交 `a9305ed2d671d8b1579f29ca814923856aec71f0` 暂存，目前没有公开发行版。
 - Lite 最新源码为 `34a19c239e247b4fb674ecd8177a7dc93693222a`，Gradle 版本名 `1.3.10fix`，构建号 `131`，源码提交时间为 2026-12-26 19:12 UTC。最新公开发行版 `v1.3.10fix` 于 2026-12-26 19:17 UTC 发布。[源码提交](https://github.com/Longwishine/langlicai-lite-android/commit/34a19c239e247b4fb674ecd8177a7dc93693222a) · [版本配置](https://github.com/Longwishine/langlicai-lite-android/blob/34a19c239e247b4fb674ecd8177a7dc93693222a/app/build.gradle#L15-L16) · [公开发行版](https://github.com/Longwishine/langlicai-lite-releases/releases/tag/v1.3.10fix)
 - Lite 从先前核对的 `840658e` 到最新 `34a19c2` 只有 `tools/release.py` 的版本排序改动。`ver_key` 现在会去掉尾随的数字零，并在数字部分相同时按清理后的版本文本排序，以匹配 Android 更新器的数字加文本排序。该变更影响增量包发布时的版本比较和升级路径构造，不改变 App 功能。[差异](https://github.com/Longwishine/langlicai-lite-android/compare/840658ea4d85fba266510b501876d7b1bfddbc6a...34a19c239e247b4fb674ecd8177a7dc93693222a)
-- 当前候选源码头为 `c06fa25aa066ac35620369960a51c4010371c6cd`。已包含 Lite 597 项美股 token pool 和每只美股自选的常规/所选时段报价切换，以及已实现收益十进制精度、OneDrive 同 ID 精确值冲突检测、行情兜底、多密度分时、股票/ETF 图标、Lite 风格交易时段 glyph、按 Lite 组合分享卡样式改版。紧凑分时显示同日常规昨收参考，持仓成本线不参与走势缩放；宽松/详情图表始终用常规报价作昨收参考。手动估值不会被 per-symbol 常规时段选择隐藏或标为常规时段，手动报价不显示虚假的零涨跌；行情数据模式切换会清除 ticker 时段 override。完整原生编译、测试、窗口截图和打包尚未验证。[候选提交](https://github.com/Longwishine/langlicai/commit/c06fa25aa066ac35620369960a51c4010371c6cd)
+- 当前候选源码头为 `e123c9de27badb271ae49bec300f446ce001d67a`。已包含 Lite 597 项美股 token pool 和每只美股自选的常规/所选时段报价切换，以及已实现收益十进制精度、OneDrive 同 ID 精确值冲突检测、行情兜底、多密度分时、股票/ETF 图标、Lite 风格交易时段 glyph、按 Lite 组合分享卡样式改版。紧凑分时显示同日常规昨收参考、淡色面积和末点标记，持仓成本线不参与走势缩放；宽松/详情图表始终用常规报价作昨收参考，暂停时保留点按加载。手动估值不会被 per-symbol 常规时段选择隐藏或标为常规时段，手动报价不显示虚假的零涨跌；行情数据模式切换会清除 ticker 时段 override。完整原生编译、测试、窗口截图和打包尚未验证。[候选提交](https://github.com/Longwishine/langlicai/commit/e123c9de27badb271ae49bec300f446ce001d67a)
 - Liquid Glass 不在本次对齐范围内。
 
 ## 代码与验收状态
@@ -48,6 +48,7 @@
 
 ## 近期候选改动
 
+- `e123c9d` 补齐紧凑迷你分时面积与末点，宽松图暂停时可点按加载；分享分布条补缺数空槽与 Lite 盈利排名透明度。
 - `c06fa25` 按 Lite 组合分享卡改版，补盘中逐项昨收成本加权、周末美股取价优先级、长列表尾部汇总；缺 FX 时保留单票原币收益、抑制不完整汇总。并修复手动估值假 0% 及行情模式切换后时段 override 残留。
 - `9b7508c` 将 session 起始资产保留为 Decimal 直至完成 FX 换算；`19a1787` 将 session P&L 的股数、成交额、现金调整与估值聚合改用 Decimal。
 - `bae928a` 补 BF.B/BRK.B ticker artwork 映射与 BRK.B 资源；`54d8794` 补齐 regular session glyph 屋檐闭合。
