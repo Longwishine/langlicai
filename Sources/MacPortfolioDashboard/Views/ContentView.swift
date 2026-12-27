@@ -13930,12 +13930,13 @@ private struct MarketTradingStatusCapsule: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let phase = MarketTradingStatus.phase(for: market, at: context.date)
+            let presentation = MarketSessionPresentation.current(market: market, phase: phase, at: context.date)
             Button {
                 showsTradingClock.toggle()
             } label: {
                 HoldingMetadataCapsule {
-                    Image(systemName: "clock")
-                    Text(phase.title)
+                    MarketSessionGlyph(kind: presentation.icon, size: 14)
+                    Text(presentation.title)
                         .lineLimit(1)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 7, weight: .semibold))
@@ -13945,7 +13946,7 @@ private struct MarketTradingStatusCapsule: View {
             .buttonStyle(HoldingMetadataButtonStyle())
             .help(MarketTradingStatus.detail(for: market, phase: phase, at: context.date))
             .accessibilityLabel("\(market.title)交易状态")
-            .accessibilityValue(phase.title)
+            .accessibilityValue(presentation.title)
             .accessibilityHint("点击查看开休市倒计时")
             .popover(isPresented: $showsTradingClock, arrowEdge: .bottom) {
                 MarketTradingClockPopover(market: market)
@@ -13995,14 +13996,13 @@ private struct MarketTradingClockPopover: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let phase = MarketTradingStatus.phase(for: market, at: context.date)
+            let presentation = MarketSessionPresentation.current(market: market, phase: phase, at: context.date)
             let transition = MarketTradingStatus.nextTransition(for: market, after: context.date)
             let tint = tint(for: phase)
 
             VStack(alignment: .leading, spacing: 13) {
                 HStack(spacing: 10) {
-                    Image(systemName: "clock.badge.checkmark.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(tint)
+                    MarketSessionGlyph(kind: presentation.icon, size: 19)
                         .frame(width: 34, height: 34)
                         .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -14016,7 +14016,7 @@ private struct MarketTradingClockPopover: View {
 
                     Spacer(minLength: 10)
 
-                    Text(phase.title)
+                    Text(presentation.title)
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(tint)
                         .padding(.horizontal, 8)

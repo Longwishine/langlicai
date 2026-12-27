@@ -18,6 +18,27 @@ struct MarketTradingStatusTests {
         #expect(phase(.us, 2026, 11, 27, 17, 0, "America/New_York") == .closed)
     }
 
+    @Test("交易状态图标对应 Lite 五类 glyph，真实周末独立显示")
+    func sessionPresentationUsesLiteIconKindsAndWeekendTitle() {
+        let now = date(2026, 6, 15, 10, 0, "America/New_York")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .overnight, at: now).icon == .overnight)
+        #expect(MarketSessionPresentation.current(market: .us, phase: .premarket, at: now).icon == .premarket)
+        #expect(MarketSessionPresentation.current(market: .us, phase: .postmarket, at: now).icon == .postmarket)
+        #expect(MarketSessionPresentation.current(market: .us, phase: .regular, at: now).icon == .regular)
+        #expect(MarketSessionPresentation.current(market: .us, phase: .closed, at: now).icon == .weekend)
+
+        let fridayBeforeWeekend = date(2026, 11, 27, 17, 0, "America/New_York")
+        let fridayWeekend = date(2026, 11, 27, 20, 0, "America/New_York")
+        let saturday = date(2026, 6, 13, 12, 0, "America/New_York")
+        let sundayBeforeOvernight = date(2026, 6, 14, 19, 59, "America/New_York")
+        let sundayOvernight = date(2026, 6, 14, 20, 0, "America/New_York")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .closed, at: fridayBeforeWeekend).title == "休市")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .closed, at: fridayWeekend).title == "周末")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .closed, at: saturday).title == "周末")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .closed, at: sundayBeforeOvernight).title == "周末")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .overnight, at: sundayOvernight).title == "夜盘")
+    }
+
     @Test("周末永续从周五盘后收盘持续至周一交易日夜盘开盘，并跨越夏令时")
     func weekendPerpWindow() {
         let fridayClose = date(2026, 3, 6, 20, 0, "America/New_York")
