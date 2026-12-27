@@ -14,6 +14,12 @@ import Testing
         preferences.set(true, forKey: PortfolioViewModel.systemRecommendationsSeededKey)
         let snapshot = PortfolioSnapshot(cash: 0, holdings: [], historyDates: [], priceHistory: [:], indices: [], etfExposures: [], usdCnyRate: 7, dataDate: "2026-11-20")
         let model = PortfolioViewModel(snapshot: snapshot, storageDirectory: dir, preferences: preferences)
+        model.quotes["USDCNY"] = Quote(symbol: "USDCNY", name: "美元人民币", price: 7, change: 0,
+                                        changePct: 0, changeBasis: .previousClose, sector: nil,
+                                        source: "腾讯行情", sourceTime: .now, instrumentKind: .exchangeRate)
+        model.quotes["USDHKD"] = Quote(symbol: "USDHKD", name: "美元港币", price: 7.8, change: 0,
+                                        changePct: 0, changeBasis: .previousClose, sector: nil,
+                                        source: "腾讯行情", sourceTime: .now, instrumentKind: .exchangeRate)
         return (model, { try? FileManager.default.removeItem(at: dir); preferences.removePersistentDomain(forName: id) })
     }
     private func seed(_ model: PortfolioViewModel, count: Int) {
