@@ -108,7 +108,8 @@ struct MarketHeatmapInspector: View {
             let cost = portfolio?.holdings.first { $0.code == symbol && $0.shares > 0 }?.cost
             MarketSecurityHistoryChart(
                 subject: .stock(symbol, vendor: portfolio?.displayQuote(for: symbol)?.vendorSymbol),
-                color: .cyan, paused: portfolio?.isQuoteFetchingPaused == true, cost: cost, colorScheme: scheme
+                color: .cyan, paused: portfolio?.isQuoteFetchingPaused == true, cost: cost,
+                colorScheme: scheme, referenceQuote: portfolio?.quote(for: symbol)
             ).id(symbol)
             if let portfolio, let quote = store.regular[symbol]?.quote {
                 let watched = portfolio.trackedSecurities.first { $0.symbol == symbol }

@@ -22,6 +22,10 @@ struct MarketHeatmapView: View {
     @State private var searchText = ""
     @State private var shareCopied = false
     @State private var shareError: String?
+    @State private var mapMagnification: CGFloat = 1
+    @State private var magnificationStart: CGFloat = 1
+    @State private var mapPanOffset: CGSize = .zero
+    @State private var panStart: CGSize?
     @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var colorScheme
 
@@ -33,6 +37,13 @@ struct MarketHeatmapView: View {
     private var pauseQuotes: Bool { portfolio?.isQuoteFetchingPaused == true }
     private var personal: Bool { scope == .holdings }
     private var overview: Bool { !personal && route == nil }
+    private var mapCanZoom: Bool {
+        guard !filteredSymbols.isEmpty else { return false }
+        if personal { return !positionValues.isEmpty }
+        return filteredSymbols.contains {
+            store.mark($0, smartMode: useSmart) != nil || store.percent($0, period: period, smartMode: useSmart) != nil
+        }
+    }
     private var smartEnabled: Bool { (personal || precise || grouping == .flat || leaf) && period == .day }
     private var positions: [Holding] { portfolio?.holdings.filter { $0.shares > 0 } ?? [] }
     private var positionValues: [String: Double] {
@@ -260,8 +271,7 @@ struct MarketHeatmapView: View {
                     .padding(.bottom, 9)
             }
             GeometryReader { proxy in
-                map(size: proxy.size)
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                mapViewport(size: proxy.size)
             }
             .overlayPreferenceValue(HeatmapHoverAnchor.self) { anchor in
                 if let anchor, let hovered, selection.current == nil {
@@ -280,6 +290,7 @@ struct MarketHeatmapView: View {
                 }
             }
             .accessibilityIdentifier("marketHeatmap.map")
+            .help("双指捏合放大热力图；放大后拖动平移，复位在显示设置中")
             if !presentation.expanded { footer.padding(.top, 9) }
         }
         .padding(presentation.expanded ? 0 : 10)
@@ -313,6 +324,10 @@ struct MarketHeatmapView: View {
 
     private var mapSettings: some View {
         Menu {
+            if mapMagnification > 1.01 {
+                Button("复位热力图缩放", systemImage: "arrow.up.left.and.arrow.down.right", action: resetMapViewport)
+                Divider()
+            }
             if !personal {
                 Picker("面积", selection: $weight) {
                     ForEach(HeatmapWeight.allCases) { Text($0.rawValue).tag($0) }
@@ -807,6 +822,67 @@ struct MarketHeatmapView: View {
         }
     }
 
+    private func mapViewport(size: CGSize) -> some View {
+        map(size: size)
+            .scaleEffect(mapCanZoom ? mapMagnification : 1, anchor: .center)
+            .offset(mapCanZoom ? mapPanOffset : .zero)
+            .frame(width: size.width, height: size.height, alignment: .center)
+            .clipped()
+            .simultaneousGesture(
+                MagnificationGesture()
+                    .onChanged { amount in
+                        guard mapCanZoom else { return }
+                        mapMagnification = min(4, max(1, magnificationStart * amount))
+                        if mapMagnification <= 1.01 {
+                            mapPanOffset = .zero
+                        } else {
+                            mapPanOffset = boundedMapPan(mapPanOffset, size: size, magnification: mapMagnification)
+                        }
+                    }
+                    .onEnded { _ in
+                        magnificationStart = mapMagnification
+                        if mapMagnification <= 1.01 {
+                            resetMapViewport()
+                        }
+                    }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        guard mapCanZoom, mapMagnification > 1.01 else { return }
+                        if panStart == nil { panStart = mapPanOffset }
+                        let origin = panStart ?? .zero
+                        mapPanOffset = boundedMapPan(
+                            CGSize(width: origin.width + value.translation.width,
+                                   height: origin.height + value.translation.height),
+                            size: size,
+                            magnification: mapMagnification
+                        )
+                    }
+                    .onEnded { _ in panStart = nil }
+            )
+            .onChange(of: size) { _, newSize in
+                mapPanOffset = boundedMapPan(mapPanOffset, size: newSize, magnification: mapMagnification)
+            }
+            .onChange(of: mapCanZoom) { _, canZoom in
+                if !canZoom { resetMapViewport() }
+            }
+    }
+
+    private func boundedMapPan(_ offset: CGSize, size: CGSize, magnification: CGFloat) -> CGSize {
+        let limitX = max(0, size.width * (magnification - 1) / 2)
+        let limitY = max(0, size.height * (magnification - 1) / 2)
+        return CGSize(width: min(limitX, max(-limitX, offset.width)),
+                      height: min(limitY, max(-limitY, offset.height)))
+    }
+
+    private func resetMapViewport() {
+        mapMagnification = 1
+        magnificationStart = 1
+        mapPanOffset = .zero
+        panStart = nil
+    }
+
     private func clearHover() {
         hoverTask?.cancel()
         hoverTask = nil
@@ -819,6 +895,7 @@ struct MarketHeatmapView: View {
     private func closePanel() { clearHover(); selection.close() }
     private func navigate(_ code: String?) {
         closePanel()
+        resetMapViewport()
         route = code
     }
 
@@ -826,6 +903,7 @@ struct MarketHeatmapView: View {
         if hovered != nil { clearHover() }
         else if selection.current != nil { closePanel() }
         else if presentation.expanded { exitMap() }
+        else if mapMagnification > 1.01 { resetMapViewport() }
         else { navigateToParent() }
     }
 
