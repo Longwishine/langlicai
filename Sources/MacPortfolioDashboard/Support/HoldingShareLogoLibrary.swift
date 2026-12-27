@@ -35,7 +35,10 @@ enum HoldingShareLogoLibrary {
         for candidate in candidates {
             for directory in ["ShareLogos", "Logos"] {
                 for ext in ["svg", "pdf", "png", "jpg", "jpeg", "webp", "ico"] {
-                    guard let url = resourceURL(name: "\(directory == "ShareLogos" ? "share-logo" : "logo")-\(candidate.lowercased())", ext: ext, directory: directory),
+                    let symbolKey = candidate.lowercased()
+                        .replacingOccurrences(of: ".", with: "_")
+                        .replacingOccurrences(of: "-", with: "_")
+                    guard let url = resourceURL(name: "\(directory == "ShareLogos" ? "share-logo" : "logo")-\(symbolKey)", ext: ext, directory: directory),
                           let source = NSImage(contentsOf: url) else { continue }
                     let vector = ext == "svg" || ext == "pdf"
                     if vector {

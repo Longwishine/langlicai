@@ -16,6 +16,10 @@ struct HoldingProfitShareTests {
             #expect(max(rendered.width, rendered.height) >= 512)
         }
         #expect(HoldingShareLogoLibrary.artwork(for: "NIO") != nil)
+        for symbol in ["BF.B", "BRK.B"] {
+            let artwork = try #require(HoldingShareLogoLibrary.artwork(for: symbol), "Missing token/share artwork for " + symbol)
+            #expect(artwork.image.size.width > 0 && artwork.image.size.height > 0)
+        }
         for symbol in ["VOO", "VTI", "QQQ", "SPY", "TTD", "ZS", "RKLB", "GFS"] {
             #expect(HoldingShareLogoLibrary.artwork(for: symbol) != nil, "Missing Lite-compatible logo for \(symbol)")
         }
