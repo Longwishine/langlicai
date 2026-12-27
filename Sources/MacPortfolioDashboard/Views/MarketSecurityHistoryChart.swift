@@ -102,7 +102,8 @@ struct MarketSecurityHistoryChart: View {
     @State private var source = ""
     @State private var adjusted = false
     @State private var finished = false
-    @State private var selectedIndex: Int?
+    @State private var selectedX: Double?
+    @State private var loadError = false
 
     private struct LoadKey: Equatable {
         let subject: MarketCandleHistoryService.Subject
@@ -125,7 +126,13 @@ struct MarketSecurityHistoryChart: View {
             }
             if candles.isEmpty {
                 if finished || paused {
-                    Text(paused ? "行情已暂停" : "暂无\(period.title)数据").font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(paused ? "行情已暂停" : (loadError ? "暂时无法获取行情" : "暂无\(period.title)数据"))
+                            .font(.caption).foregroundStyle(.secondary)
+                        if !paused {
+                            Button("重试") { Task { await refresh(period) } }.buttonStyle(.link).font(.caption)
+                        }
+                    }
                         .frame(maxWidth: .infinity, minHeight: height / 2, alignment: .leading)
                 } else {
                     ProgressView("正在查询\(period.title)").controlSize(.small)
@@ -136,9 +143,8 @@ struct MarketSecurityHistoryChart: View {
                 HStack {
                     Text(adjusted ? "\(source) · 前复权" : source)
                     Spacer()
-                    if let index = selectedIndex, candles.indices.contains(index) {
-                        Text(priceSummary(candles[index]))
-                    }
+                    let index = selectedIndex
+                    Text(priceSummary(candles[index]) + " · " + timestamp(candles[index].date))
                 }
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -146,32 +152,30 @@ struct MarketSecurityHistoryChart: View {
             }
         }
         .task(id: LoadKey(subject: subject, period: period, paused: paused)) {
-            selectedIndex = nil
-            candles = []
             guard !paused else { return }
+            selectedX = nil
             finished = false
-            let selection = period
-            do { try await load(selection) }
-            catch {
-                guard !Task.isCancelled else { return }
-                candles = []
-            }
-            if !Task.isCancelled { finished = true }
+            repeat {
+                await refresh(period)
+                do { try await Task.sleep(for: .seconds(46)) } catch { return }
+            } while !Task.isCancelled
         }
     }
 
     private var chart: some View {
         Chart {
             ForEach(Array(candles.enumerated()), id: \.offset) { index, candle in
+                let x = coordinates[index]
                 if period.isLine {
-                    LineMark(x: .value("时点", index), y: .value("价格", candle.close))
+                    LineMark(x: .value("时点", x), y: .value("价格", candle.close), series: .value("交易日", sessionKey(candle.date)))
                         .foregroundStyle(color)
+                        .interpolationMethod(.linear)
                 } else {
                     let tint = candleColor(candle)
-                    RuleMark(x: .value("时点", index), yStart: .value("最低", candle.low), yEnd: .value("最高", candle.high))
+                    RuleMark(x: .value("时点", x), yStart: .value("最低", candle.low), yEnd: .value("最高", candle.high))
                         .foregroundStyle(tint)
                     BarMark(
-                        x: .value("时点", index),
+                        x: .value("时点", x),
                         yStart: .value("开收下沿", min(candle.open, candle.close)),
                         yEnd: .value("开收上沿", max(candle.open, candle.close)),
                         width: .ratio(0.63)
@@ -187,19 +191,19 @@ struct MarketSecurityHistoryChart: View {
                         Text(cost == nil ? "昨收" : "成本").font(.caption2).foregroundStyle(.secondary)
                     }
             }
-            if let selectedIndex, candles.indices.contains(selectedIndex) {
-                RuleMark(x: .value("选中", selectedIndex))
+            if let selectedIndex {
+                RuleMark(x: .value("选中", coordinates[selectedIndex]))
                     .foregroundStyle(Color.secondary.opacity(0.55))
             }
         }
-        .chartXSelection(value: $selectedIndex)
+        .chartXSelection(value: $selectedX)
         .chartYAxis(.visible)
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis {
-            AxisMarks(values: Array(Set([0, candles.count / 2, candles.count - 1])).sorted()) { value in
+            AxisMarks(values: axisCoordinates) { value in
                 AxisGridLine()
                 AxisValueLabel {
-                    if let index = value.as(Int.self), candles.indices.contains(index) {
+                    if let coordinate = value.as(Double.self), let index = nearestIndex(to: coordinate) {
                         Text(axisText(candles[index].date))
                             .font(.caption2)
                     }
@@ -210,8 +214,112 @@ struct MarketSecurityHistoryChart: View {
     }
 
     private func axisText(_ date: Date) -> String {
-        if period == .today { return date.formatted(.dateTime.hour().minute()) }
-        return date.formatted(.dateTime.month().day())
+        let format = DateFormatter()
+        format.timeZone = chartTimeZone
+        format.dateFormat = period.isLine ? (period == .today ? "HH:mm" : "M/d") : "M/d"
+        return format.string(from: date)
+    }
+
+    private var chartTimeZone: TimeZone {
+        switch subject {
+        case .stock(let symbol, _): return MarketTradingStatus.timeZone(for: TradingMarket.inferred(from: symbol))
+        case .index(let code):
+            if let market = IndexMinuteHistoryService.tencentIndex(code)?.0 { return MarketTradingStatus.timeZone(for: market) }
+            let identifier: String
+            switch code {
+            case "gzN225": identifier = "Asia/Tokyo"
+            case "gzGSPTSE": identifier = "America/Toronto"
+            case "gzMXX": identifier = "America/Mexico_City"
+            case "ukUKX", "ftE3X": identifier = "Europe/London"
+            case "ftDAX30": identifier = "Europe/Berlin"
+            case "gzFCHI": identifier = "Europe/Paris"
+            case "ftFTSEMIB": identifier = "Europe/Rome"
+            case "gzIBEX": identifier = "Europe/Madrid"
+            case "gzAEX": identifier = "Europe/Amsterdam"
+            case "gzPSI20": identifier = "Europe/Lisbon"
+            case "gzKS11": identifier = "Asia/Seoul"
+            case "gzTWII": identifier = "Asia/Taipei"
+            case "gzENSEX": identifier = "Asia/Kolkata"
+            case "gzFTSTI": identifier = "Asia/Singapore"
+            case "ftFBMKLCI": identifier = "Asia/Kuala_Lumpur"
+            case "gzS51": identifier = "Australia/Sydney"
+            default: identifier = "America/New_York"
+            }
+            return TimeZone(identifier: identifier) ?? .current
+        }
+    }
+
+    private func yahooMarket(_ code: String) -> TradingMarket {
+        if ["gzN225", "gzKS11", "gzTWII", "gzFTSTI"].contains(code) { return .chinaA }
+        if ["ukUKX", "ftDAX30", "gzFCHI", "ftE3X", "ftFTSEMIB", "gzIBEX", "gzAEX", "gzPSI20", "ftFBMKLCI", "gzGSPTSE"].contains(code) { return .us }
+        return .us
+    }
+
+    private var coordinates: [Double] {
+        var result: [Double] = []
+        var dayOffset = 0.0
+        var priorDay: Int?
+        let calendar = Calendar(identifier: .gregorian)
+        for candle in candles {
+            var localCalendar = calendar
+            localCalendar.timeZone = chartTimeZone
+            let parts = localCalendar.dateComponents([.year, .month, .day, .hour, .minute], from: candle.date)
+            let day = (parts.year ?? 0) * 10_000 + (parts.month ?? 0) * 100 + (parts.day ?? 0)
+            if period == .five, let priorDay, day != priorDay { dayOffset += 24 * 60 + 12 }
+            let minute = Double((parts.hour ?? 0) * 60 + (parts.minute ?? 0))
+            let lunch: Double
+            switch subjectMarketFallback {
+            case .chinaA: lunch = minute >= 13 * 60 ? 90 : 0
+            case .hongKong: lunch = minute >= 13 * 60 ? 60 : 0
+            default: lunch = 0
+            }
+            result.append(dayOffset + minute - lunch)
+            priorDay = day
+        }
+        return result
+    }
+
+    private var subjectMarketFallback: TradingMarket {
+        if case .index(let code) = subject { return IndexMinuteHistoryService.tencentIndex(code)?.0 ?? yahooMarket(code) }
+        if case .stock(let symbol, _) = subject { return TradingMarket.inferred(from: symbol) }
+        return .us
+    }
+
+    private var selectedIndex: Int? {
+        guard let selectedX else { return nil }
+        return nearestIndex(to: selectedX)
+    }
+
+    private var axisCoordinates: [Double] {
+        guard !coordinates.isEmpty else { return [] }
+        return [coordinates[0], coordinates[coordinates.count / 2], coordinates[coordinates.count - 1]]
+    }
+
+    private func nearestIndex(to x: Double) -> Int? {
+        coordinates.indices.min(by: { abs(coordinates[$0] - x) < abs(coordinates[$1] - x) })
+    }
+
+    private func timestamp(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.timeZone = chartTimeZone
+        format.dateFormat = "yyyy-MM-dd HH:mm z"
+        return format.string(from: date)
+    }
+
+    private func sessionKey(_ date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = chartTimeZone
+        return period == .five ? String(calendar.ordinality(of: .day, in: .era, for: date) ?? 0) : "today"
+    }
+
+    @MainActor private func refresh(_ selection: MarketChartPeriod) async {
+        do {
+            try await load(selection)
+            loadError = candles.isEmpty
+        } catch {
+            loadError = true
+        }
+        finished = true
     }
 
     private func priceSummary(_ candle: MarketCandleHistoryService.Candle) -> String {
