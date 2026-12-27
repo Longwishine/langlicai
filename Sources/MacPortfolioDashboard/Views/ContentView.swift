@@ -5794,6 +5794,9 @@ private struct TencentSymbolSearchCard: View {
             symbolInput = ""
             viewModel.clearTencentSymbolSearch()
         }
+        .onChange(of: viewModel.quoteDataSourceMode) { _, _ in
+            regularSessionOnlySymbols.removeAll()
+        }
         .onChange(of: viewModel.tencentSymbolSearchResult) { _, quote in
             if quote != nil { symbolInput = "" }
         }
@@ -6032,7 +6035,7 @@ private struct TencentSymbolSearchCard: View {
             return QuoteChangeMeasurementResolver.weekendChangePct(for: quote, isReference: isWeekendReference)
         }
         guard let quote, quote.availability != .stale, quote.changeBasis != .unknown,
-              quote.changePct.isFinite else { return nil }
+              quote.changeBasis != .manual, quote.changePct.isFinite else { return nil }
         return quote.changePct
     }
 

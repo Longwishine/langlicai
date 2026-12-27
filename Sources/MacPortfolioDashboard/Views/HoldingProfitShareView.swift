@@ -40,6 +40,7 @@ struct HoldingProfitSharePayload {
     var holdingDays: Int? = nil
     var sessionLabel: String? = nil
     var sessionIcon: MarketSessionIconKind? = nil
+    var marketValueWeight: Double? = nil
     var prefersDarkAppearance = false
     var metricTitle: String {
         let title = scope == .holding && pnlAmountText != nil ? "未实现收益" : scope.metricTitle

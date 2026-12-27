@@ -218,6 +218,12 @@ struct PortfolioSessionPerformanceTests {
         #expect(model.displayQuote(for: "AAPL")?.price == 103)
         #expect(model.displayQuote(for: "KO")?.price == 50)
         #expect(model.displayQuote(for: "NVDA")?.price == 107)
+        let share = model.holdingsProfitCollagePayload(scope: .daily, generatedAt: now)
+        #expect(share.scope == .weekend)
+        #expect(share.scope.metricTitle == "周末变动率")
+        #expect(share.cards.allSatisfy { $0.scope == .weekend })
+        #expect(share.summary?.returnPct != nil)
+        #expect(abs((share.summary?.returnPct ?? 0) - performance.percent) > 0.1)
 
         model.isQuoteFetchingPaused = true
         try fill(model, .sell, shares: 2, price: 102, at: Self.at("2026-12-05", "16:00"))
