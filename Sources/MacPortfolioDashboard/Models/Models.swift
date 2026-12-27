@@ -982,6 +982,30 @@ struct GlobalIndexQuote: Identifiable, Hashable, Codable {
     var isUp: Bool { changePct > 0 }
     var isDown: Bool { changePct < 0 }
 
+    static func fromWeatherOnlyRankItem(_ item: GlobalIndexRankItem, category: String) -> GlobalIndexQuote? {
+        guard !item.qtcode.isEmpty, item.qtcode != "ftXIN9",
+              let price = Double(item.zxj), price.isFinite, price > 0,
+              let changePct = Double(item.zdf), changePct.isFinite, changePct > -100 else { return nil }
+        let change = Double(item.zde ?? "").flatMap { $0.isFinite ? $0 : nil } ?? price * changePct / (100 + changePct)
+        guard change.isFinite else { return nil }
+        let region: String
+        switch category {
+        case "america": region = "美洲"
+        case "europe": region = "欧洲"
+        case "asia": region = "亚洲"
+        case "other": region = "其他"
+        default: region = "其他"
+        }
+        return GlobalIndexQuote(
+            region: region, country: item.location.isEmpty ? "其他" : item.location,
+            name: item.name, quoteCode: item.qtcode,
+            location: item.location.isEmpty ? "未知" : item.location,
+            latitude: 0, longitude: 0, price: price, change: change, changePct: changePct,
+            updatedAt: item.time.flatMap { $0.isEmpty ? nil : $0 } ?? "供应商未提供时刻",
+            source: "腾讯环球指数", marketState: item.state
+        )
+    }
+
     var mapX: Double {
         min(max((longitude + 180) / 360, 0), 1)
     }
