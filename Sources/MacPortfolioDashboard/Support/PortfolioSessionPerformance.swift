@@ -132,29 +132,33 @@ extension PortfolioViewModel {
         let codes = Set(open.keys).union(soldSymbolsInSelectedWindows(at: now))
         var rows: [PortfolioSessionContribution] = []
         var earliestStartByCurrency: [Currency: Date] = [:]
-        var openingAssets = 0.0
+        var openingAssets = Decimal.zero
         var hasData = false
         var missingExchangeRate = false
 
-        func convertToUSD(_ value: Decimal, currency: Currency) -> Double? {
-            if value == .zero { return 0 }
+        func convertToUSD(_ value: Decimal, currency: Currency) -> Decimal? {
+            if value == .zero { return .zero }
             guard PortfolioDecimal.isFinite(value) else { return nil }
             guard let rate = confirmedUSDRate(for: currency, at: now) else {
                 missingExchangeRate = true
                 return nil
             }
             guard let preciseRate = PortfolioDecimal.fromDouble(rate), preciseRate > .zero else { return nil }
-            let converted = PortfolioDecimal.double(value / preciseRate)
-            return converted.isFinite ? converted : nil
+            let converted = value / preciseRate
+            return PortfolioDecimal.isFinite(converted) ? converted : nil
         }
 
-        func convertToUSD(_ value: Double, currency: Currency) -> Double? {
+        func convertToUSD(_ value: Double, currency: Currency) -> Decimal? {
             guard let preciseValue = PortfolioDecimal.fromDouble(value) else { return nil }
             return convertToUSD(preciseValue, currency: currency)
         }
 
+        func convertedDoubleToUSD(_ value: Decimal, currency: Currency) -> Double? {
+            convertToUSD(value, currency: currency).map { PortfolioDecimal.double($0) }
+        }
+
         for (currency, balance) in cashBalances {
-            openingAssets += convertToUSD(balance, currency: currency) ?? 0
+            openingAssets += convertToUSD(balance, currency: currency) ?? .zero
         }
 
         for code in codes.sorted() {
@@ -251,12 +255,12 @@ extension PortfolioViewModel {
                     ? (quote.flatMap { PortfolioDecimal.fromDouble($0.change) } ?? .zero)
                     : (preciseMark ?? .zero) - (baseline ?? .zero)
                 let value = hasWindowTrade ? endingValue - openingValue - netCost : openingShares * priceChange
-                amount = convertToUSD(value, currency: currency)
+                amount = convertedDoubleToUSD(value, currency: currency)
             } else {
                 amount = nil
                 openingValue = openingShares * estimatedOpeningPrice
             }
-            openingAssets += convertToUSD(openingValue + cashAdjustment, currency: currency) ?? 0
+            openingAssets += convertToUSD(openingValue + cashAdjustment, currency: currency) ?? .zero
             if amount != nil, weekend == nil || market == .us { hasData = true }
             let previousStart = earliestStartByCurrency[currency] ?? window.start
             earliestStartByCurrency[currency] = min(previousStart, window.start)
@@ -271,11 +275,11 @@ extension PortfolioViewModel {
             }
             guard let start = earliestStartByCurrency[trade.currency] ?? windows[market]?.start, trade.date > start else { continue }
             let flow = trade.kind == .deposit ? trade.preciseAmount : -trade.preciseAmount
-            openingAssets -= convertToUSD(flow, currency: trade.currency) ?? 0
+            openingAssets -= convertToUSD(flow, currency: trade.currency) ?? .zero
         }
         if hasData, confirmedUSDRate(for: currency, at: now) == nil { missingExchangeRate = true }
-        return PortfolioSessionPerformance(rows: rows, openingAssets: openingAssets,
-                                           hasData: hasData && !missingExchangeRate && openingAssets.isFinite,
+        return PortfolioSessionPerformance(rows: rows, openingAssets: PortfolioDecimal.double(openingAssets),
+                                           hasData: hasData && !missingExchangeRate && PortfolioDecimal.isFinite(openingAssets),
                                            missingExchangeRate: missingExchangeRate)
     }
 
