@@ -16,46 +16,59 @@ struct HoldingsCollageSummary {
 struct HoldingsProfitCollagePayload {
     let generatedAt: Date
     let customerName: String
+    let scope: PortfolioReturnShareScope
     let cards: [HoldingProfitSharePayload]
     var summary: HoldingsCollageSummary? = nil
 }
 
 extension PortfolioViewModel {
-    /// Capture once on the main actor; no live model reads during rendering.
-    func holdingsProfitCollagePayload(generatedAt: Date = Date()) -> HoldingsProfitCollagePayload {
+    /// Capture one immutable share snapshot. Values come from the existing
+    /// holding valuation path so the collage does not recalculate P&L.
+    func holdingsProfitCollagePayload(
+        scope: PortfolioReturnShareScope = .total,
+        generatedAt: Date = Date()
+    ) -> HoldingsProfitCollagePayload {
         let positions = holdingsByPositionSize.filter { $0.shares.isFinite && $0.shares > 0 }
-        var knownPnl = 0.0, knownCost = 0.0
+        let intraday = scope == .daily
+        var knownPnl = 0.0, knownBasis = 0.0
         var profitable = 0, losing = 0, flat = 0, missingCount = 0
         let cards = positions.map { holding in
-            let quote = quotes[holding.code]
-            let hasPrice = isLiveQuote(quote) && holding.price.isFinite && holding.price > 0
-            let hasCost = holding.cost.isFinite && holding.cost > 0 && holding.costBasis.isFinite
-            let hasReturn = hasPrice && hasCost && holding.pnl.isFinite && holding.pnlPct.isFinite
-            if hasReturn {
-                knownPnl += valueInBaseCurrency(holding.pnl, currency: holding.currency)
-                knownCost += valueInBaseCurrency(holding.costBasis, currency: holding.currency)
-                if holding.pnl > 0.000_001 { profitable += 1 }
-                else if holding.pnl < -0.000_001 { losing += 1 }
+            let valuation = holdingShareValuation(for: holding, intraday: intraday, at: generatedAt)
+            let quote = valuation.quote
+            let hasPrice = isLiveQuote(quote) && valuation.latestPrice?.isFinite == true && (valuation.latestPrice ?? 0) > 0
+            let pnl = valuation.pnl.flatMap { $0.isFinite ? $0 : nil }
+            let basis = valuation.costBasis.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            let rate = valuation.returnPercent.flatMap { $0.isFinite ? $0 : nil }
+            let hasReturn = hasPrice && pnl != nil && basis != nil && rate != nil
+            if hasReturn, let pnl, let basis {
+                knownPnl += pnl
+                knownBasis += basis
+                if pnl > 0.000_001 { profitable += 1 }
+                else if pnl < -0.000_001 { losing += 1 }
                 else { flat += 1 }
-            } else { missingCount += 1 }
-            let missing = !hasPrice ? "等待行情" : (!hasReturn ? "成本待补充" : nil)
+            } else {
+                missingCount += 1
+            }
+            let missing = !hasPrice ? "等待现货行情" : (!hasReturn ? (intraday ? "参考价待更新" : "成本待补充") : nil)
             let name = holding.name.trimmingCharacters(in: .whitespacesAndNewlines)
             return HoldingProfitSharePayload(
                 symbol: holding.code, name: name.isEmpty || name == holding.code ? tokenDisplayName(for: holding.code) : name,
-                unrealizedReturnPct: hasReturn ? holding.pnlPct : .nan,
+                unrealizedReturnPct: hasReturn ? (rate ?? .nan) : .nan,
                 generatedAt: generatedAt,
-                costText: hasCost ? displayHoldingAmount(holding.cost, for: holding) : "—",
-                currentPriceText: hasPrice ? displayHoldingAmount(holding.price, for: holding) : "—",
+                costText: valuation.referencePrice.map { displayHoldingAmount($0, for: holding) } ?? "—",
+                currentPriceText: hasPrice ? valuation.latestPrice.map { displayHoldingAmount($0, for: holding) } : "—",
+                scope: scope,
                 subtitle: missing ?? quote.flatMap { collageQuoteNote($0, symbol: holding.code) },
-                pnlAmountText: shareCardsShowAmounts ? (hasReturn ? PortfolioStatusBarStyle.signedAmount(holding.pnl, currency: holding.currency) : "—") : nil,
+                pnlAmountText: shareCardsShowAmounts ? (hasReturn ? pnl.map { PortfolioStatusBarStyle.signedAmount($0, currency: currency) } : "—") : nil,
                 unavailableReason: missing
             )
         }
-        let summaryRate = knownPnl / knownCost * 100
-        let validSummary = knownCost.isFinite && knownCost > 0 && knownPnl.isFinite && summaryRate.isFinite
-        return .init(generatedAt: generatedAt, customerName: customerName, cards: cards, summary: .init(
+        let summaryRate = knownPnl / knownBasis * 100
+        let complete = scope == .total ? overviewValuation.isComplete : missingCount == 0
+        let validSummary = complete && knownBasis.isFinite && knownBasis > 0 && knownPnl.isFinite && summaryRate.isFinite
+        return .init(generatedAt: generatedAt, customerName: customerName, scope: scope, cards: cards, summary: .init(
             returnPct: validSummary ? summaryRate : nil,
-            amountText: shareCardsShowAmounts && validSummary ? PortfolioStatusBarStyle.signedAmount(valueFromBaseCurrency(knownPnl, to: currency), currency: currency) : nil,
+            amountText: shareCardsShowAmounts && validSummary ? PortfolioStatusBarStyle.signedAmount(knownPnl, currency: currency) : nil,
             profitableCount: profitable, losingCount: losing, flatCount: flat, missingCount: missingCount, scheme: marketColorScheme
         ))
     }
@@ -285,7 +298,7 @@ private struct HoldingsCollageHeader: View {
 
     private var metrics: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("MyHoldings Watchlist · 持仓未实现收益")
+            Text("MyHoldings Watchlist · \(payload.scope == .daily ? "今日盘中收益" : "持仓组合未实现收益")")
                 .font(.system(size: 36, weight: .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.60)
@@ -384,7 +397,7 @@ private struct HoldingsCollageTile: View {
             }
 
             HStack(spacing: 28) {
-                price("成本", card.costText)
+                price(card.scope == .daily ? "参考价" : "成本", card.costText)
                 price("现价", card.currentPriceText)
             }
             .frame(width: 453, height: 28)
@@ -432,19 +445,26 @@ struct HoldingsProfitCollageButton: View {
     @State private var completed = 0
     @State private var total = 0
     @State private var showsConfirmation = false
+    @State private var showsScopeChooser = false
     @State private var errorMessage: String?
+
+    private func export(scope: PortfolioReturnShareScope) {
+        guard !isExporting else { return }
+        let snapshot = viewModel.holdingsProfitCollagePayload(scope: scope)
+        isExporting = true; completed = 0; total = snapshot.cards.count
+        Task { @MainActor in
+            defer { isExporting = false }
+            do {
+                try await HoldingsProfitCollageExporter.copy(snapshot) { done, count in completed = done; total = count }
+                showsConfirmation = true
+            } catch { errorMessage = error.localizedDescription }
+        }
+    }
+
     var body: some View {
         Button {
             guard !isExporting else { return }
-            let snapshot = viewModel.holdingsProfitCollagePayload()
-            isExporting = true; completed = 0; total = snapshot.cards.count
-            Task { @MainActor in
-                defer { isExporting = false }
-                do {
-                    try await HoldingsProfitCollageExporter.copy(snapshot) { done, count in completed = done; total = count }
-                    showsConfirmation = true
-                } catch { errorMessage = error.localizedDescription }
-            }
+            showsScopeChooser = true
         } label: {
             HStack(spacing: 6) {
                 if isExporting {
@@ -459,8 +479,13 @@ struct HoldingsProfitCollageButton: View {
             .contentShape(Rectangle())
         }
         .disabled(isExporting || !viewModel.holdings.contains { $0.shares.isFinite && $0.shares > 0 })
-        .help("复制全部持仓收益图")
-        .accessibilityLabel("复制全部持仓收益图")
+        .help("选择总收益或今日盘中收益并复制持仓拼图")
+        .accessibilityLabel("分享持仓组合收益")
+        .confirmationDialog("选择分享收益口径", isPresented: $showsScopeChooser, titleVisibility: .visible) {
+            Button("总的未实现收益") { export(scope: .total) }
+            Button("今日盘中未实现收益") { export(scope: .daily) }
+            Button("取消", role: .cancel) { }
+        }
         .popover(isPresented: $showsConfirmation) { ShareCopyConfirmationPopover() }
         .alert("无法生成持仓拼图", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("好", role: .cancel) { errorMessage = nil }
