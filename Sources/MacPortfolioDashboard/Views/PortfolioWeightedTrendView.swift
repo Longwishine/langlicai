@@ -28,6 +28,7 @@ struct PortfolioWeightedTrendView: View {
     @State private var period = AssetTrendInterval.fullDay
     @State private var rows: [AssetTrendCandle] = []
     @State private var selectedIndex: Int?
+    @State private var selectedX: Double?
     @State private var loading = false
     @State private var unavailable = false
     @State private var retryToken = 0
@@ -77,7 +78,7 @@ struct PortfolioWeightedTrendView: View {
                             subtitle: period.title,
                             currency: viewModel.currency,
                             colorScheme: viewModel.marketColorScheme,
-                            cost: projection?.costBasis,
+                            cost: displayedCostBasis,
                             showsAmounts: viewModel.shareCardsShowAmounts
                         )
                     ),
@@ -164,7 +165,7 @@ struct PortfolioWeightedTrendView: View {
                         .foregroundStyle(movement(rate))
                 }
                 Spacer()
-                if let cost = projection?.costBasis {
+                if let cost = displayedCostBasis {
                     Text("成本 \(viewModel.displayRawAmount(cost))")
                         .foregroundStyle(.secondary)
                 }
@@ -176,7 +177,7 @@ struct PortfolioWeightedTrendView: View {
 
     private var displayedRows: [AssetTrendCandle] {
         guard let displayRate = projection?.displayRate else { return [] }
-        return rows.map { row in
+        let scaled = rows.map { row in
             AssetTrendCandle(
                 start: row.start,
                 end: row.end,
@@ -187,6 +188,16 @@ struct PortfolioWeightedTrendView: View {
                 sampleCount: row.sampleCount
             )
         }
+        guard period == .fiveSeconds || period == .oneMinute,
+              let first = scaled.first?.start, let latest = scaled.last?.start else { return scaled }
+        let span: TimeInterval = period == .fiveSeconds ? 300 : 3_600
+        let start = latest.timeIntervalSince(first) >= span ? latest.addingTimeInterval(-span) : first
+        return scaled.filter { $0.start >= start && $0.start <= latest }
+    }
+
+    private var displayedCostBasis: Double? {
+        guard let cost = projection?.costBasis, let rate = projection?.displayRate else { return nil }
+        return cost * rate
     }
 
     private func movement(_ value: Double) -> Color {
@@ -195,21 +206,22 @@ struct PortfolioWeightedTrendView: View {
     }
 
     private func trendChart(_ rows: [AssetTrendCandle]) -> some View {
+        let layout = plotLayout(for: rows)
         let segments = lineSegments(rows)
         return Chart {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if period.usesCalendarWindow {
                     let color = movement(row.close - row.open)
-                    RuleMark(x: .value("交易期", index), yStart: .value("低", row.low), yEnd: .value("高", row.high))
+                    RuleMark(x: .value("交易期", layout.positions[index]), yStart: .value("低", row.low), yEnd: .value("高", row.high))
                         .foregroundStyle(color)
                     BarMark(
-                        x: .value("交易期", index), yStart: .value("低开收", min(row.open, row.close)),
+                        x: .value("交易期", layout.positions[index]), yStart: .value("低开收", min(row.open, row.close)),
                         yEnd: .value("高开收", max(row.open, row.close)), width: .ratio(0.64)
                     )
                     .foregroundStyle(color)
                 } else {
                     LineMark(
-                        x: .value("交易时间", index),
+                        x: .value("交易时间", layout.positions[index]),
                         y: .value("持仓组合表现", row.close),
                         series: .value("交易时段", segments[index])
                     )
@@ -217,11 +229,12 @@ struct PortfolioWeightedTrendView: View {
                 }
             }
             if let selectedIndex, rows.indices.contains(selectedIndex) {
-                RuleMark(x: .value("选中时点", selectedIndex))
+                RuleMark(x: .value("选中时点", layout.positions[selectedIndex]))
                     .foregroundStyle(Color.secondary.opacity(0.72))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
-            if let cost = projection?.costBasis, cost.isFinite {
+            if let cost = displayedCostBasis, cost.isFinite,
+               let low = rows.map(\.low).min(), let high = rows.map(\.high).max(), (low...high).contains(cost) {
                 RuleMark(y: .value("持仓成本", cost))
                     .foregroundStyle(Color.orange.opacity(0.78))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
@@ -235,20 +248,113 @@ struct PortfolioWeightedTrendView: View {
                     }
             }
         }
-        .chartXSelection(value: $selectedIndex)
+        .chartXSelection(value: $selectedX)
+        .onChange(of: selectedX) { _, value in
+            guard let value,
+                  let index = layout.positions.indices.min(by: {
+                      abs(layout.positions[$0] - value) < abs(layout.positions[$1] - value)
+                  }) else { return }
+            selectedIndex = index
+        }
+        .chartXScale(domain: layout.domain)
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis {
-            let last = max(0, rows.count - 1)
-            AxisMarks(values: Array(Set([0, last / 2, last])).sorted()) { value in
+            AxisMarks(values: layout.axisPositions) { value in
                 AxisGridLine()
                 AxisValueLabel {
-                    if let index = value.as(Int.self), rows.indices.contains(index) {
+                    if let position = value.as(Double.self),
+                       let index = layout.positions.indices.min(by: {
+                           abs(layout.positions[$0] - position) < abs(layout.positions[$1] - position)
+                       }) {
                         Text(axisText(rows[index].start)).font(.caption2)
                     }
                 }
             }
         }
+        .onChange(of: rows) { _, _ in
+            guard let selectedIndex, layout.positions.indices.contains(selectedIndex) else { return }
+            selectedX = layout.positions[selectedIndex]
+        }
         .frame(height: 212)
+    }
+
+    private struct PlotLayout {
+        let positions: [Double]
+        let domain: ClosedRange<Double>
+        let axisPositions: [Double]
+    }
+
+    private func plotLayout(for chartRows: [AssetTrendCandle]) -> PlotLayout {
+        guard !chartRows.isEmpty else { return PlotLayout(positions: [], domain: 0...1, axisPositions: []) }
+        if period.usesCalendarWindow {
+            let positions = chartRows.indices.map(Double.init)
+            let last = Double(max(0, chartRows.count - 1))
+            return PlotLayout(positions: positions, domain: -0.5...max(0.5, last + 0.5), axisPositions: [0, last / 2, last])
+        }
+
+        let market = projection?.input.primaryMarket ?? .us
+        let calendar = marketCalendar(market)
+        if period == .fiveDays {
+            let dayKeys = chartRows.map { calendar.startOfDay(for: $0.start) }
+            let orderedDays = Array(Set(dayKeys)).sorted()
+            let ordinals = Dictionary(uniqueKeysWithValues: orderedDays.enumerated().map { ($0.element, $0.offset) })
+            let positions = chartRows.map { row -> Double in
+                let day = calendar.startOfDay(for: row.start)
+                let ordinal = Double(ordinals[day] ?? 0)
+                let bounds = sessionBounds(for: day, market: market, calendar: calendar)
+                let duration = max(1, bounds.upperBound.timeIntervalSince(bounds.lowerBound))
+                let progress = min(1, max(0, row.start.timeIntervalSince(bounds.lowerBound) / duration))
+                return ordinal * 1.08 + progress
+            }
+            let last = positions.last ?? 0
+            return PlotLayout(
+                positions: positions, domain: 0...max(1, last),
+                axisPositions: [positions[0], positions[positions.count / 2], last]
+            )
+        }
+
+        if period == .fullDay {
+            let day = calendar.startOfDay(for: chartRows[chartRows.count - 1].start)
+            let bounds = sessionBounds(for: day, market: market, calendar: calendar)
+            let latest = chartRows[chartRows.count - 1].start
+            let first = chartRows[0].start
+            let lower = bounds.lowerBound <= latest ? bounds.lowerBound : first
+            let upper = max(bounds.upperBound, latest)
+            let domain = lower.timeIntervalSince1970...upper.timeIntervalSince1970
+            let positions = chartRows.map { $0.start.timeIntervalSince1970 }
+            return PlotLayout(
+                positions: positions, domain: domain,
+                axisPositions: [domain.lowerBound, (domain.lowerBound + domain.upperBound) / 2, domain.upperBound]
+            )
+        }
+
+        let first = self.rows.first?.start ?? chartRows[0].start
+        let latest = self.rows.last?.start ?? chartRows[chartRows.count - 1].start
+        let span: TimeInterval = period == .fiveSeconds ? 300 : (period == .oneMinute ? 3_600 : Double(period.componentValue ?? 60) * 60)
+        let isPopulated = latest.timeIntervalSince(first) >= span
+        let start = isPopulated ? latest.addingTimeInterval(-span) : first
+        let end = isPopulated ? latest : first.addingTimeInterval(span)
+        let domain = start.timeIntervalSince1970...end.timeIntervalSince1970
+        let positions = chartRows.map { $0.start.timeIntervalSince1970 }
+        return PlotLayout(
+            positions: positions, domain: domain,
+            axisPositions: [domain.lowerBound, (domain.lowerBound + domain.upperBound) / 2, domain.upperBound]
+        )
+    }
+
+    private func marketCalendar(_ market: TradingMarket) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MarketTradingStatus.timeZone(for: market)
+        return calendar
+    }
+
+    private func sessionBounds(for day: Date, market: TradingMarket, calendar: Calendar) -> ClosedRange<Date> {
+        let open = calendar.date(bySettingHour: 9, minute: 30, second: 0, of: day) ?? day
+        let closeMinutes = MarketTradingStatus.regularCloseMinutes(for: market, on: open)
+        let close = calendar.date(
+            bySettingHour: closeMinutes / 60, minute: closeMinutes % 60, second: 0, of: day
+        ) ?? open.addingTimeInterval(6.5 * 60 * 60)
+        return open...max(open, close)
     }
 
     private func lineSegments(_ rows: [AssetTrendCandle]) -> [Int] {
@@ -275,7 +381,7 @@ struct PortfolioWeightedTrendView: View {
     }
 
     private func axisText(_ date: Date) -> String {
-        if period.usesCalendarWindow {
+        if period.usesCalendarWindow || period == .fiveDays {
             var formatter = DateFormatter()
             formatter.locale = Locale(identifier: "zh_CN")
             formatter.timeZone = MarketTradingStatus.timeZone(for: projection?.input.primaryMarket ?? .us)
@@ -315,14 +421,21 @@ struct PortfolioWeightedTrendView: View {
             do {
                 let updates = try await PortfolioWeightedHistory.fetch(projection.input, period: selection)
                 guard !Task.isCancelled else { return }
-                let selectedDate = selectedIndex.flatMap { rows.indices.contains($0) ? rows[$0].start : nil }
+                let oldVisibleRows = displayedRows
+                let selectedDate = selectedIndex.flatMap { oldVisibleRows.indices.contains($0) ? oldVisibleRows[$0].start : nil }
                 rows = updates
+                let visibleRows = displayedRows
                 if let selectedDate, !updates.isEmpty {
-                    selectedIndex = updates.indices.min(by: {
-                        abs(updates[$0].start.timeIntervalSince(selectedDate)) < abs(updates[$1].start.timeIntervalSince(selectedDate))
+                    selectedIndex = visibleRows.indices.min(by: {
+                        abs(visibleRows[$0].start.timeIntervalSince(selectedDate)) < abs(visibleRows[$1].start.timeIntervalSince(selectedDate))
                     })
                 } else if updates.isEmpty {
                     selectedIndex = nil
+                }
+                if let selectedIndex, visibleRows.indices.contains(selectedIndex) {
+                    selectedX = plotLayout(for: visibleRows).positions[selectedIndex]
+                } else {
+                    selectedX = nil
                 }
                 unavailable = updates.isEmpty
             } catch {
