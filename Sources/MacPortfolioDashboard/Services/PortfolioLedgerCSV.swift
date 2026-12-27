@@ -124,8 +124,13 @@ enum PortfolioLedgerCSV {
         var skipped = 0
         for var item in imported.sorted(by: { $0.sequence < $1.sequence }) {
             if let local = byID[item.id] {
+                let exactValuesMatch = item.preciseShares == local.preciseShares
+                    && item.precisePrice == local.precisePrice
+                    && item.preciseAmount == local.preciseAmount
                 var comparison = item
                 comparison.sequence = local.sequence
+                // Ignore harmless decimal text formatting differences, but compare the
+                // parsed values above before taking local metadata for the equivalence check.
                 comparison.csvDecimals = local.csvDecimals
                 // Older Lite versions inferred the market of cash movements from their currency.
                 if !item.marketVerified || !local.marketVerified {
@@ -133,7 +138,7 @@ enum PortfolioLedgerCSV {
                     if item.kind == .deposit || item.kind == .withdrawal { comparison.market = local.market }
                 }
                 if abs(comparison.date.timeIntervalSince(local.date)) < 0.001 { comparison.date = local.date }
-                guard comparison == local else {
+                guard exactValuesMatch, comparison == local else {
                     throw Failure(message: "同一流水 ID 在两台设备上的内容不一致（\(item.id.uuidString.prefix(8))）。请核对文件，或选择完整恢复以使用文件中的账本。")
                 }
                 skipped += 1

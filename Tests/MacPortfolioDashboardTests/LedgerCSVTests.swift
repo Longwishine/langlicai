@@ -34,6 +34,29 @@ struct LedgerCSVTests {
         }
     }
 
+    @Test("相同 ID 的 OneDrive 合并按十进制数值识别冲突")
+    func preciseValuesParticipateInDuplicateConflictCheck() throws {
+        let id = UUID()
+        let local = PortfolioTransaction(
+            id: id, sequence: 4, kind: .deposit, amount: 1,
+            csvDecimals: .init(shares: "0", price: "0", amount: "1")
+        )
+        let sameValueDifferentScale = PortfolioTransaction(
+            id: id, sequence: 9, kind: .deposit, amount: 1,
+            csvDecimals: .init(shares: "0.0", price: "0.00", amount: "1.00")
+        )
+        let repeated = try PortfolioLedgerCSV.importPlan([sameValueDifferentScale], existing: [local], mode: .merge)
+        #expect(repeated.skippedCount == 1)
+
+        let changedValueSameDouble = PortfolioTransaction(
+            id: id, sequence: 9, kind: .deposit, amount: 1,
+            csvDecimals: .init(shares: "0", price: "0", amount: "1.0000000000000001")
+        )
+        #expect(throws: PortfolioLedgerCSV.Failure.self) {
+            try PortfolioLedgerCSV.importPlan([changedValueSameDouble], existing: [local], mode: .merge)
+        }
+    }
+
     @Test("错误金额、重复 ID 和不完整 CSV 整体拒绝")
     func invalidFiles() throws {
         let transaction = PortfolioTransaction(sequence: 1, kind: .buy, symbol: "AAPL", shares: 2, price: 100, amount: 1)
