@@ -13,7 +13,6 @@ enum StockTokenCatalog {
         ["GOOG", "TSLA", "SPACEX", "META", "WMT", "CSCO", "COST", "NFLX", "PLTR", "SNDK", "LIN", "PANW", "STX", "TMUS", "WDC"],
         ["PEP", "AMGN", "CRWD", "APP", "GILD", "ISRG", "SHOP", "HON", "BKNG", "VRTX", "FTNT", "SBUX", "ADBE", "MAR"]
     ]
-    static let usBaselineRowCounts = fallbackUSRows.map(\.count)
     static let usRows: [[String]] = loadUSRows()
 
     static let shRows: [[String]] = [
