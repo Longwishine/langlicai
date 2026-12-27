@@ -6,7 +6,7 @@
 - Mac `3.0.18` 发布配置已在提交 `a9305ed2d671d8b1579f29ca814923856aec71f0` 暂存，目前没有公开发行版。
 - Lite 最新源码为 `34a19c239e247b4fb674ecd8177a7dc93693222a`，Gradle 版本名 `1.3.10fix`，构建号 `131`，源码提交时间为 2026-12-26 19:12 UTC。最新公开发行版 `v1.3.10fix` 于 2026-12-26 19:17 UTC 发布。[源码提交](https://github.com/Longwishine/langlicai-lite-android/commit/34a19c239e247b4fb674ecd8177a7dc93693222a) · [版本配置](https://github.com/Longwishine/langlicai-lite-android/blob/34a19c239e247b4fb674ecd8177a7dc93693222a/app/build.gradle#L15-L16) · [公开发行版](https://github.com/Longwishine/langlicai-lite-releases/releases/tag/v1.3.10fix)
 - Lite 从先前核对的 `840658e` 到最新 `34a19c2` 只有 `tools/release.py` 的版本排序改动。`ver_key` 现在会去掉尾随的数字零，并在数字部分相同时按清理后的版本文本排序，以匹配 Android 更新器的数字加文本排序。该变更影响增量包发布时的版本比较和升级路径构造，不改变 App 功能。[差异](https://github.com/Longwishine/langlicai-lite-android/compare/840658ea4d85fba266510b501876d7b1bfddbc6a...34a19c239e247b4fb674ecd8177a7dc93693222a)
-- Mac 当前候选为 `eb0e0fc661e3e2b663a117b9dd58d0032c9b0646`，提交时间为 2026-12-26 19:23 UTC。它包含 `2ca7853` 预览夹具、OneDrive 时间精度修复、持仓快照上传协议样例，以及移除重复新闻频道开关。[当前提交](https://github.com/Longwishine/langlicai/commit/eb0e0fc661e3e2b663a117b9dd58d0032c9b0646)
+- Mac 当前候选代码头为 `44f1b3c`，包含指数详情入口、个股走势周期选择、组合趋势按交易时段定位、持仓图表昨收接线、热力图钻取/缩放/平移和图标资源更新。它不是公开版本，也没有对应的完整原生构建或包验证结果。[候选提交](https://github.com/Longwishine/langlicai/commit/44f1b3c)
 - Liquid Glass 不在本次对齐范围内。
 
 ## 代码与验收状态
@@ -15,14 +15,27 @@
 
 | 范围 | 静态核对结果 | 后续验收 |
 | --- | --- | --- |
-| 标普热力图 | 已实现 500 个成分标的、三级行业分类、钻取、搜索、自选高亮、徽标、分享和渐进加载。`MarketHeatmapModels.swift`、`MarketHeatmapService.swift`、`MarketHeatmapTests.swift` | 旧热力图阶段 CI 通过。候选分支完整 CI 与当前界面、搜索和分享产物仍待核对。 |
+| 标普热力图 | 源码包含 500 个成分标的、三级行业分类、钻取、搜索、自选高亮、徽标、分享和渐进加载；新增行业钻取、双指缩放、拖动平移及视口命中限制。`Views/Heatmap/MarketHeatmapView.swift`、`MarketHeatmapModels.swift`、`MarketHeatmapService.swift` | 手势与点击仅有静态代码证据，未做原生运行和实机截图核对。旧热力图阶段 CI 不验证本次候选的手势行为。 |
 | 周末永续与延长时段 | 已实现 Trade.xyz、Binance TradFi、Polymarket 周末报价，以及百度夜盘、东方财富备用快照和腾讯延长时段补价。`WeekendPerpQuoteService.swift`、`BaiduExtendedQuote.swift`、`EastmoneyExtendedQuote.swift`、`TencentExtendedQuoteTests.swift` | 旧周末行情阶段仅 Swift 测试通过。实时源可用性、源切换、时效与节假日边界待运行态核对。 |
-| 市场和组合图表 | 已实现个股与指数多周期图表，以及全时段、五日、ISO 周和加权组合走势。`MarketCandleHistoryService.swift`、`IndexMinuteHistoryService.swift`、`PortfolioWeightedHistory.swift`、`PortfolioWeightedTrendView.swift` | 存在样例测试代码。当前候选完整 CI、实时完整度、跨日表现和图像待验收。 |
-| 自选、持仓、指数与交易录入 | 已实现自选排序和加入时基准、筛选、迷你分时、紧凑/详细视图、融资显示、交易录入及多类分享。`PortfolioViewModel.swift`、`MarketSecurityHistoryChart.swift`、`WatchlistShare.swift`、`WatchlistTests.swift` | 模型测试覆盖部分路径。窗口交互、错误提示及分享图实物待验收。 |
+| 市场和组合图表 | 源码包含多周期个股与指数图表、分时/五日分钟坐标、交易时区显示、刷新、同日昨收和成本参考线；组合走势图按所选币种转换，支持小窗口、全日和五日区间坐标，并保留稀疏采样数据。`Views/MarketSecurityHistoryChart.swift`、`Services/ChartMinuteHistoryService.swift`、`Views/PortfolioWeightedTrendView.swift` | 这是代码静态核对，不证明实时数据完整、图表操作和布局已原生运行。跨日/午休映射和 FX 缺失状态仍需原生验证。 |
+| 自选、持仓、指数与交易录入 | 源码含自选详情图表、持仓详情图表入口、可配置指数行详情入口及图表周期快捷选择。交易录入、融资显示和分享有独立实现。`Views/ContentView.swift`、`Views/MarketSecurityHistoryChart.swift`、`Views/Heatmap/MarketHeatmapInspector.swift`、`Views/WatchlistShare.swift` | 路由和控件有静态证据；交易、图表弹层和窗口内交互未由本轮原生运行确认。 |
 | 资讯与论坛 | 已实现关注、快讯、外媒、论坛和收藏入口，外媒 RSS/Atom、翻译、屏蔽、归档和分享。近期代码增加论坛公开网页搜索回退，并限制请求目标到已验证站点；移除了资讯状态卡中的重复频道开关。`FinanceNewsDesk.swift`、`InternationalNewsService.swift`、`FinanceFeedArchive.swift`、`EastmoneyLiveContextService.swift`、`EastmoneyLiveContextTests.swift`、`FinanceNewsShareTests.swift`、`ContentView.swift` | 归档、分享和部分论坛解析有测试代码。外部源可用性及翻译权限回退待运行态核对。 |
 | 已实现收益 | 已实现按标的和逐笔统计、胜率、金额盈亏比例、排序和交割分享。`RealizedReturnsCard.swift`、`RealizedReturnShareView.swift`、`PortfolioRealizedPerformanceTests.swift` | 阶段测试有通过记录。分享图实物和候选分支完整 CI 待验收。 |
 | OneDrive 与流水 | 已实现持仓快照上传、流水备份/恢复和失败重试；候选包含负现金流水持久化修正。`PortfolioAssetSnapshot.swift`、`OneDriveLedgerBackup.swift`、`OneDriveLedgerTests.swift`、`PortfolioLedgerStore.swift` | 静态及隔离测试代码覆盖文件格式和现金边界。授权、真实账号上传下载及跨设备恢复待验收。 |
 | 外观、图标与版本亮点 | 已实现系统、浅色、深色主题，Lite 风格图标、行情卡和版本亮点。`DashboardAppearance.swift`、`MacVersionHighlights.swift`、`DashboardAppearanceTests.swift` | 主题模型有测试。真实窗口截图和布局待验收。候选另有可选合成预览夹具，不能替代真实窗口截图。 |
+
+## 本轮新增的静态核对
+
+- 应用入口位于 `Sources/MacPortfolioDashboard/App/MacPortfolioDashboardApp.swift`，`@main` 类型为 `MacPortfolioDashboardApp`。这是源码入口定位，不代表已验证安装包启动。
+- 个股扩展图表 `Views/MarketSecurityHistoryChart.swift` 已实现 46 秒轮询、以交易所时区格式化、分时/五日按真实分钟间隔定位、A 股和港股午间压缩、五日会话分段、最近点选中、失败刷新保留兼容旧数据、重试入口。K 线使用独立顺序坐标。分时昨收仅在参考报价符合当日和报价基准校验时展示，成本线独立保留。
+- Lite `StockChartPanel.kt` 的 `primary = periods.take(5)` 和 `more = periods.drop(5)` 对应 Mac 直接显示分时、五日、日K、周K、月K，并在“更多”中显示市场支持的其余周期。两端代码结构目前有静态对应；没有真实窗口截图来证明视觉等同。
+- `Views/PortfolioWeightedTrendView.swift` 将组合数据转换到当前显示币种后直接格式化，不重复换汇；正基线才显示百分比；选点按最近时间保留，刷新失败保留原有兼容数据。该描述是代码证据，FX 实时可用性和图表正确性仍待运行验证。
+- 最终加权趋势代码用市场交易时段作为全日和五日 x 轴，设置交易时段内位置，避免休市时段拉宽图表；小窗口也按交易时间定位并保留稀疏点。成本线仅在当前图表价格范围内绘制，图表周期/组合输入变化时不会短暂显示不兼容旧数据。持仓详情路由 `ContentView.swift` 已将参考报价传给图表，以便校验同日昨收。上述均为源码检查，不是 native UI 运行证据。
+- 指数详情路由可从配置指数行和资讯指数入口打开；新闻详情含交易、加入自选和指数详情等入口。`Views/FinanceNewsDesk.swift`、`Views/ContentView.swift` 中可见具体路由。自选详情与热力图检查器也调用共享个股图表。上述为静态入口核对，不代表每条路由已实机点击验收。
+- `Views/HoldingsProfitCollage.swift` 有收益拼图生成器和按钮实现，`ContentView.swift` 有面板入口。这只确认实现和入口，不确认实物图像或分享工作流。
+- 当前候选另包含热力图行业钻取和视口交互提交 `85b95da`、`ff37ff9`、`8c16892`；其中 pinch zoom 有界，平移和点选命中受当前可见视口约束。此为源码行为，不等同于触控板、鼠标和截图的原生验收。
+- 组合趋势的模型投影只在可确认 USD 汇率时构造：`Stores/PortfolioViewModel.swift` 的 `weightedTrendProjection` 依赖 `confirmedUSDRate`，将持仓、现金及成本投影到显示币种；历史数据服务由 `Services/PortfolioWeightedHistory.swift` 负责。FX 缺失时 UI 显示等待/重试状态。尚未证明任何给定实时汇率源在本机运行时始终可用。
+- 负现金流水支持及备份写入位于 `PortfolioLedgerStore.swift`、`OneDriveLedgerBackup.swift`，`1ab79d3` 调整保存及备份校验以支持 Lite 兼容的负现金流水；`5fc3167` 按 JSON 实际时间精度核对存储时间戳，同时保留对备注和日期修改的保护。Linux 本地存储 smoke 已覆盖写入、重载、恢复、超卖拒绝和编辑检测，但不代表 macOS 应用或真实 OneDrive 账号通过。
 
 ## 近期候选改动
 
@@ -40,7 +53,7 @@
 - 周末行情阶段 `51924816258` 仅 Swift 测试通过，签名校验失败。[运行记录](https://github.com/Longwishine/langlicai/actions/runs/51924816258)
 - 较早 ARM 运行 `51963113883` 基于 `654e86b`，运行 364 项测试时因旧流水保存校验拒绝负现金测试夹具而失败。后续 `1ab79d3` 修正了相关保存和备份校验。[运行记录](https://github.com/Longwishine/langlicai/actions/runs/51963113883) · [修正提交](https://github.com/Longwishine/langlicai/commit/1ab79d3e9c13d6ff5aebe7313d785f39a1261d51)
 - `1ab79d3` 的 ARM 运行 `51994388428` 已取消，后续候选运行取代它。[取消的旧运行](https://github.com/Longwishine/langlicai/actions/runs/51994388428)
-- ARM 运行 `51995524773` 指向旧候选 `2ca7853`，最近一次查询仍为 queued。它不包含后续的 `5fc3167`、`a0103cc` 和 `eb0e0fc`，因此没有覆盖当前候选。[旧候选运行](https://github.com/Longwishine/langlicai/actions/runs/51995524773)
+- ARM 运行 `51995524773` 指向旧候选 `2ca7853`，不是当前候选；旧 ARM 队列记录 `51995524773`、`51996886727` 和替代候选分支 `52048628076` 均不能当作当前完整验证。`52048628076` 的 macOS 26 hosted runner 申请未进入步骤；`51997188830` 等较早运行也不是当前头。当前候选 `44f1b3c` 尚无对应的完整原生 CI 或 package 验证结果。不得以排队、零步骤 runner 失败、旧头测试或语法解析替代当前完整验证。
 - Mac `3.0.17` 发布构建成功，但验证的是基线提交 `8c5c59e`，不能代替候选分支验证。
 
 ## 隔离检查
@@ -48,7 +61,8 @@
 - Linux 本地流水 smoke 检查已覆盖负现金写入、重载与恢复、超卖拒绝，以及流水保护对备注和日期编辑的识别。这是隔离的本地存储检查，不是 macOS 原生 CI 或真实账号检查。[保护修复](https://github.com/Longwishine/langlicai/commit/5fc3167df1b45829e36dd845cb3f9846280b63b8)
 - `a0103cc` 的 Graph 协议测试用 URLProtocol stub 断言 `portfolio-holdings-v1.json` 的 PUT 和 JSON Content-Type。该 mock 覆盖请求契约，不证明真实 OneDrive 授权或上传成功。[测试提交](https://github.com/Longwishine/langlicai/commit/a0103cc9ef66b87de4d23ab0250afd0b92c34f02)
 - 2026-12-26 19:24 UTC 的公开 AAPL 探测中，Trade.xyz 经 Hyperliquid 返回 HTTP 200 和标记价 `344.14`（时间取本地观测时刻）；Binance TradFi 返回 `344.61`（来源时间 `19:24:13.824Z`）；Polymarket 返回 `344.16`（来源时间 `19:24:14.119Z`）。三个样例均在预期新鲜度窗口内。这只验证了一次公开样例响应，未验证 Mac 端集成或非活跃夜盘备用路径。
+- 另一次只读公开探测确认腾讯 AAPL 报价解析到 `AAPL.OQ`，合格的腾讯日 K 请求返回 120 根，数据截至 2026-12-24。公开腾讯五日分钟 payload 经 Mac 项目真实 `TencentMinuteHistory` parse 代码及 Linux 上最小适配的 `USMarketHours`/交易日历处理后，保留了 12 月 18、21、22、23、24 日，并保留 12 月 24 日截至美东 13:00 的 211 分钟间隔；源 payload 有到 16:00 的行。这是服务端响应和解析/会话过滤的隔离探测，不是 macOS App 运行测试、GUI 检查或对其他标的/日期的保证。
 
 ## 待完成
 
-当前待办包括针对 `eb0e0fc` 的原生 CI、实机界面与分享输出核对、真实 OneDrive 账号流程验证，以及实时行情源和时段边界检查。功能缺口结论待功能审计补充。现有静态证据、隔离 smoke 和合成预览夹具不足以确认端到端视觉一致或线上服务行为。
+当前待办包括针对候选完整代码头的原生 CI、真实窗口交互与截图核对、分享拼图实物检查、真实 OneDrive 账号流程验证，以及实时行情源和交易时段边界检查。合成预览夹具、Swift 语法解析、隔离 smoke 和静态路由证据不代表运行态完成，也不足以确认端到端视觉一致或线上服务行为。
