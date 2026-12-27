@@ -30,26 +30,44 @@ actor ChartMinuteHistoryService {
 
     private static func load(_ symbol: String, now: Date, days: Int) async -> Series {
         let market = TradingMarket.inferred(from: symbol)
-        let cutoff = now.addingTimeInterval(-7 * 86_400)
+        let cutoff = now.addingTimeInterval((days > 1 ? -21 : -7) * 86_400)
         let tencent = (try? await MarketFeedActivity.track(
             .chart, hasData: { !$0.isEmpty }, sourceTime: { $0.last?.timestamp }
         ) { try await TencentMinuteHistoryService().fetch(symbol: symbol, allowsHongKong: true) }) ?? []
         let latest = latestSession(tencent.filter { $0.timestamp >= cutoff && $0.timestamp <= now }, market: market, days: days)
-        guard market == .us && (latest.isEmpty || (latest.count >= 10 && Set(latest.map(\.price)).count <= 1))
+        let lastSession = latestSession(latest, market: market, days: 1)
+        guard market == .us, needsMinuteFallback(lastSession)
         else { return Series(points: latest, source: "腾讯行情") }
         let alternative: [TencentMinutePricePoint] = (try? await MarketFeedActivity.track(
             .baiduMinutes, hasData: { (points: [TencentMinutePricePoint]) in !points.isEmpty },
             sourceTime: { $0.last?.timestamp }
         ) { () async throws -> [TencentMinutePricePoint] in
             let data = try await fetchBaidu(symbol)
-            return latestSession(BaiduExtendedQuote.regularMinutes(data, symbol: symbol, now: now), market: .us, days: days)
+            return latestSession(BaiduExtendedQuote.regularMinutes(data, symbol: symbol, now: now), market: .us, days: 1)
         }) ?? []
-        if let last = alternative.last,
-           latest.last.map({ last.timestamp >= $0.timestamp.addingTimeInterval(-300) }) ?? true,
-           latest.isEmpty || Set(alternative.map(\.price)).count > 1 {
-            return Series(points: alternative, source: "百度股市通")
+        return replacingFlatLastSession(tencent: latest, baidu: alternative, days: days)
+    }
+
+    static func needsMinuteFallback(_ latestDay: [TencentMinutePricePoint]) -> Bool {
+        latestDay.isEmpty || (latestDay.count >= 10 && Set(latestDay.map(\.price)).count <= 1)
+    }
+
+    static func replacingFlatLastSession(
+        tencent: [TencentMinutePricePoint], baidu: [TencentMinutePricePoint], days: Int
+    ) -> Series {
+        let lastSession = latestSession(tencent, market: .us, days: 1)
+        guard needsMinuteFallback(lastSession), let last = baidu.last,
+              lastSession.last.map({ last.timestamp >= $0.timestamp.addingTimeInterval(-300) }) ?? true,
+              tencent.isEmpty || Set(baidu.map(\.price)).count > 1 else {
+            return Series(points: tencent, source: "腾讯行情")
         }
-        return Series(points: latest, source: "腾讯行情")
+        guard days > 1, !tencent.isEmpty else { return Series(points: baidu, source: "百度股市通") }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MarketTradingStatus.timeZone(for: .us)
+        let preserved = tencent.filter { !calendar.isDate($0.timestamp, inSameDayAs: last.timestamp) }
+        let merged = (preserved + baidu).sorted { $0.timestamp < $1.timestamp }
+        return Series(points: latestSession(merged, market: .us, days: days),
+                      source: preserved.isEmpty ? "百度股市通" : "腾讯行情 · 百度股市通")
     }
 
     private static func latestSession(_ points: [TencentMinutePricePoint], market: TradingMarket, days: Int) -> [TencentMinutePricePoint] {

@@ -11,6 +11,18 @@ enum PortfolioWeightedHistory {
     struct Input: Hashable, Sendable {
         let positions: [Position]
         let cash: Double
+
+        var primaryMarket: TradingMarket {
+            let markets = Set(positions.map(\.market))
+            if markets.contains(.us) { return .us }
+            return markets.contains(.hongKong) ? .hongKong : .chinaA
+        }
+    }
+
+    struct Projection: Hashable, Sendable {
+        let input: Input
+        let displayRate: Double
+        let costBasis: Double?
     }
 
     static func fetch(_ input: Input, period: AssetTrendInterval) async throws -> [AssetTrendCandle] {
@@ -47,9 +59,9 @@ enum PortfolioWeightedHistory {
         series: [Position: [MarketCandleHistoryService.Candle]]
     ) -> [AssetTrendCandle] {
         let markets = Set(input.positions.map(\.market))
-        let scope = AssetTrendSessionScope(markets: markets)
-        let calendar = scope.calendar
-        let primary: TradingMarket = markets.contains(.us) ? .us : markets.contains(.hongKong) ? .hongKong : .chinaA
+        let primary = input.primaryMarket
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MarketTradingStatus.timeZone(for: primary)
         var indexed: [Position: [Date: MarketCandleHistoryService.Candle]] = [:]
         var dates = Set<Date>()
         for position in input.positions {
@@ -64,7 +76,7 @@ enum PortfolioWeightedHistory {
                 default:
                     let minutes = floor(candle.date.timeIntervalSince1970 / 60)
                     key = Date(timeIntervalSince1970: minutes * 60)
-                    guard MarketTradingStatus.phase(for: position.market, at: key) == .regular else { continue }
+                    guard TencentMinuteHistoryService.isVerifiedRegularMinute(key, market: position.market) else { continue }
                 }
                 values[key] = candle
                 dates.insert(key)
@@ -76,7 +88,7 @@ enum PortfolioWeightedHistory {
         if period.usesCalendarWindow {
             keys = Array(keys.suffix(60))
         } else if markets.count > 1 {
-            keys = keys.filter { MarketTradingStatus.phase(for: primary, at: $0) == .regular }
+            keys = keys.filter { TencentMinuteHistoryService.isVerifiedRegularMinute($0, market: primary) }
         }
         guard let latest = keys.last else { return [] }
         let window: Double
@@ -86,6 +98,12 @@ enum PortfolioWeightedHistory {
         default: window = .infinity
         }
         if window.isFinite { keys = keys.filter { latest.timeIntervalSince($0) <= window } }
+        if period.usesSessionWindow {
+            let count = period == .fiveDays ? 5 : 1
+            let dates = Set(keys.map { calendar.startOfDay(for: $0) }).sorted()
+            let visible = Set(dates.suffix(count))
+            keys = keys.filter { visible.contains(calendar.startOfDay(for: $0)) }
+        }
 
         let ordered = indexed.mapValues { $0.keys.sorted() }
         var cursors: [Position: Int] = [:]
@@ -108,34 +126,12 @@ enum PortfolioWeightedHistory {
             }
             guard [open, high, low, close].allSatisfy(\.isFinite) else { return [] }
             rows.append(AssetTrendCandle(
-                start: stamp, end: stamp.addingTimeInterval(period.chartSlotDisplayDuration),
+                start: stamp, end: stamp.addingTimeInterval(period.usesCalendarWindow ? period.chartSlotDisplayDuration : 60),
                 open: open, high: max(high, open, close), low: min(low, open, close),
                 close: close, sampleCount: input.positions.count
             ))
         }
-        if period == .fiveDays { return aggregateHalfHours(rows) }
         return rows
-    }
-
-    private static func aggregateHalfHours(_ rows: [AssetTrendCandle]) -> [AssetTrendCandle] {
-        var bucket: Date?
-        var result: [AssetTrendCandle] = []
-        for row in rows {
-            let start = Date(timeIntervalSince1970: floor(row.start.timeIntervalSince1970 / 1_800) * 1_800)
-            if bucket == start, let prior = result.popLast() {
-                result.append(AssetTrendCandle(
-                    start: start, end: row.end, open: prior.open, high: max(prior.high, row.high),
-                    low: min(prior.low, row.low), close: row.close, sampleCount: prior.sampleCount + row.sampleCount
-                ))
-            } else {
-                bucket = start
-                result.append(AssetTrendCandle(
-                    start: start, end: row.end, open: row.open, high: row.high, low: row.low,
-                    close: row.close, sampleCount: row.sampleCount
-                ))
-            }
-        }
-        return result
     }
 
     private static func load(_ position: Position, period: AssetTrendInterval) async throws -> [MarketCandleHistoryService.Candle] {

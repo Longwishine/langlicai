@@ -672,6 +672,33 @@ final class PortfolioViewModel {
         return quoteValuationLabel ?? "现货估值 · 报价可能延迟"
     }
 
+    var weightedTrendProjection: PortfolioWeightedHistory.Projection? {
+        let now = quoteRefreshNow()
+        guard let displayRate = overviewUSDRate(for: currency, at: now) else { return nil }
+        var cashUSD = 0.0
+        for (source, amount) in cashBalances where amount != 0 {
+            guard let rate = overviewUSDRate(for: source, at: now) else { return nil }
+            cashUSD += amount / rate
+        }
+        guard cashUSD.isFinite else { return nil }
+
+        var positions: [PortfolioWeightedHistory.Position] = []
+        var costUSD = cashUSD
+        for holding in holdings where holding.shares > 0 {
+            guard let rate = overviewUSDRate(for: holding.currency, at: now) else { return nil }
+            let vendor = quotes[holding.code]?.vendorSymbol.flatMap { value in
+                ["OQ", "N", "AM"].contains { value == "\(holding.code).\($0)" } ? value : nil
+            }
+            let dollarShares = holding.shares / rate
+            guard dollarShares.isFinite, dollarShares > 0 else { return nil }
+            positions.append(.init(symbol: holding.code, market: holding.market, vendor: vendor, dollarShares: dollarShares))
+            costUSD += holding.costBasis / rate
+        }
+        let cost = costUSD * displayRate
+        return .init(input: .init(positions: positions, cash: cashUSD), displayRate: displayRate,
+                     costBasis: !positions.isEmpty && cost.isFinite ? cost : nil)
+    }
+
     private func overviewUSDRate(for currency: Currency, at time: Date) -> Double? {
         if currency == .usd { return 1 }
         let symbol = currency == .cny ? "USDCNY" : "USDHKD"
@@ -1445,7 +1472,8 @@ final class PortfolioViewModel {
         }
         if kind == .sell {
             let currentShares = holdings.first(where: { $0.code == normalizedSymbol })?.shares ?? 0
-            guard shares <= currentShares + 0.000001 else {
+            let rounding = max(shares.ulp, currentShares.ulp) * 2
+            guard currentShares > 0, shares - currentShares <= rounding else {
                 transactionErrorMessage = "卖出股数超过当前可用持仓。"
                 return false
             }
@@ -4650,8 +4678,7 @@ final class PortfolioViewModel {
                     return "该操作会使 \(transaction.symbol) 的卖出超过持仓，请先处理相关后续卖出流水。"
                 }
                 sharesBySymbol[transaction.symbol] = max(0, availableShares - transaction.shares)
-                let proceeds = transaction.shares * transaction.price
-                let nextCash = cashByCurrency[transaction.currency, default: 0] + proceeds
+                let nextCash = cashByCurrency[transaction.currency, default: 0] + transaction.amount
                 guard nextCash.isFinite else { return "流水金额超出可计算范围。" }
                 cashByCurrency[transaction.currency] = nextCash
             }
@@ -4893,14 +4920,13 @@ final class PortfolioViewModel {
                     continue
                 }
                 let soldShares = min(transaction.shares, position.shares)
-                let realizedProceeds = soldShares * transaction.price
-                guard realizedProceeds.isFinite else {
-                    saleDetails.append(PortfolioRealizedSale(transaction: transaction, positionName: position.name))
-                    continue
-                }
+                let remainingShares = position.shares - soldShares
+                let rounding = max(position.shares.ulp, soldShares.ulp) * 2
+                let closesPosition = remainingShares <= rounding
+                let realizedProceeds = transaction.amount
                 cashByCurrency[transaction.currency, default: 0] += realizedProceeds
                 let averageCost = position.costBasis / position.shares
-                let releasedCost = averageCost * soldShares
+                let releasedCost = closesPosition ? position.costBasis : min(position.costBasis, averageCost * soldShares)
                 saleDetails.append(PortfolioRealizedSale(
                     transaction: transaction,
                     positionName: position.name,
@@ -4909,10 +4935,10 @@ final class PortfolioViewModel {
                     releasedCost: releasedCost,
                     proceeds: realizedProceeds
                 ))
-                position.shares -= soldShares
+                position.shares = remainingShares
                 position.costBasis -= releasedCost
                 position.fallbackPrice = transaction.price
-                if position.shares > 0.000001 {
+                if !closesPosition {
                     positions[transaction.symbol] = position
                 } else {
                     positions.removeValue(forKey: transaction.symbol)

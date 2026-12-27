@@ -47,4 +47,32 @@ struct MarketCandleHistoryTests {
         #expect(values.map(\.high) == [40, 44])
         #expect(values.map(\.start) == [day, next])
     }
+
+    @Test func fiveDayTrendKeepsIndividualMinutesAndSessionClose() throws {
+        let minute = try #require(ISO8601DateFormatter().date(from: "2026-06-08T19:59:00Z"))
+        let close = minute.addingTimeInterval(60)
+        let position = PortfolioWeightedHistory.Position(symbol: "TEST", market: .us, vendor: nil, dollarShares: 2)
+        let input = PortfolioWeightedHistory.Input(positions: [position], cash: 10)
+        let series: [PortfolioWeightedHistory.Position: [MarketCandleHistoryService.Candle]] = [position: [
+            .init(date: minute, open: 11, high: 11, low: 11, close: 11),
+            .init(date: close, open: 12, high: 12, low: 12, close: 12)
+        ]]
+        let values = PortfolioWeightedHistory.combine(input, period: .fiveDays, series: series)
+        #expect(values.map(\.start) == [minute, close])
+        #expect(values.map(\.close) == [32, 34])
+    }
+
+    @Test func baiduOnlyReplacesFlatMostRecentDayOfFiveDayChart() throws {
+        let last = try #require(ISO8601DateFormatter().date(from: "2026-06-09T13:39:00Z"))
+        let prior = last.addingTimeInterval(-86_400)
+        func point(_ time: Date, _ price: Double) -> TencentMinutePricePoint {
+            .init(symbol: "TEST", market: .us, timestamp: time, price: price)
+        }
+        let previous = [point(prior.addingTimeInterval(-60), 99), point(prior, 100)]
+        let flat = (0..<10).map { point(last.addingTimeInterval(Double($0 - 9) * 60), 100) }
+        let fallback = [point(last.addingTimeInterval(-60), 101), point(last, 102)]
+        let merged = ChartMinuteHistoryService.replacingFlatLastSession(tencent: previous + flat, baidu: fallback, days: 5)
+        #expect(merged.points.map(\.price) == [99, 100, 101, 102])
+        #expect(merged.source == "腾讯行情 · 百度股市通")
+    }
 }

@@ -158,7 +158,7 @@ struct TencentMinuteHistoryService: Sendable {
         ))
     }
 
-    private static func isVerifiedRegularMinute(_ date: Date, market: TradingMarket) -> Bool {
+    static func isVerifiedRegularMinute(_ date: Date, market: TradingMarket) -> Bool {
         if MarketTradingStatus.phase(for: market, at: date) == .regular { return true }
         switch market {
         case .us:
