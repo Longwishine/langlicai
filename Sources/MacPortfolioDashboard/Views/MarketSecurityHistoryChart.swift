@@ -68,7 +68,7 @@ struct WatchlistSecurityDetail: View {
             MarketSecurityHistoryChart(
                 subject: .stock(item.symbol, vendor: quote?.vendorSymbol), color: .cyan,
                 paused: viewModel.isQuoteFetchingPaused, cost: basis?.price, height: 205,
-                colorScheme: viewModel.marketColorScheme, referenceQuote: quote
+                colorScheme: viewModel.marketColorScheme, referenceQuote: viewModel.quote(for: item.symbol)
             )
             if let actions {
                 HStack(spacing: 8) {

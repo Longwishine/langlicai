@@ -5916,7 +5916,7 @@ private struct TencentSymbolSearchCard: View {
                                         cost: viewModel.watchlistBasis(for: item)?.price,
                                         height: 144,
                                         colorScheme: viewModel.marketColorScheme,
-                                        referenceQuote: watchlistQuote(item)
+                                        referenceQuote: viewModel.quote(for: item.symbol)
                                     )
                                     .padding(.horizontal, 11)
                                     watchlistPerformance(item, held: heldSymbols.contains(item.symbol))
@@ -6001,11 +6001,19 @@ private struct TencentSymbolSearchCard: View {
 
     private func sparkline(for item: TrackedSecurity) -> some View {
         let cost = viewModel.holdings.first { $0.code == item.symbol && $0.shares > 0 }?.cost
-        return WatchlistSparkline(symbol: item.symbol, cost: cost, paused: viewModel.isQuoteFetchingPaused)
+        return WatchlistSparkline(
+            symbol: item.symbol, cost: cost,
+            referenceQuote: viewModel.quote(for: item.symbol),
+            paused: viewModel.isQuoteFetchingPaused
+        )
     }
 
     private func isRegularSessionOnly(_ item: TrackedSecurity) -> Bool {
-        item.market == .us && regularSessionOnlySymbols.contains(item.symbol)
+        PortfolioViewModel.effectiveWatchlistRegularSessionOnly(
+            regularSessionOnlySymbols.contains(item.symbol),
+            selectedQuote: viewModel.displayQuote(for: item.symbol),
+            market: item.market
+        )
     }
 
     private func watchlistQuote(_ item: TrackedSecurity) -> Quote? {
@@ -6013,7 +6021,7 @@ private struct TencentSymbolSearchCard: View {
     }
 
     private func regularSessionChangePct(_ quote: Quote?) -> Double? {
-        guard let quote, quote.availability != .stale, quote.changeBasis != .unknown,
+        guard let quote, quote.availability != .stale, quote.changeBasis != .unknown, quote.changeBasis != .manual,
               quote.changePct.isFinite else { return nil }
         return quote.changePct
     }
@@ -6052,7 +6060,16 @@ private struct TencentSymbolSearchCard: View {
         let title = regularOnly ? "常规时段" : session.title
         return Group {
             if item.market == .us {
-                if viewModel.quoteDataSourceMode == .automatic && hasSelectableExtendedQuote {
+                if quote?.sessionPhase == .manual {
+                    HStack(spacing: 4) {
+                        Image(systemName: "pencil.line")
+                        Text("手动报价").lineLimit(1)
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7).padding(.vertical, 4)
+                    .background(Color.secondary.opacity(0.10), in: Capsule())
+                } else if viewModel.quoteDataSourceMode == .automatic && hasSelectableExtendedQuote {
                     Button {
                         setRegularSessionOnly(!regularOnly, for: item)
                     } label: {
@@ -9228,6 +9245,7 @@ private struct HoldingsCard: View {
                 WatchlistSparkline(
                     symbol: holding.code,
                     cost: holding.cost,
+                    referenceQuote: viewModel.quote(for: holding.code),
                     paused: viewModel.isQuoteFetchingPaused,
                     height: 56
                 )
@@ -9255,7 +9273,11 @@ private struct HoldingsCard: View {
             }
             .frame(minWidth: 108, alignment: .leading)
             Spacer(minLength: 5)
-            WatchlistSparkline(symbol: holding.code, cost: holding.cost, paused: viewModel.isQuoteFetchingPaused)
+            WatchlistSparkline(
+                symbol: holding.code, cost: holding.cost,
+                referenceQuote: viewModel.quote(for: holding.code),
+                paused: viewModel.isQuoteFetchingPaused
+            )
                 .frame(minWidth: 45, idealWidth: 110, maxWidth: 170)
             Spacer(minLength: 5)
             VStack(alignment: .trailing, spacing: 3) {

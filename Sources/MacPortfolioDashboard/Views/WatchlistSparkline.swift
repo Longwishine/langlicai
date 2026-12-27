@@ -3,24 +3,38 @@ import SwiftUI
 struct WatchlistSparkline: View {
     let symbol: String
     let cost: Double?
+    var referenceQuote: Quote? = nil
     let paused: Bool
     var height: CGFloat = 28
     @State private var prices: [Double] = []
     @State private var loadedSymbol: String?
+    @State private var lastPointDate: Date?
 
     var body: some View {
         let visiblePrices = loadedSymbol == symbol ? prices : []
-        MarketSparkline(prices: visiblePrices, reference: cost, color: .accentColor, height: height)
+        let previousClose = loadedSymbol == symbol ? lastPointDate.flatMap {
+            ChartMinuteHistoryService.previousClose(
+                quote: referenceQuote, on: $0, market: TradingMarket.inferred(from: symbol)
+            )
+        } : nil
+        MarketSparkline(
+            prices: visiblePrices, reference: previousClose,
+            color: .accentColor, height: height, costReference: cost
+        )
             .task(id: paused ? nil : symbol) {
                 guard !paused else { return }
                 if loadedSymbol != symbol {
                     prices = []
+                    lastPointDate = nil
                     loadedSymbol = symbol
                 }
                 while !Task.isCancelled {
                     let result = await ChartMinuteHistoryService.shared.fetch(symbol)
                     guard !Task.isCancelled else { return }
-                    if result.points.count >= 2 { prices = result.points.map(\.price) }
+                    if result.points.count >= 2 {
+                        prices = result.points.map(\.price)
+                        lastPointDate = result.points.last?.timestamp
+                    }
                     do { try await Task.sleep(for: .seconds(45)) } catch { return }
                 }
             }
@@ -32,6 +46,7 @@ struct MarketSparkline: View {
     let reference: Double?
     let color: Color
     var height: CGFloat = 28
+    var costReference: Double? = nil
 
     var body: some View {
         Group {
@@ -49,16 +64,28 @@ struct MarketSparkline: View {
             } else {
                 Canvas { context, size in
                     guard let minPrice = prices.min(), let maxPrice = prices.max(), minPrice > 0 else { return }
-                    let range = max(maxPrice - minPrice, minPrice * 0.001)
-                    let lower = minPrice - range * 0.1
-                    let upper = minPrice + range * 1.1
+                    let closeReference = reference.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+                    let validCostReference = costReference.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+                    let references = [closeReference, validCostReference].compactMap { $0 }
+                    let low = references.reduce(minPrice) { Swift.min($0, $1) }
+                    let high = references.reduce(maxPrice) { Swift.max($0, $1) }
+                    let range = max(high - low, low * 0.001)
+                    let lower = low - range * 0.1
+                    let upper = high + range * 0.1
                     func y(_ price: Double) -> CGFloat { size.height * CGFloat((upper - price) / (upper - lower)) }
-                    if let reference, reference >= lower, reference <= upper {
+                    if let closeReference, closeReference >= lower, closeReference <= upper {
                         let line = Path { path in
-                            path.move(to: CGPoint(x: 0, y: y(reference)))
-                            path.addLine(to: CGPoint(x: size.width, y: y(reference)))
+                            path.move(to: CGPoint(x: 0, y: y(closeReference)))
+                            path.addLine(to: CGPoint(x: size.width, y: y(closeReference)))
                         }
                         context.stroke(line, with: .color(Color.secondary), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    }
+                    if let validCostReference, validCostReference >= lower, validCostReference <= upper {
+                        let line = Path { path in
+                            path.move(to: CGPoint(x: 0, y: y(validCostReference)))
+                            path.addLine(to: CGPoint(x: size.width, y: y(validCostReference)))
+                        }
+                        context.stroke(line, with: .color(color.opacity(0.72)), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                     }
                     let line = Path { path in
                         path.move(to: CGPoint(x: 0, y: y(prices[0])))
@@ -72,6 +99,6 @@ struct MarketSparkline: View {
             }
         }
         .frame(height: height)
-        .accessibilityLabel(prices.count < 2 ? "暂无分时行情" : "最近常规交易分时走势")
+        .accessibilityLabel(prices.count < 2 ? "暂无分时行情" : "最近常规交易分时走势，参考昨收与持仓成本")
     }
 }

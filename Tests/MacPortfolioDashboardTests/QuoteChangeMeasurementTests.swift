@@ -123,6 +123,38 @@ struct QuoteChangeMeasurementTests {
         #expect(PortfolioViewModel.quoteForWatchlistMode(
             manual, symbol: "AAPL", regularSessionOnly: true
         ) == manual)
+        #expect(!PortfolioViewModel.effectiveWatchlistRegularSessionOnly(
+            true, selectedQuote: manual, market: .us
+        ))
+        #expect(PortfolioViewModel.effectiveWatchlistRegularSessionOnly(
+            true, selectedQuote: selected, market: .us
+        ))
+    }
+
+    @Test("盘后与周末选择报价不替代图表的常规昨收参考")
+    func selectedExtendedQuoteDoesNotReplaceRegularChartReference() throws {
+        let date = Date(timeIntervalSince1970: 1_784_111_400)
+        let regular = Quote(
+            symbol: "AAPL", name: "Apple", price: 110, change: 10, changePct: 10,
+            changeBasis: .previousClose, sector: nil, source: "常规报价", sourceTime: date,
+            sessionPhase: .regularClose
+        )
+        let extended = Quote(
+            symbol: "AAPL", name: "Apple", price: 112, change: 2, changePct: 1.82,
+            changeBasis: .regularClose, sector: nil, source: "盘后报价", sourceTime: date,
+            sessionPhase: .postmarket, regularSessionPrice: 110,
+            regularSessionChange: 10, regularSessionChangePct: 10
+        )
+        let weekend = Quote(
+            symbol: "AAPL", name: "Apple", price: 113, change: 3, changePct: 2.73,
+            changeBasis: .regularClose, sector: nil, source: "PERP", sourceTime: date,
+            sessionPhase: .weekendPerp, regularSessionPrice: 110,
+            regularSessionChange: 10, regularSessionChangePct: 10
+        )
+
+        #expect(ChartMinuteHistoryService.previousClose(quote: regular, on: date, market: .us) == 100)
+        #expect(ChartMinuteHistoryService.previousClose(quote: extended, on: date, market: .us) == nil)
+        #expect(ChartMinuteHistoryService.previousClose(quote: weekend, on: date, market: .us) == nil)
     }
 
     @Test("缺少独立常规时段报价时不冒充延长时段价格")

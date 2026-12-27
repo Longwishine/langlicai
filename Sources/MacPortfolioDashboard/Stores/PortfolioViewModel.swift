@@ -1066,6 +1066,12 @@ final class PortfolioViewModel {
         )
     }
 
+    static func effectiveWatchlistRegularSessionOnly(
+        _ requested: Bool, selectedQuote: Quote?, market: TradingMarket
+    ) -> Bool {
+        requested && market == .us && selectedQuote?.sessionPhase != .manual
+    }
+
     static func quoteForWatchlistMode(
         _ selected: Quote?, regularQuote: Quote? = nil,
         symbol: String, regularSessionOnly: Bool
