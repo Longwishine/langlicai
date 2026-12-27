@@ -29,6 +29,7 @@ struct PortfolioWeightedTrendView: View {
     @State private var rows: [AssetTrendCandle] = []
     @State private var selectedIndex: Int?
     @State private var selectedX: Double?
+    @State private var displayedKey: DisplayKey?
     @State private var loading = false
     @State private var unavailable = false
     @State private var retryToken = 0
@@ -41,6 +42,11 @@ struct PortfolioWeightedTrendView: View {
         let retryToken: Int
     }
 
+    private struct DisplayKey: Equatable {
+        let period: AssetTrendInterval
+        let input: PortfolioWeightedHistory.Input?
+    }
+
     private var projection: PortfolioWeightedHistory.Projection? {
         viewModel.weightedTrendProjection
     }
@@ -50,7 +56,8 @@ struct PortfolioWeightedTrendView: View {
     }
 
     var body: some View {
-        let chartRows = displayedRows
+        let currentKey = DisplayKey(period: period, input: projection?.input)
+        let chartRows = displayedKey == currentKey ? displayedRows : []
         let request = Request(
             projection: projection,
             period: period,
@@ -84,10 +91,10 @@ struct PortfolioWeightedTrendView: View {
                     ),
                     compact: true
                 )
-                .disabled(rows.isEmpty || projection == nil)
+                .disabled(chartRows.isEmpty || projection == nil)
             }
 
-            if rows.isEmpty || chartRows.isEmpty {
+            if chartRows.isEmpty {
                 emptyState
             } else {
                 summary(chartRows)
@@ -103,6 +110,13 @@ struct PortfolioWeightedTrendView: View {
         .padding(16)
         .glassCard()
         .task(id: request) {
+            let nextKey = DisplayKey(period: request.period, input: request.projection?.input)
+            if displayedKey != nextKey {
+                displayedKey = nextKey
+                rows = []
+                selectedIndex = nil
+                selectedX = nil
+            }
             await refresh(request.projection)
         }
     }
@@ -196,8 +210,7 @@ struct PortfolioWeightedTrendView: View {
     }
 
     private var displayedCostBasis: Double? {
-        guard let cost = projection?.costBasis, let rate = projection?.displayRate else { return nil }
-        return cost * rate
+        projection?.costBasis
     }
 
     private func movement(_ value: Double) -> Color {
@@ -253,7 +266,10 @@ struct PortfolioWeightedTrendView: View {
             guard let value,
                   let index = layout.positions.indices.min(by: {
                       abs(layout.positions[$0] - value) < abs(layout.positions[$1] - value)
-                  }) else { return }
+                  }) else {
+                selectedIndex = nil
+                return
+            }
             selectedIndex = index
         }
         .chartXScale(domain: layout.domain)
@@ -262,18 +278,17 @@ struct PortfolioWeightedTrendView: View {
             AxisMarks(values: layout.axisPositions) { value in
                 AxisGridLine()
                 AxisValueLabel {
-                    if let position = value.as(Double.self),
-                       let index = layout.positions.indices.min(by: {
+                    if let position = value.as(Double.self) {
+                        if period == .fiveSeconds || period == .oneMinute || period == .fullDay {
+                            Text(axisText(Date(timeIntervalSince1970: position))).font(.caption2)
+                        } else if let index = layout.positions.indices.min(by: {
                            abs(layout.positions[$0] - position) < abs(layout.positions[$1] - position)
                        }) {
-                        Text(axisText(rows[index].start)).font(.caption2)
+                            Text(axisText(rows[index].start)).font(.caption2)
+                        }
                     }
                 }
             }
-        }
-        .onChange(of: rows) { _, _ in
-            guard let selectedIndex, layout.positions.indices.contains(selectedIndex) else { return }
-            selectedX = layout.positions[selectedIndex]
         }
         .frame(height: 212)
     }
@@ -407,10 +422,15 @@ struct PortfolioWeightedTrendView: View {
 
     private func refresh(_ projection: PortfolioWeightedHistory.Projection?) async {
         let selection = period
-        guard !viewModel.isQuoteFetchingPaused, hasPositions, let projection else {
+        guard hasPositions, let projection else {
             rows = []
             selectedIndex = nil
+            selectedX = nil
             unavailable = false
+            loading = false
+            return
+        }
+        guard !viewModel.isQuoteFetchingPaused else {
             loading = false
             return
         }
@@ -421,23 +441,25 @@ struct PortfolioWeightedTrendView: View {
             do {
                 let updates = try await PortfolioWeightedHistory.fetch(projection.input, period: selection)
                 guard !Task.isCancelled else { return }
-                let oldVisibleRows = displayedRows
-                let selectedDate = selectedIndex.flatMap { oldVisibleRows.indices.contains($0) ? oldVisibleRows[$0].start : nil }
-                rows = updates
-                let visibleRows = displayedRows
-                if let selectedDate, !updates.isEmpty {
-                    selectedIndex = visibleRows.indices.min(by: {
-                        abs(visibleRows[$0].start.timeIntervalSince(selectedDate)) < abs(visibleRows[$1].start.timeIntervalSince(selectedDate))
-                    })
-                } else if updates.isEmpty {
-                    selectedIndex = nil
+                if !updates.isEmpty {
+                    let oldVisibleRows = displayedRows
+                    let selectedDate = selectedIndex.flatMap { oldVisibleRows.indices.contains($0) ? oldVisibleRows[$0].start : nil }
+                    rows = updates
+                    let visibleRows = displayedRows
+                    if let selectedDate {
+                        selectedIndex = visibleRows.indices.min(by: {
+                            abs(visibleRows[$0].start.timeIntervalSince(selectedDate)) < abs(visibleRows[$1].start.timeIntervalSince(selectedDate))
+                        })
+                    } else {
+                        selectedIndex = nil
+                    }
+                    if let selectedIndex, visibleRows.indices.contains(selectedIndex) {
+                        selectedX = plotLayout(for: visibleRows).positions[selectedIndex]
+                    } else {
+                        selectedX = nil
+                    }
                 }
-                if let selectedIndex, visibleRows.indices.contains(selectedIndex) {
-                    selectedX = plotLayout(for: visibleRows).positions[selectedIndex]
-                } else {
-                    selectedX = nil
-                }
-                unavailable = updates.isEmpty
+                unavailable = rows.isEmpty
             } catch {
                 guard !Task.isCancelled else { return }
                 unavailable = rows.isEmpty
