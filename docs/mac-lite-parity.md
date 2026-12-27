@@ -6,7 +6,7 @@
 - Mac `3.0.18` 发布配置已在提交 `a9305ed2d671d8b1579f29ca814923856aec71f0` 暂存，目前没有公开发行版。
 - Lite 最新源码为 `34a19c239e247b4fb674ecd8177a7dc93693222a`，Gradle 版本名 `1.3.10fix`，构建号 `131`，源码提交时间为 2026-12-26 19:12 UTC。最新公开发行版 `v1.3.10fix` 于 2026-12-26 19:17 UTC 发布。[源码提交](https://github.com/Longwishine/langlicai-lite-android/commit/34a19c239e247b4fb674ecd8177a7dc93693222a) · [版本配置](https://github.com/Longwishine/langlicai-lite-android/blob/34a19c239e247b4fb674ecd8177a7dc93693222a/app/build.gradle#L15-L16) · [公开发行版](https://github.com/Longwishine/langlicai-lite-releases/releases/tag/v1.3.10fix)
 - Lite 从先前核对的 `840658e` 到最新 `34a19c2` 只有 `tools/release.py` 的版本排序改动。`ver_key` 现在会去掉尾随的数字零，并在数字部分相同时按清理后的版本文本排序，以匹配 Android 更新器的数字加文本排序。该变更影响增量包发布时的版本比较和升级路径构造，不改变 App 功能。[差异](https://github.com/Longwishine/langlicai-lite-android/compare/840658ea4d85fba266510b501876d7b1bfddbc6a...34a19c239e247b4fb674ecd8177a7dc93693222a)
-- 本轮代码核对基于 `b92208a`，包括组合混合市场日/周/月分组、市场日历和指数昨收标注修正。当前代码不是公开版本，尚无对应的完整原生构建或包验证结果。[候选提交](https://github.com/Longwishine/langlicai/commit/b92208a)
+- 本轮代码核对基于 `273ac7d5bcaaf6b070da40cbdf6f1f22f211bbcf`，包括组合混合市场日/周/月分组、市场日历、指数昨收标注及组合趋势分享图几何修正。当前代码不是公开版本，尚无对应的完整原生运行或包验证结果。[候选提交](https://github.com/Longwishine/langlicai/commit/273ac7d5bcaaf6b070da40cbdf6f1f22f211bbcf)
 - Liquid Glass 不在本次对齐范围内。
 
 ## 代码与验收状态
@@ -63,13 +63,14 @@
 - 2026-12-26 19:24 UTC 的公开 AAPL 探测中，Trade.xyz 经 Hyperliquid 返回 HTTP 200 和标记价 `344.14`（时间取本地观测时刻）；Binance TradFi 返回 `344.61`（来源时间 `19:24:13.824Z`）；Polymarket 返回 `344.16`（来源时间 `19:24:14.119Z`）。三个样例均在预期新鲜度窗口内。这只验证了一次公开样例响应，未验证 Mac 端集成或非活跃夜盘备用路径。
 - 另一次只读公开探测确认腾讯 AAPL 报价解析到 `AAPL.OQ`，合格的腾讯日 K 请求返回 120 根，数据截至 2026-12-24。公开腾讯五日分钟 payload 经 Mac 项目真实 `TencentMinuteHistory` parse 代码及 Linux 上最小适配的 `USMarketHours`/交易日历处理后，保留了 12 月 18、21、22、23、24 日，并保留 12 月 24 日截至美东 13:00 的 211 分钟间隔；源 payload 有到 16:00 的行。这是服务端响应和解析/会话过滤的隔离探测，不是 macOS App 运行测试、GUI 检查或对其他标的/日期的保证。
 - 公开腾讯 `us.INX` 响应经生产指数分钟解析代码验证，保留了 2026-12-18、21、22、23、24 日五个交易日；12 月 24 日只保留到美东 13:00 的常规交易分钟。此为公开载荷的隔离解析检查，不证明 App 图表显示或安装包运行。
-- `718b087` 的生产组合数据合并隔离检查覆盖混合美股/港股周线、月线和日线分组。修正前样例数量为 `35, 35, 115, 155`，修正后目标为 `35, 155`，以避免同一市场日按不一致时区重复分组。该检查是数据合并路径验证，不是 UI 运行测试。
-- `4172cf3` 修正美国独立日前一交易日规则。基于生产日历核对交易所公布的 [NYSE 2025–2027 假日与提前收市表](https://ir.theice.com/press/news-details/2024/NYSE-Group-Announces-2025-2026-and-2027-Holiday-and-Early-Closings-Calendar/default.aspx)：2026-07-02 正常交易至 16:00 ET，07-03 休市；2025-07-03 提前至 13:00 ET 收市。`b92208a` 另修正指数分时昨收被放入“成本”标签的问题。此为生产日历/解析检查和源码修正记录，不代表 macOS UI 测试。
+- `718b087` 的生产组合数据合并隔离检查覆盖混合美股/港股周线、月线和日线分组。修正前组合数值为 `35, 35, 115, 155`，修正后为 `35, 155`，以避免同一市场日按不一致时区重复分组。该检查是数据合并路径验证，不是 UI 运行测试。
+- `4172cf3` 修正美国独立日前一交易日规则。基于生产日历核对交易所公布的 2025–2027 假日与提前收市表：2026-07-02 正常交易至 16:00 ET，07-03 休市；2025-07-03 提前至 13:00 ET 收市。`b92208a` 另修正指数分时昨收被放入“成本”标签的问题。此为生产日历/解析检查和源码修正记录，不代表 macOS UI 测试。[NYSE 2025–2027 假日与提前收市表](https://ir.theice.com/press/news-details/2024/NYSE-Group-Announces-2025-2026-and-2027-Holiday-and-Early-Closings-Calendar/default.aspx)
+- `273ac7d` 让组合趋势分享图复用屏幕图表的时间坐标、分段和金额显示状态。此为源码变更，当前没有对应的原生截图或分享图片验收。
 
 ## 最新运行状态
 
-- Intel compile-only run [52099127760](https://github.com/Longwishine/langlicai/actions/runs/52099127760) 针对 `b92208a` 正在执行 `Compile on Intel`。截至本次记录，编译仍在运行；不能记为通过。该 workflow 不请求测试、预览、package 或发布。
-- 组合分享卡几何修正仍待功能分支提交；本文基于 `b92208a`，该项合入后再更新候选代码头和状态。
+- Intel compile-only run [52099127760](https://github.com/Longwishine/langlicai/actions/runs/52099127760) pinned 到 `ddc4faf76c061a98661a52c5c3f7be9c8f81a90d`，正在执行 `Compile on Intel`。截至本次记录，编译仍在运行；不能记为通过。它不是 `b92208a` 或当前候选的验证。该 workflow 不请求测试、预览、package 或发布。
+- 较早 Intel run [52098388190](https://github.com/Longwishine/langlicai/actions/runs/52098388190) 在 `1007a9b` 编译失败，原因是 `VoiceLedgerSheet.swift:14` 给 `@FocusState` 传了不支持的初值。该问题在 `ddc4faf` 移除初值；后续仍需以 exact-head 编译结果确认。
 
 ## 待完成
 
