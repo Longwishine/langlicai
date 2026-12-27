@@ -52,6 +52,16 @@ actor ChartMinuteHistoryService {
         latestDay.isEmpty || (latestDay.count >= 10 && Set(latestDay.map(\.price)).count <= 1)
     }
 
+    static func previousClose(quote: Quote?, on day: Date, market: TradingMarket) -> Double? {
+        guard let quote, quote.availability != .stale, quote.changeBasis == .previousClose,
+              quote.sessionPhase == .regular || quote.sessionPhase == .regularClose else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MarketTradingStatus.timeZone(for: market)
+        guard calendar.isDate(quote.sourceTime, inSameDayAs: day) else { return nil }
+        let close = quote.price - quote.change
+        return close.isFinite && close > 0 ? close : nil
+    }
+
     static func replacingFlatLastSession(
         tencent: [TencentMinutePricePoint], baidu: [TencentMinutePricePoint], days: Int
     ) -> Series {

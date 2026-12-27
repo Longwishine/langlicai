@@ -82,4 +82,16 @@ struct MarketCandleHistoryTests {
         #expect(merged.points.map(\.price) == [99, 100, 101, 102])
         #expect(merged.source == "腾讯行情 · 百度股市通")
     }
+
+    @Test func intradayPreviousCloseMustMatchExchangeDayAndSpotBasis() throws {
+        let day = try #require(ISO8601DateFormatter().date(from: "2026-06-09T19:00:00Z"))
+        let previousDay = day.addingTimeInterval(-86_400)
+        func quote(_ basis: QuoteChangeBasis, _ phase: QuoteSessionPhase) -> Quote {
+            .init(symbol: "TEST", name: "Synthetic", price: 105, change: 2, changePct: 1.94,
+                  changeBasis: basis, sector: nil, source: "腾讯行情", sourceTime: day, sessionPhase: phase)
+        }
+        #expect(ChartMinuteHistoryService.previousClose(quote: quote(.previousClose, .regular), on: day, market: .us) == 103)
+        #expect(ChartMinuteHistoryService.previousClose(quote: quote(.previousClose, .regular), on: previousDay, market: .us) == nil)
+        #expect(ChartMinuteHistoryService.previousClose(quote: quote(.regularClose, .weekendPerp), on: day, market: .us) == nil)
+    }
 }
