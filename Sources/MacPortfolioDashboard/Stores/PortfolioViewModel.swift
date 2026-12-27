@@ -674,10 +674,10 @@ final class PortfolioViewModel {
 
     var weightedTrendProjection: PortfolioWeightedHistory.Projection? {
         let now = quoteRefreshNow()
-        guard let displayRate = overviewUSDRate(for: currency, at: now) else { return nil }
+        guard let displayRate = confirmedUSDRate(for: currency, at: now) else { return nil }
         var cashUSD = 0.0
         for (source, amount) in cashBalances where amount != 0 {
-            guard let rate = overviewUSDRate(for: source, at: now) else { return nil }
+            guard let rate = confirmedUSDRate(for: source, at: now) else { return nil }
             cashUSD += amount / rate
         }
         guard cashUSD.isFinite else { return nil }
@@ -685,7 +685,7 @@ final class PortfolioViewModel {
         var positions: [PortfolioWeightedHistory.Position] = []
         var costUSD = cashUSD
         for holding in holdings where holding.shares > 0 {
-            guard let rate = overviewUSDRate(for: holding.currency, at: now) else { return nil }
+            guard let rate = confirmedUSDRate(for: holding.currency, at: now) else { return nil }
             let vendor = MarketCandleHistoryService.validUSVendor(quotes[holding.code]?.vendorSymbol, symbol: holding.code)
             let dollarShares = holding.shares / rate
             guard dollarShares.isFinite, dollarShares > 0 else { return nil }
@@ -697,7 +697,7 @@ final class PortfolioViewModel {
                      costBasis: !positions.isEmpty && cost.isFinite ? cost : nil)
     }
 
-    private func overviewUSDRate(for currency: Currency, at time: Date) -> Double? {
+    func confirmedUSDRate(for currency: Currency, at time: Date) -> Double? {
         if currency == .usd { return 1 }
         let symbol = currency == .cny ? "USDCNY" : "USDHKD"
         if let quote = validExchangeRateQuote(symbol, at: time) { return quote.price }
@@ -708,7 +708,7 @@ final class PortfolioViewModel {
 
     private func accountDisplayValue(_ value: Double, from source: Currency, at time: Date) -> Double? {
         if value == 0 || source == currency { return value.isFinite ? value : nil }
-        guard let from = overviewUSDRate(for: source, at: time), let to = overviewUSDRate(for: currency, at: time) else { return nil }
+        guard let from = confirmedUSDRate(for: source, at: time), let to = confirmedUSDRate(for: currency, at: time) else { return nil }
         let converted = value / from * to
         return converted.isFinite ? converted : nil
     }

@@ -316,7 +316,7 @@ private struct SidebarAccountFooter: View {
                 .foregroundStyle(.secondary)
             Text(performance.hasData
                  ? "\(viewModel.displayAmount(performance.amount)) \(viewModel.displayPercent(performance.percent)) \(viewModel.todayPnlTitle)"
-                 : "\(viewModel.todayPnlTitle) · 等待行情")
+                 : "\(viewModel.todayPnlTitle) · \(performance.missingExchangeRate ? "汇率待更新" : "等待行情")")
                 .font(.caption.monospacedDigit().weight(.semibold))
                 .foregroundStyle(performance.hasData ? movementColor(performance.amount, scheme: viewModel.marketColorScheme) : .secondary)
                 .lineLimit(1)
@@ -6952,6 +6952,7 @@ private struct HeaderView: View {
     var body: some View {
         let performance = viewModel.sessionPerformance()
         let valuation = viewModel.overviewValuation
+        let sessionDetail = sessionFootnote(performance)
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -6990,7 +6991,7 @@ private struct HeaderView: View {
                     MetricPill(
                         title: viewModel.todayPnlTitle,
                         value: performance.hasData ? viewModel.displayAmount(performance.amount) : "—",
-                        footnote: performance.hasData ? "\(viewModel.todayPnlBasisLabel) · \(viewModel.displayPercent(performance.percent))" : viewModel.todayPnlBasisLabel,
+                        footnote: sessionDetail,
                         tint: performance.hasData ? movementColor(performance.amount, scheme: viewModel.marketColorScheme) : .secondary,
                         sharePayload: viewModel.portfolioReturnSharePayload(scope: .daily)
                     )
@@ -7025,6 +7026,15 @@ private struct HeaderView: View {
 
     private func allocationFootnote(_ weight: Double?) -> String {
         weight.map { "占比 \(viewModel.displayRatio($0))" } ?? ""
+    }
+
+    private func sessionFootnote(_ performance: PortfolioSessionPerformance) -> String {
+        if performance.missingExchangeRate { return "汇率待更新" }
+        let basis = viewModel.todayPnlBasisLabel
+        guard performance.hasData else { return basis }
+        let hasMissingQuote = performance.rows.contains { $0.amount == nil }
+        let suffix = hasMissingQuote ? " · 部分行情缺失" : ""
+        return "\(basis) · \(viewModel.displayPercent(performance.percent))\(suffix)"
     }
 
     private func cashMetric(_ valuation: PortfolioOverviewValuation) -> some View {

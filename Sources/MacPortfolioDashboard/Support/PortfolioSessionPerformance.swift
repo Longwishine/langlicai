@@ -12,6 +12,7 @@ struct PortfolioSessionPerformance {
     let rows: [PortfolioSessionContribution]
     let openingAssets: Double
     let hasData: Bool
+    let missingExchangeRate: Bool
 
     var amount: Double { rows.compactMap(\.amount).reduce(0, +) }
     var percent: Double { openingAssets > 0 ? amount / openingAssets * 100 : 0 }
@@ -131,8 +132,23 @@ extension PortfolioViewModel {
         let codes = Set(open.keys).union(soldSymbolsInSelectedWindows(at: now))
         var rows: [PortfolioSessionContribution] = []
         var earliestStartByCurrency: [Currency: Date] = [:]
-        var openingAssets = totalCashInBaseCurrency
+        var openingAssets = 0.0
         var hasData = false
+        var missingExchangeRate = false
+
+        func convertToUSD(_ value: Double, currency: Currency) -> Double? {
+            if value == 0 { return 0 }
+            guard let rate = confirmedUSDRate(for: currency, at: now) else {
+                missingExchangeRate = true
+                return nil
+            }
+            let converted = value / rate
+            return converted.isFinite ? converted : nil
+        }
+
+        for (currency, balance) in cashBalances {
+            openingAssets += convertToUSD(balance, currency: currency) ?? 0
+        }
 
         for code in codes.sorted() {
             let holding = open[code]
@@ -214,12 +230,12 @@ extension PortfolioViewModel {
                 let endingValue = endingShares * (mark ?? 0)
                 let priceChange = weekend == nil ? (quote?.change ?? 0) : (mark ?? 0) - (baseline ?? 0)
                 let value = hasWindowTrade ? endingValue - openingValue - netCost : openingShares * priceChange
-                amount = value.isFinite ? valueInBaseCurrency(value, currency: currency) : nil
+                amount = convertToUSD(value, currency: currency)
             } else {
                 amount = nil
                 openingValue = openingShares * estimatedOpeningPrice
             }
-            openingAssets += valueInBaseCurrency(openingValue + cashAdjustment, currency: currency)
+            openingAssets += convertToUSD(openingValue + cashAdjustment, currency: currency) ?? 0
             if amount != nil, weekend == nil || market == .us { hasData = true }
             let previousStart = earliestStartByCurrency[currency] ?? window.start
             earliestStartByCurrency[currency] = min(previousStart, window.start)
@@ -234,9 +250,12 @@ extension PortfolioViewModel {
             }
             guard let start = earliestStartByCurrency[trade.currency] ?? windows[market]?.start, trade.date > start else { continue }
             let flow = trade.kind == .deposit ? trade.amount : -trade.amount
-            openingAssets -= valueInBaseCurrency(flow, currency: trade.currency)
+            openingAssets -= convertToUSD(flow, currency: trade.currency) ?? 0
         }
-        return PortfolioSessionPerformance(rows: rows, openingAssets: openingAssets, hasData: hasData)
+        if hasData, confirmedUSDRate(for: currency, at: now) == nil { missingExchangeRate = true }
+        return PortfolioSessionPerformance(rows: rows, openingAssets: openingAssets,
+                                           hasData: hasData && !missingExchangeRate && openingAssets.isFinite,
+                                           missingExchangeRate: missingExchangeRate)
     }
 
     private func performanceWindows(at now: Date) -> [TradingMarket: PortfolioQuoteWindow] {

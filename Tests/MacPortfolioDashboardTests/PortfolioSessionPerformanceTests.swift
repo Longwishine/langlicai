@@ -48,6 +48,29 @@ struct PortfolioSessionPerformanceTests {
         }
     }
 
+    @Test("缺少展示币种汇率时，不将预设汇率当作当日收益")
+    func waitsForDisplayExchangeRate() throws {
+        try withModel { model in
+            let now = Self.at("2026-11-24", "10:50")
+            model.quoteRefreshNow = { now }
+            try fill(model, .buy, shares: 10, price: 90, at: Self.at("2026-11-23", "18:00"))
+            mark(model, price: 92, baseline: 100, at: now, phase: .regular)
+            model.currency = .hkd
+
+            let pending = model.sessionPerformance()
+            #expect(pending.missingExchangeRate)
+            #expect(!pending.hasData)
+            #expect(model.portfolioReturnSharePayload(scope: .daily) == nil)
+
+            model.quotes["USDHKD"] = Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0,
+                                           changePct: 0, changeBasis: .unknown, sector: nil,
+                                           source: "腾讯外汇", sourceTime: now)
+            let ready = model.sessionPerformance()
+            #expect(ready.hasData && !ready.missingExchangeRate)
+            #expect(ready.amount == 20)
+        }
+    }
+
     @Test("旧仓加仓、部分卖出、清仓、出入金与分享统一计算")
     func executions() throws {
         try withModel { model in
@@ -174,6 +197,7 @@ struct PortfolioSessionPerformanceTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         let preferences = try #require(UserDefaults(suiteName: suite))
         preferences.set(true, forKey: PortfolioViewModel.systemRecommendationsSeededKey)
+        preferences.set(7.0, forKey: "currentUsdCnyRate")
         let portfolio = PortfolioSnapshot(
             cash: 2_000, holdings: [], historyDates: [], priceHistory: [:], indices: [], etfExposures: [], usdCnyRate: 7, dataDate: "2026-11-20"
         )
