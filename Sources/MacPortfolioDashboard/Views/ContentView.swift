@@ -1846,48 +1846,48 @@ private struct NewsDashboardView: View {
                 SpaceBackground()
 
                 ScrollViewReader { proxy in
-	                ScrollView {
-	                    VStack(alignment: .leading, spacing: 16) {
-	                        NewsStatusCard(viewModel: viewModel)
-		                        NewsImpactScoreSection(viewModel: viewModel, showsAlgorithmEntry: true)
-	                        AINewsGuideCard(viewModel: viewModel)
-                        FinanceNewsDesk(
-                            viewModel: viewModel,
-                            pendingNewsSymbol: $pendingNewsSymbol,
-                            onRecordTrade: onRecordTrade,
-                            onOpenHeatmap: onOpenHeatmap,
-                            onPendingNewsSymbolOpened: {
-                                withAnimation(.snappy) { proxy.scrollTo("finance-news-desk", anchor: .top) }
-                            }
-                        )
-                        .id("finance-news-desk")
-                        NewsHistoryEntryCard(viewModel: viewModel)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            NewsStatusCard(viewModel: viewModel)
+                            NewsImpactScoreSection(viewModel: viewModel, showsAlgorithmEntry: true)
+                            AINewsGuideCard(viewModel: viewModel)
+                            FinanceNewsDesk(
+                                viewModel: viewModel,
+                                pendingNewsSymbol: $pendingNewsSymbol,
+                                onRecordTrade: onRecordTrade,
+                                onOpenHeatmap: onOpenHeatmap,
+                                onPendingNewsSymbolOpened: {
+                                    withAnimation(.snappy) { proxy.scrollTo("finance-news-desk", anchor: .top) }
+                                }
+                            )
+                            .id("finance-news-desk")
+                            NewsHistoryEntryCard(viewModel: viewModel)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 28)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 28)
-	                }
-	                .simultaneousGesture(
-	                    DragGesture(minimumDistance: 1)
-	                        .onChanged { _ in
-	                            viewModel.markNewsUIInteractionActive()
-	                        }
-	                        .onEnded { _ in
-	                            viewModel.scheduleNewsUIInteractionSettle(after: 320_000_000)
-	                        }
-	                )
-	                .overlay {
-	                    NewsInteractionMonitor {
-	                        viewModel.markNewsUIInteractionActive()
-	                    }
-	                    .allowsHitTesting(false)
-	                }
-	                .refreshable {
-	                    await viewModel.fetchLatestNews()
-	                }
-                .task {
-                    await viewModel.fetchLatestNewsIfNeeded()
-                }
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 1)
+                            .onChanged { _ in
+                                viewModel.markNewsUIInteractionActive()
+                            }
+                            .onEnded { _ in
+                                viewModel.scheduleNewsUIInteractionSettle(after: 320_000_000)
+                            }
+                    )
+                    .overlay {
+                        NewsInteractionMonitor {
+                            viewModel.markNewsUIInteractionActive()
+                        }
+                        .allowsHitTesting(false)
+                    }
+                    .refreshable {
+                        await viewModel.fetchLatestNews()
+                    }
+                    .task {
+                        await viewModel.fetchLatestNewsIfNeeded()
+                    }
                 }
             }
             .navigationTitle("新闻")
@@ -12715,6 +12715,7 @@ private struct TransactionEntryCard: View {
     @State private var note = ""
     @State private var transactionCurrency: Currency = .usd
     @State private var date = Date()
+    @State private var shouldFocusSymbol = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -12739,7 +12740,7 @@ private struct TransactionEntryCard: View {
             TransactionInputFields(kind: $kind, symbol: $symbol, name: $name,
                 shares: $shares, price: $price, amount: $amount, note: $note,
                 currency: $transactionCurrency,
-                focusSymbolOnAppear: initialSymbol != nil)
+                focusSymbolOnAppear: shouldFocusSymbol)
             DatePicker("发生时间", selection: $date, displayedComponents: [.date, .hourAndMinute])
 
             HStack {
@@ -12780,6 +12781,7 @@ private struct TransactionEntryCard: View {
             guard let initialSymbol, !initialSymbol.isEmpty else { return }
             onInitialSymbolWillDisplay()
             symbol = initialSymbol
+            shouldFocusSymbol = true
             onInitialSymbolConsumed()
         }
     }
