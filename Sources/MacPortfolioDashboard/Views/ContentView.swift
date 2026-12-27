@@ -13364,6 +13364,26 @@ private struct ConfiguredMarketIndexRow: View {
     }
 
     var body: some View {
+        Group {
+            if supportsHistory {
+                Button {
+                    showsHistory = true
+                } label: {
+                    rowContent
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("打开指数历史走势图")
+            } else {
+                rowContent
+                    .accessibilityHint("该指数暂无历史走势图")
+            }
+        }
+        .sheet(isPresented: $showsHistory) {
+            ConfiguredMarketIndexHistorySheet(item: item, viewModel: viewModel)
+        }
+    }
+
+    private var rowContent: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.name)
@@ -13409,16 +13429,7 @@ private struct ConfiguredMarketIndexRow: View {
         }
         .help("\(item.source)；\(item.weatherStatusTitle)")
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(supportsHistory ? .isButton : [])
-        .accessibilityHint(supportsHistory ? "点击查看指数历史走势图" : "该指数暂无历史走势图")
         .contentShape(Rectangle())
-        .onTapGesture {
-            guard supportsHistory else { return }
-            showsHistory = true
-        }
-        .sheet(isPresented: $showsHistory) {
-            ConfiguredMarketIndexHistorySheet(item: item, viewModel: viewModel)
-        }
     }
 
     private var priceText: String {
