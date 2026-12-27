@@ -29,6 +29,7 @@ on:
         options:
           - macos-15
           - macos-26
+          - xcode-27
         default: macos-15
 
 permissions:
@@ -36,7 +37,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_only && 'macos-15-intel' || github.event_name == 'workflow_dispatch' && inputs.verify_package && (inputs.arm64_runner == 'macos-26' || inputs.arm64_runner == 'xcode-27') && inputs.arm64_runner || github.event_name == 'workflow_dispatch' && inputs.test_runner == 'macos-26' && 'macos-26' || 'macos-15' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_only && 'macos-15-intel' || github.event_name == 'workflow_dispatch' && inputs.verify_package && (inputs.arm64_runner == 'macos-26' || inputs.arm64_runner == 'xcode-27') && inputs.arm64_runner || github.event_name == 'workflow_dispatch' && (inputs.test_runner == 'macos-26' || inputs.test_runner == 'xcode-27') && inputs.test_runner || 'macos-15' }}
     timeout-minutes: 120
     permissions:
       contents: write
