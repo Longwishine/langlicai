@@ -217,6 +217,10 @@ struct MarketSecurityHistoryChart: View {
                     LineMark(x: .value("时点", x), y: .value("价格", candle.close), series: .value("交易日", sessionKey(candle.date)))
                         .foregroundStyle(color)
                         .interpolationMethod(.linear)
+                    if candles.count == 1 {
+                        PointMark(x: .value("时点", x), y: .value("价格", candle.close))
+                            .foregroundStyle(color)
+                    }
                 } else {
                     let tint = candleColor(candle)
                     RuleMark(x: .value("时点", x), yStart: .value("最低", candle.low), yEnd: .value("最高", candle.high))
@@ -426,8 +430,8 @@ struct MarketSecurityHistoryChart: View {
                 let series = await IndexMinuteHistoryService.shared.fetch(code: code, days: days)
                 guard !Task.isCancelled else { return }
                 candles = series.points.map { line(date: $0.date, price: $0.price) }
-                baseline = selection == .today ? series.previousClose : nil
-                previousClose = nil
+                baseline = cost
+                previousClose = selection == .today ? series.previousClose : nil
                 source = series.source
             }
             adjusted = false
