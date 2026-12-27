@@ -61,6 +61,15 @@ struct MarketSessionGlyph: View {
     var size: CGFloat = 18
     @Environment(\.colorScheme) private var colorScheme
 
+    static func regularExchangeRoofPath() -> Path {
+        var roof = Path()
+        roof.move(to: CGPoint(x: 3, y: 10.5))
+        roof.addLine(to: CGPoint(x: 12, y: 4))
+        roof.addLine(to: CGPoint(x: 21, y: 10.5))
+        roof.closeSubpath()
+        return roof
+    }
+
     private var primary: Color {
         if kind == .regular { return .primary }
         return colorScheme == .dark
@@ -130,9 +139,7 @@ struct MarketSessionGlyph: View {
 
             case .regular:
                 var exchange = Path()
-                exchange.move(to: CGPoint(x: 3, y: 10.5))
-                exchange.addLine(to: CGPoint(x: 12, y: 4))
-                exchange.addLine(to: CGPoint(x: 21, y: 10.5))
+                drawing.stroke(Self.regularExchangeRoofPath(), with: .color(primary), style: stroke)
                 exchange.move(to: CGPoint(x: 6, y: 10.5))
                 exchange.addLine(to: CGPoint(x: 6, y: 17.5))
                 exchange.move(to: CGPoint(x: 12, y: 10.5))

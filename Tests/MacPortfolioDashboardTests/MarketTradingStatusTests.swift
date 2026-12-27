@@ -20,6 +20,12 @@ struct MarketTradingStatusTests {
 
     @Test("交易状态图标对应 Lite 五类 glyph，真实周末独立显示")
     func sessionPresentationUsesLiteIconKindsAndWeekendTitle() {
+        var roofIsClosed = false
+        MarketSessionGlyph.regularExchangeRoofPath().forEach { element in
+            if case .closeSubpath = element { roofIsClosed = true }
+        }
+        #expect(roofIsClosed)
+
         let now = date(2026, 6, 15, 10, 0, "America/New_York")
         #expect(MarketSessionPresentation.current(market: .us, phase: .overnight, at: now).icon == .overnight)
         #expect(MarketSessionPresentation.current(market: .us, phase: .premarket, at: now).icon == .premarket)
