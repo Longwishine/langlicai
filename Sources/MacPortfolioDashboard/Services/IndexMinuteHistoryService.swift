@@ -19,7 +19,7 @@ actor IndexMinuteHistoryService {
 
     func fetch(code: String, days: Int = 1) async -> Series {
         let key = "\(code)|\(days)"
-        if let (date, series) = cache[key], Date().timeIntervalSince(date) < (series.points.isEmpty ? 45 : 90) { return series }
+        if let (date, series) = cache[key], Date().timeIntervalSince(date) < 45 { return series }
         if let request = requests[key] { return await request.value }
         let request = Task {
             await MarketFeedActivity.track(.indexChart, hasData: { !$0.points.isEmpty }, sourceTime: { $0.points.last?.date }) {
@@ -29,7 +29,7 @@ actor IndexMinuteHistoryService {
         requests[key] = request
         let result = await request.value
         requests.removeValue(forKey: key)
-        cache[key] = (Date(), result)
+        if !result.points.isEmpty { cache[key] = (Date(), result) }
         return result
     }
 
@@ -63,7 +63,7 @@ actor IndexMinuteHistoryService {
         else { return Series(points: [], previousClose: nil, source: "腾讯行情") }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = MarketTradingStatus.timeZone(for: market)
-        let recent = latestDay(points.map { Point(date: $0.timestamp, price: $0.price) }, calendar: calendar, now: Date(), days: days)
+        let recent = latestSessions(points.map { Point(date: $0.timestamp, price: $0.price) }, calendar: calendar, now: Date(), days: days)
         let previous = recent.last.flatMap { tencentPreviousClose(data, vendor: vendor, day: $0.date, calendar: calendar) }
         return Series(points: recent, previousClose: previous, source: "腾讯行情")
     }
@@ -100,15 +100,17 @@ actor IndexMinuteHistoryService {
         }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        let recent = latestDay(points, calendar: calendar, now: now, days: days)
+        let recent = latestSessions(points, calendar: calendar, now: now, days: days)
         let prior = recent.first.flatMap { first in
-            points.last { $0.date < first.date && !calendar.isDate($0.date, inSameDayAs: first.date) }?.price
+            points.filter { $0.date < first.date && !calendar.isDate($0.date, inSameDayAs: first.date) }
+                .max(by: { $0.date < $1.date })?.price
         }
         return Series(points: recent, previousClose: prior, source: "Yahoo Finance")
     }
 
-    private static func latestDay(_ points: [Point], calendar: Calendar, now: Date, days: Int) -> [Point] {
-        let valid = points.filter { $0.date <= now && now.timeIntervalSince($0.date) <= 7 * 86_400 }
+    static func latestSessions(_ points: [Point], calendar: Calendar, now: Date, days: Int) -> [Point] {
+        let cutoff = now.addingTimeInterval((days > 1 ? -21 : -7) * 86_400)
+        let valid = points.filter { (cutoff...now).contains($0.date) }
             .sorted { $0.date < $1.date }
         let dates = Set(valid.map { calendar.startOfDay(for: $0.date) }).sorted()
         let included = Set(dates.suffix(max(1, min(days, 5))))

@@ -69,6 +69,21 @@ struct MarketCandleHistoryTests {
         #expect(values.map(\.close) == [32, 34])
     }
 
+    @Test func fiveDayIndexHistoryRetainsFiveSessionsAcrossAHolidayWeekend() throws {
+        let formatter = ISO8601DateFormatter()
+        let now = try #require(formatter.date(from: "2026-12-27T11:00:00Z"))
+        let stamps = try ["04", "18", "21", "22", "23", "24", "28"].map { day in
+            try #require(formatter.date(from: "2026-12-\(day)T16:00:00Z"))
+        }
+        let points = stamps.reversed().map { IndexMinuteHistoryService.Point(date: $0, price: 100) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MarketTradingStatus.timeZone(for: .us)
+        let fiveDays = IndexMinuteHistoryService.latestSessions(points, calendar: calendar, now: now, days: 5)
+        let today = IndexMinuteHistoryService.latestSessions(points, calendar: calendar, now: now, days: 1)
+        #expect(fiveDays.map(\.date) == Array(stamps[1...5]))
+        #expect(today.map(\.date) == [stamps[5]])
+    }
+
     @Test func weightedCalendarHistoryKeepsAsianAndUSBarsInTheSameTradingPeriod() throws {
         let us = PortfolioWeightedHistory.Position(symbol: "TEST", market: .us, vendor: nil, dollarShares: 1)
         let hk = PortfolioWeightedHistory.Position(symbol: "0700.HK", market: .hongKong, vendor: nil, dollarShares: 1)
