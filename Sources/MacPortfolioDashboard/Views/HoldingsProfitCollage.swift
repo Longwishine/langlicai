@@ -40,7 +40,7 @@ extension PortfolioViewModel {
             let basis = valuation.costBasis.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             let rate = valuation.returnPercent.flatMap { $0.isFinite ? $0 : nil }
             let hasReturn = hasPrice && pnl != nil && basis != nil && rate != nil
-            let convertedSummary = if hasReturn, let pnl, let basis {
+            let convertedSummary: (Double?, Double?) = if hasReturn, let pnl, let basis {
                 (accountDisplayValue(pnl, from: holding.currency, at: generatedAt),
                  accountDisplayValue(basis, from: holding.currency, at: generatedAt))
             } else { (nil, nil) }
