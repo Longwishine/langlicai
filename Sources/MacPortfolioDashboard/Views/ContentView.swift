@@ -440,10 +440,6 @@ private struct DetailDashboardView: View {
 
                 ScrollView {
                     VStack(spacing: 16) {
-                        HoldingsWeatherCard(viewModel: viewModel)
-
-                        HoldingsCard(viewModel: viewModel)
-
                         PieChartCard(
                             title: "总资产穿透视图",
                             subtitle: "现金 / ETF / 个股",
@@ -451,6 +447,10 @@ private struct DetailDashboardView: View {
                             progress: chartProgress,
                             showsAllSlices: true
                         )
+
+                        HoldingsWeatherCard(viewModel: viewModel)
+
+                        HoldingsCard(viewModel: viewModel)
 
                         PenetratedHoldingSummaryCard(viewModel: viewModel)
 
@@ -9000,15 +9000,24 @@ private struct HoldingsCard: View {
             HStack {
                 CardTitle(systemName: "briefcase", title: "MyHoldings Watchlist", subtitle: "\(viewModel.holdings.count) 个标的")
                 Spacer()
-                Button { compact.toggle() } label: {
-                    Image(systemName: compact ? "rectangle.grid.1x2" : "list.bullet")
+                if !viewModel.holdings.isEmpty {
+                    Button { compact.toggle() } label: {
+                        Image(systemName: compact ? "rectangle.grid.1x2" : "list.bullet")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(compact ? "切换持仓详情卡片" : "切换持仓紧凑表格")
+                    HoldingsProfitCollageButton(viewModel: viewModel)
                 }
-                .buttonStyle(.bordered)
-                .accessibilityLabel(compact ? "切换持仓详情卡片" : "切换持仓紧凑表格")
-                HoldingsProfitCollageButton(viewModel: viewModel)
             }
 
-            if compact && !viewModel.holdings.isEmpty {
+            if viewModel.holdings.isEmpty {
+                ContentUnavailableView(
+                    "暂无持仓",
+                    systemImage: "briefcase",
+                    description: Text("记录入金和买入后，持仓会显示在这里。")
+                )
+                .frame(maxWidth: .infinity, minHeight: 110)
+            } else if compact {
                 HStack {
                     Text("标的")
                     Spacer()
