@@ -18,11 +18,7 @@ struct RealizedSaleDetailsView: View {
     }
 
     var body: some View {
-        let sales = viewModel.realizedSaleDetails.sorted { leftSale, rightSale in
-            let left = leftSale.pnl.map { viewModel.valueInBaseCurrency($0, currency: leftSale.currency) }
-            let right = rightSale.pnl.map { viewModel.valueInBaseCurrency($0, currency: rightSale.currency) }
-            return (left ?? -.infinity) > (right ?? -.infinity)
-        }
+        let sales = viewModel.realizedSalesByProfit(viewModel.realizedSaleDetails)
         let groups = viewModel.realizedGroupsByProfit()
         let selectedGroup = groups.first { $0.id == selectedGroupID }
         let detailedGroup = groups.first { $0.id == detailedGroupID }

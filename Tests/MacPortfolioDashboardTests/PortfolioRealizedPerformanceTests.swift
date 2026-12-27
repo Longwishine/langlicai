@@ -127,6 +127,7 @@ struct PortfolioRealizedPerformanceTests {
             #expect(groups.map(\.id.currency) == [.cny, .usd, .hkd])
             #expect(groups.map(\.pnl)[0] == 7)
             #expect(model.realizedGroupsByProfit().map(\.id.symbol) == ["AAPL", "600111", "HK00700"])
+            #expect(model.realizedSalesByProfit(sales).map(\.symbol) == ["AAPL", "600111", "HK00700"])
             model.applyExchangeRates([
                 Quote(symbol: "USDCNY", name: "USD/CNY", price: 3.5, change: 0, changePct: 0,
                       changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: fxTime),
@@ -135,6 +136,32 @@ struct PortfolioRealizedPerformanceTests {
             ])
             #expect(abs(model.realizedPerformance().netAmount - 9) < 0.000_001)
             #expect(model.realizedSaleDetails == sales)
+        }
+    }
+
+    @Test("缺汇率时已实现明细先按盈亏分组，再按币种和原币金额兜底排序")
+    func realizedDetailsUseLiteFallbackOrderWithoutFX() throws {
+        try withModel { model in
+            try trade(model, .buy, "600111", shares: 1, price: 100)
+            try trade(model, .sell, "600111", shares: 1, price: 107)
+            try trade(model, .buy, "HK00700", shares: 1, price: 100)
+            try trade(model, .sell, "HK00700", shares: 1, price: 130)
+            try trade(model, .buy, "AAPL", shares: 1, price: 100)
+            try trade(model, .sell, "AAPL", shares: 1, price: 100)
+            try trade(model, .buy, "MSFT", shares: 1, price: 100)
+            try trade(model, .sell, "MSFT", shares: 1, price: 90)
+
+            #expect(model.confirmedUSDRate(for: .cny, at: model.quoteRefreshNow()) == nil)
+            #expect(model.confirmedUSDRate(for: .hkd, at: model.quoteRefreshNow()) == nil)
+            #expect(model.realizedGroupsByProfit().map(\.id.symbol) == ["600111", "HK00700", "AAPL", "MSFT"])
+            let unmatched = PortfolioRealizedSale(
+                transaction: PortfolioTransaction(kind: .sell, symbol: "NVDA", shares: 1, price: 100, amount: 100, currency: .usd),
+                releasedCost: nil,
+                proceeds: 100
+            )
+            let sorted = model.realizedSalesByProfit(model.realizedSaleDetails + [unmatched])
+            #expect(sorted.map(\.symbol) == ["600111", "HK00700", "AAPL", "MSFT", "NVDA"])
+            #expect(sorted.last?.pnl == nil)
         }
     }
 

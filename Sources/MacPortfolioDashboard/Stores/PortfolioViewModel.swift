@@ -835,11 +835,91 @@ final class PortfolioViewModel {
     }
 
     func realizedGroupsByProfit() -> [PortfolioRealizedSaleGroup] {
-        PortfolioRealizedSaleGroup.group(realizedSaleDetails).sorted { leftGroup, rightGroup in
-            let left = leftGroup.pnl.map { valueInBaseCurrency($0, currency: leftGroup.id.currency) }
-            let right = rightGroup.pnl.map { valueInBaseCurrency($0, currency: rightGroup.id.currency) }
-            return (left ?? -.infinity) > (right ?? -.infinity)
+        let groups = PortfolioRealizedSaleGroup.group(realizedSaleDetails)
+        let sameCurrency = Set(groups.map(\.id.currency)).count <= 1
+        let sortAt = quoteRefreshNow()
+        return groups.enumerated().sorted { left, right in
+            if realizedPnlComesBefore(
+                left.element.pnl, currency: left.element.id.currency,
+                right.element.pnl, currency: right.element.id.currency,
+                sameCurrency: sameCurrency, at: sortAt
+            ) { return true }
+            if realizedPnlComesBefore(
+                right.element.pnl, currency: right.element.id.currency,
+                left.element.pnl, currency: left.element.id.currency,
+                sameCurrency: sameCurrency, at: sortAt
+            ) { return false }
+            return left.offset < right.offset
+        }.map(\.element)
+    }
+
+    func realizedSalesByProfit(_ sales: [PortfolioRealizedSale]) -> [PortfolioRealizedSale] {
+        let sameCurrency = Set(sales.map(\.currency)).count <= 1
+        let sortAt = quoteRefreshNow()
+        return sales.enumerated().sorted { left, right in
+            if realizedPnlComesBefore(
+                left.element.pnl, currency: left.element.currency,
+                right.element.pnl, currency: right.element.currency,
+                sameCurrency: sameCurrency, at: sortAt
+            ) { return true }
+            if realizedPnlComesBefore(
+                right.element.pnl, currency: right.element.currency,
+                left.element.pnl, currency: left.element.currency,
+                sameCurrency: sameCurrency, at: sortAt
+            ) { return false }
+            return left.offset < right.offset
+        }.map(\.element)
+    }
+
+    private func realizedPnlComesBefore(
+        _ lhs: Double?, currency lhsCurrency: Currency,
+        _ rhs: Double?, currency rhsCurrency: Currency,
+        sameCurrency: Bool, at time: Date
+    ) -> Bool {
+        if sameCurrency {
+            switch (lhs, rhs) {
+            case let (left?, right?): return left > right
+            case (_?, nil): return true
+            default: return false
+            }
         }
+
+        func signOrder(_ value: Double?) -> Int {
+            guard let value else { return -2 }
+            if value > 0 { return 1 }
+            if value < 0 { return -1 }
+            return 0
+        }
+        let lhsSign = signOrder(lhs)
+        let rhsSign = signOrder(rhs)
+        if lhsSign != rhsSign { return lhsSign > rhsSign }
+
+        let lhsConverted = lhs.flatMap { realizedPnlDisplayValue($0, from: lhsCurrency, at: time) }
+        let rhsConverted = rhs.flatMap { realizedPnlDisplayValue($0, from: rhsCurrency, at: time) }
+        switch (lhsConverted, rhsConverted) {
+        case let (left?, right?):
+            if left != right { return left > right }
+        case (_?, nil): return true
+        case (nil, _?): return false
+        default: break
+        }
+        if lhsCurrency.rawValue != rhsCurrency.rawValue {
+            return lhsCurrency.rawValue < rhsCurrency.rawValue
+        }
+        switch (lhs, rhs) {
+        case let (left?, right?): return left > right
+        case (_?, nil): return true
+        default: return false
+        }
+    }
+
+    private func realizedPnlDisplayValue(_ value: Double, from sourceCurrency: Currency, at time: Date) -> Double? {
+        guard value.isFinite else { return nil }
+        if sourceCurrency == currency { return value }
+        guard let sourceRate = confirmedUSDRate(for: sourceCurrency, at: time),
+              let displayRate = confirmedUSDRate(for: currency, at: time) else { return nil }
+        let converted = value / sourceRate * displayRate
+        return converted.isFinite ? converted : nil
     }
 
     func realizedPerformance(bySymbol: Bool = false) -> PortfolioRealizedPerformance {
