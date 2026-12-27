@@ -516,7 +516,7 @@ struct PortfolioWeightedTrendView: View {
                 unavailable = rows.isEmpty
             }
             loading = false
-            do { try await Task.sleep(for: .seconds(selection.usesCalendarWindow ? 180 : 60)) }
+            do { try await Task.sleep(for: .seconds(45)) }
             catch { return }
         }
     }
