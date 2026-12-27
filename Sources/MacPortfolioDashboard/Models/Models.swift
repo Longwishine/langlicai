@@ -997,7 +997,7 @@ struct GlobalIndexQuote: Identifiable, Hashable, Codable {
         default: region = "其他"
         }
         return GlobalIndexQuote(
-            region: region, country: item.location.isEmpty ? "其他" : item.location,
+            region: region, country: "地区未标注",
             name: item.name, quoteCode: item.qtcode,
             location: item.location.isEmpty ? "未知" : item.location,
             latitude: 0, longitude: 0, price: price, change: change, changePct: changePct,

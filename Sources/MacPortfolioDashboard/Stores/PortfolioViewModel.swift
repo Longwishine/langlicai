@@ -242,6 +242,8 @@ final class PortfolioViewModel {
     private var hasDeferredNewsDisplayRefresh = false
     private var newsUIInteractionSettleTask: Task<Void, Never>?
     var globalIndexQuotes: [GlobalIndexQuote] = []
+    var weatherOnlyGlobalIndexQuotes: [GlobalIndexQuote] = []
+    var weatherOnlyGlobalIndexFetchedAt: Date?
     var lastGlobalIndexRefreshTime: Date?
     var isGlobalIndexFetching = false
     var selectedMarketIndexCodes: Set<String>
@@ -381,6 +383,8 @@ final class PortfolioViewModel {
     private static let globalIndexCacheDateKey = "global.index.quotes.cacheDate.v1"
     private static let selectedMarketIndexCodesKey = "market.index.selectedQuoteCodes.v1"
     private static let selectedMarketWeatherIndexCodesKey = "market.weather.selectedQuoteCodes.v1"
+    private static let weatherOnlyGlobalIndexCacheKey = "market.weather.dynamicIndexQuotes.v1"
+    private static let weatherOnlyGlobalIndexCacheDateKey = "market.weather.dynamicIndexQuotesDate.v1"
     private static let currentFXPairSourceTimeKey = "currentFXPairSourceTime.v1"
     private static let customNewsFilterKeywordsKey = "customNewsFilterKeywords.v1"
     private static let suppressedNewsFilterKeywordsKey = "suppressedNewsFilterKeywords.v1"
@@ -430,8 +434,7 @@ final class PortfolioViewModel {
             self.selectedMarketIndexCodes = MarketIndexSelectionOption.defaultSelection
         }
         if let storedMarketWeatherIndexCodes = preferences.stringArray(forKey: Self.selectedMarketWeatherIndexCodesKey) {
-            let validWeatherCodes = Set(MarketIndexSelectionOption.weatherSelectable.map(\.id))
-            self.selectedMarketWeatherIndexCodes = Set(storedMarketWeatherIndexCodes).intersection(validWeatherCodes)
+            self.selectedMarketWeatherIndexCodes = Set(storedMarketWeatherIndexCodes).subtracting(["ftXIN9"])
         } else {
             self.selectedMarketWeatherIndexCodes = MarketIndexSelectionOption.defaultSelection
         }
@@ -592,6 +595,19 @@ final class PortfolioViewModel {
         if let cachedGlobalSnapshot = Self.loadCachedGlobalIndexSnapshot() {
             self.globalIndexQuotes = cachedGlobalSnapshot.quotes
             self.lastGlobalIndexRefreshTime = cachedGlobalSnapshot.date
+        }
+        if let data = preferences.data(forKey: Self.weatherOnlyGlobalIndexCacheKey),
+           let cached = try? JSONDecoder().decode([GlobalIndexQuote].self, from: data) {
+            let cacheDate = preferences.object(forKey: Self.weatherOnlyGlobalIndexCacheDateKey) as? Date
+            self.weatherOnlyGlobalIndexFetchedAt = cacheDate
+            let cacheAge = cacheDate.map { Date().timeIntervalSince($0) }
+            let cacheIsFresh = cacheAge.map { $0 >= 0 && $0 <= 5 * 60 } ?? false
+            self.weatherOnlyGlobalIndexQuotes = cached.filter { $0.quoteCode != "ftXIN9" }.map { quote in
+                guard !cacheIsFresh else { return quote }
+                var stale = quote
+                stale.marketState = "stale"
+                return stale
+            }
         }
         if customerName == "user" {
             self.shouldAskCustomerName = true
@@ -3650,6 +3666,26 @@ final class PortfolioViewModel {
         allMarketIndexDisplayItems.filter { selectedMarketIndexCodes.contains($0.id) }
     }
 
+    var marketWeatherSelectionItems: [MarketIndexDisplayItem] {
+        let known = MarketIndexSelectionOption.weatherSelectable.map(marketIndexDisplayItem)
+        let knownCodes = Set(known.map(\.id))
+        let dynamic = weatherOnlyGlobalIndexQuotes.compactMap { quote -> MarketIndexDisplayItem? in
+            guard quote.quoteCode != "ftXIN9", !knownCodes.contains(quote.quoteCode) else { return nil }
+            return MarketIndexDisplayItem(
+                id: quote.quoteCode, name: quote.name, symbol: quote.quoteCode,
+                region: quote.region, country: quote.country, price: quote.price,
+                changePct: quote.changePct, source: quote.source, stateTitle: quote.stateTitle,
+                isWeatherEligible: MarketIndexWeatherEligibility.includes(globalMarketState: quote.marketState, isIndexFutures: false),
+                isIndexFutures: false
+            )
+        }
+        return (known + dynamic).sorted {
+            if $0.region != $1.region { return $0.region < $1.region }
+            if $0.name != $1.name { return $0.name < $1.name }
+            return $0.id < $1.id
+        }
+    }
+
     func setMarketIndexSelection(_ quoteCode: String, isSelected: Bool) {
         guard MarketIndexSelectionOption.all.contains(where: { $0.id == quoteCode }) else { return }
         if isSelected {
@@ -3671,7 +3707,8 @@ final class PortfolioViewModel {
     }
 
     func setMarketWeatherIndexSelection(_ quoteCode: String, isSelected: Bool) {
-        guard MarketIndexSelectionOption.weatherSelectable.contains(where: { $0.id == quoteCode }) else { return }
+        guard quoteCode != "ftXIN9",
+              marketWeatherSelectionItems.contains(where: { $0.id == quoteCode }) else { return }
         if isSelected {
             selectedMarketWeatherIndexCodes.insert(quoteCode)
         } else {
@@ -3699,14 +3736,34 @@ final class PortfolioViewModel {
         isGlobalIndexFetching = true
         defer { isGlobalIndexFetching = false }
         let generation = quoteRefreshGeneration
-        let latest = await MarketFeedActivity.track(.indices, hasData: { !$0.isEmpty }) {
+        async let latestTask = MarketFeedActivity.track(.indices, hasData: { !$0.isEmpty }) {
             await quoteService.fetchGlobalIndices()
         }
-        guard canApplyQuoteRefresh(generation: generation, manual: manual), !latest.isEmpty else { return false }
+        async let weatherOnlyTask = quoteService.fetchWeatherOnlyDynamicIndices()
+        let (latest, weatherOnly) = await (latestTask, weatherOnlyTask)
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return false }
         let refreshedAt = Date()
-        updateGlobalIndexSnapshot(latest, refreshedAt: refreshedAt)
-        Self.saveCachedGlobalIndexSnapshot(globalIndexQuotes, date: refreshedAt)
-        return true
+        if !latest.isEmpty {
+            updateGlobalIndexSnapshot(latest, refreshedAt: refreshedAt)
+            Self.saveCachedGlobalIndexSnapshot(globalIndexQuotes, date: refreshedAt)
+        }
+        if let weatherOnly {
+            weatherOnlyGlobalIndexFetchedAt = refreshedAt
+            let refreshedCodes = Set(weatherOnly.map(\.quoteCode))
+            let selectedMissing = weatherOnlyGlobalIndexQuotes.filter {
+                selectedMarketWeatherIndexCodes.contains($0.quoteCode) && !refreshedCodes.contains($0.quoteCode)
+            }.map { quote -> GlobalIndexQuote in
+                var stale = quote
+                stale.marketState = "stale"
+                return stale
+            }
+            weatherOnlyGlobalIndexQuotes = GlobalIndexQuote.ordered(weatherOnly + selectedMissing)
+            if let data = try? JSONEncoder().encode(weatherOnlyGlobalIndexQuotes) {
+                preferences.set(data, forKey: Self.weatherOnlyGlobalIndexCacheKey)
+                preferences.set(refreshedAt, forKey: Self.weatherOnlyGlobalIndexCacheDateKey)
+            }
+        }
+        return !latest.isEmpty
     }
 
     private func marketIndexDisplayItem(_ option: MarketIndexSelectionOption) -> MarketIndexDisplayItem {
@@ -4344,11 +4401,22 @@ final class PortfolioViewModel {
     }
 
     func marketWeather() -> MarketWeather {
-        MarketWeatherScoring.market(
+        let now = quoteRefreshNow()
+        let dynamicIsFresh = weatherOnlyGlobalIndexFetchedAt.map {
+            let age = now.timeIntervalSince($0)
+            return age >= 0 && age <= 120
+        } ?? false
+        let dynamicChanges = weatherOnlyGlobalIndexQuotes.compactMap { quote -> Double? in
+            guard dynamicIsFresh,
+                  selectedMarketWeatherIndexCodes.contains(quote.quoteCode),
+                  MarketIndexWeatherEligibility.includes(globalMarketState: quote.marketState, isIndexFutures: false) else { return nil }
+            return quote.changePct
+        }
+        return MarketWeatherScoring.market(
             changes: allMarketIndexDisplayItems.filter { selectedMarketWeatherIndexCodes.contains($0.id) }.compactMap { item in
                 guard item.isWeatherEligible else { return nil }
                 return item.changePct
-            }
+            } + dynamicChanges
         )
     }
 

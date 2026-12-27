@@ -54,6 +54,42 @@ struct MarketWeatherSelectionTests {
         #expect(weather.averageChangePct == 2)
     }
 
+    @Test("未知 rank 指数仅作为天气选项，短暂缺报价不清除保存选择")
+    func dynamicWeatherIndexIsWeatherOnlyAndSelectionSurvivesMissingQuote() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let model = fixture.model
+        let dynamic = Self.quote(code: "qxDynamic", changePct: 3)
+        model.weatherOnlyGlobalIndexQuotes = [dynamic]
+        model.weatherOnlyGlobalIndexFetchedAt = model.quoteRefreshNow()
+
+        #expect(model.marketWeatherSelectionItems.contains { $0.id == "qxDynamic" })
+        #expect(!model.allMarketIndexDisplayItems.contains { $0.id == "qxDynamic" })
+        model.setMarketWeatherIndexSelection("qxDynamic", isSelected: true)
+        #expect(model.marketWeather().sampleCount == 1)
+
+        let reloaded = try fixture.makeModel()
+        #expect(reloaded.selectedMarketWeatherIndexCodes.contains("qxDynamic"))
+        reloaded.weatherOnlyGlobalIndexQuotes = []
+        #expect(reloaded.selectedMarketWeatherIndexCodes.contains("qxDynamic"))
+        #expect(!reloaded.marketWeatherSelectionItems.contains { $0.id == "qxDynamic" })
+    }
+
+    @Test("天气动态 rank parser 接受有效未知代码并拒绝 ftXIN9")
+    func dynamicRankParserIsWeatherScoped() throws {
+        let valid = GlobalIndexQuote.fromWeatherOnlyRankItem(
+            GlobalIndexRankItem(qtcode: "qxDynamic", name: "动态指数", location: "新市场", zxj: "101", zde: "1", zdf: "1", state: "open", time: "2027-01-01 10:00"),
+            category: "other"
+        )
+        let excluded = GlobalIndexQuote.fromWeatherOnlyRankItem(
+            GlobalIndexRankItem(qtcode: "ftXIN9", name: "富时中国A50", location: "新加坡", zxj: "101", zde: "1", zdf: "1", state: "open", time: "2027-01-01 10:00"),
+            category: "other"
+        )
+        #expect(valid?.quoteCode == "qxDynamic")
+        #expect(valid?.region == "其他")
+        #expect(excluded == nil)
+    }
+
     private static func quote(code: String, changePct: Double) -> GlobalIndexQuote {
         GlobalIndexQuote(
             region: code == "sh000001" ? "亚洲" : "美洲",

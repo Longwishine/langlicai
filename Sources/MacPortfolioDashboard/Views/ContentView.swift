@@ -10204,7 +10204,7 @@ private struct MarketWeatherCard: View {
 
 private struct MarketWeatherIndexSelectionPopover: View {
     var viewModel: PortfolioViewModel
-    private let regions = ["美洲", "欧洲", "亚洲", "大洋洲"]
+    private let regions = ["美洲", "欧洲", "亚洲", "大洋洲", "其他"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -10220,7 +10220,7 @@ private struct MarketWeatherIndexSelectionPopover: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                Text("\(viewModel.selectedMarketWeatherIndexCodes.count) / \(MarketIndexSelectionOption.weatherSelectable.count)")
+                Text("\(viewModel.selectedMarketWeatherIndexCodes.count) / \(viewModel.marketWeatherSelectionItems.count)")
                     .font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(.secondary)
             }
 
@@ -10233,13 +10233,12 @@ private struct MarketWeatherIndexSelectionPopover: View {
                     ForEach(regions, id: \.self) { region in
                         VStack(alignment: .leading, spacing: 7) {
                             Text(region).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                            ForEach(options(in: region)) { option in
-                                let item = displayItem(for: option)
-                                Toggle(isOn: selectionBinding(for: option)) {
+                            ForEach(options(in: region)) { item in
+                                Toggle(isOn: selectionBinding(for: item)) {
                                     HStack(spacing: 8) {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(item.name).font(.subheadline.weight(.medium))
-                                            Text("\(option.symbol) · \(option.country)")
+                                            Text("\(item.symbol) · \(item.country)")
                                                 .font(.caption2.monospaced()).foregroundStyle(.secondary)
                                         }
                                         Spacer(minLength: 8)
@@ -10248,7 +10247,7 @@ private struct MarketWeatherIndexSelectionPopover: View {
                                     }
                                 }
                                 .toggleStyle(.checkbox)
-                                .help(option.usesExistingUSSource ? "沿用既有美股指数与股指期货来源" : item.source)
+                                .help(item.source)
                             }
                         }
                     }
@@ -10279,31 +10278,14 @@ private struct MarketWeatherIndexSelectionPopover: View {
         .task { await viewModel.refreshGlobalIndexQuotes() }
     }
 
-    private func options(in region: String) -> [MarketIndexSelectionOption] {
-        MarketIndexSelectionOption.weatherSelectable.filter { $0.region == region }
+    private func options(in region: String) -> [MarketIndexDisplayItem] {
+        viewModel.marketWeatherSelectionItems.filter { $0.region == region }
     }
 
-    private func displayItem(for option: MarketIndexSelectionOption) -> MarketIndexDisplayItem {
-        viewModel.allMarketIndexDisplayItems.first(where: { $0.id == option.id })
-            ?? MarketIndexDisplayItem(
-                id: option.id,
-                name: option.name,
-                symbol: option.symbol,
-                region: option.region,
-                country: option.country,
-                price: nil,
-                changePct: nil,
-                source: option.usesExistingUSSource ? "既有美股指数源" : "腾讯环球指数",
-                stateTitle: "等待行情",
-                isWeatherEligible: false,
-                isIndexFutures: false
-            )
-    }
-
-    private func selectionBinding(for option: MarketIndexSelectionOption) -> Binding<Bool> {
+    private func selectionBinding(for item: MarketIndexDisplayItem) -> Binding<Bool> {
         Binding(
-            get: { viewModel.selectedMarketWeatherIndexCodes.contains(option.id) },
-            set: { viewModel.setMarketWeatherIndexSelection(option.id, isSelected: $0) }
+            get: { viewModel.selectedMarketWeatherIndexCodes.contains(item.id) },
+            set: { viewModel.setMarketWeatherIndexSelection(item.id, isSelected: $0) }
         )
     }
 }
