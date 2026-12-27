@@ -1,9 +1,16 @@
 import Charts
 import SwiftUI
 
+struct TickerDetailActions {
+    let recordTrade: (String) -> Void
+    let relatedNews: (String) -> Void
+    let openHeatmap: (String) -> Void
+}
+
 struct WatchlistSecurityDetail: View {
     let item: TrackedSecurity
     let viewModel: PortfolioViewModel
+    var actions: TickerDetailActions? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -38,6 +45,15 @@ struct WatchlistSecurityDetail: View {
                 paused: viewModel.isQuoteFetchingPaused, cost: basis?.price, height: 205,
                 colorScheme: viewModel.marketColorScheme
             )
+            if let actions {
+                HStack(spacing: 8) {
+                    Button("记录交易") { dismiss(); actions.recordTrade(item.symbol) }
+                    Button("相关资讯") { dismiss(); actions.relatedNews(item.symbol) }
+                    Button("热力图") { dismiss(); actions.openHeatmap(item.symbol) }
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             WatchlistShareMenu(items: [item], scope: item.market.title, viewModel: viewModel)
         }
         .padding(20)

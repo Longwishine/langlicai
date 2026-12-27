@@ -9,6 +9,8 @@ struct ContentView: View {
     @State private var showsVersionHighlights = false
     @State private var checkUpdateAfterHighlights = false
     @State private var heatmapPresentation = HeatmapPresentation()
+    @State private var pendingNewsSymbol: String?
+    @State private var pendingTradeSymbol: String?
     @AppStorage(DashboardAppearanceMode.preferenceKey) private var appearance = DashboardAppearanceMode.system
     @SceneStorage("selectedDashboardSection") private var selectedSection = DashboardSection.overview
     @Environment(\.scenePhase) private var scenePhase
@@ -18,7 +20,17 @@ struct ContentView: View {
             NavigationSplitView(columnVisibility: $heatmapPresentation.columns) {
                 SidebarView(selection: stableSectionSelection, viewModel: viewModel)
             } detail: {
-                DashboardDetailView(section: selectedSection, viewModel: viewModel)
+                DashboardDetailView(
+                    section: selectedSection,
+                    viewModel: viewModel,
+                    pendingNewsSymbol: $pendingNewsSymbol,
+                    pendingTradeSymbol: $pendingTradeSymbol,
+                    onNavigate: { section, symbol in
+                        if section == .news { pendingNewsSymbol = symbol }
+                        if section == .data { pendingTradeSymbol = symbol }
+                        selectedSection = section
+                    }
+                )
             }
             .navigationSplitViewStyle(.balanced)
             .environment(heatmapPresentation)
@@ -325,12 +337,20 @@ private struct SidebarAccountFooter: View {
 private struct DashboardDetailView: View {
     let section: DashboardSection
     var viewModel: PortfolioViewModel
+    @Binding var pendingNewsSymbol: String?
+    @Binding var pendingTradeSymbol: String?
+    var onNavigate: (DashboardSection, String?) -> Void
 
     var body: some View {
         Group {
             switch section {
             case .overview:
-                OverviewDashboardView(viewModel: viewModel)
+                OverviewDashboardView(
+                    viewModel: viewModel,
+                    onRecordTrade: { onNavigate(.data, $0) },
+                    onRelatedNews: { onNavigate(.news, $0) },
+                    onOpenHeatmap: { onNavigate(.heatmap, nil) }
+                )
             case .detail:
                 DetailDashboardView(viewModel: viewModel)
             case .market:
@@ -340,11 +360,20 @@ private struct DashboardDetailView: View {
             case .heatmap:
                 MarketHeatmapView(portfolio: viewModel)
             case .news:
-                NewsDashboardView(viewModel: viewModel)
+                NewsDashboardView(
+                    viewModel: viewModel,
+                    pendingNewsSymbol: $pendingNewsSymbol,
+                    onRecordTrade: { onNavigate(.data, $0) },
+                    onOpenHeatmap: { onNavigate(.heatmap, nil) }
+                )
             case .analysis:
                 AnalysisDashboardView(viewModel: viewModel)
             case .data:
-                DataDashboardView(viewModel: viewModel)
+                DataDashboardView(
+                    viewModel: viewModel,
+                    initialTradeSymbol: pendingTradeSymbol,
+                    onInitialTradeSymbolConsumed: { pendingTradeSymbol = nil }
+                )
             }
         }
         .id(section)
@@ -353,6 +382,9 @@ private struct DashboardDetailView: View {
 
 private struct OverviewDashboardView: View {
     var viewModel: PortfolioViewModel
+    var onRecordTrade: (String) -> Void
+    var onRelatedNews: (String) -> Void
+    var onOpenHeatmap: () -> Void
     @AppStorage("portfolioTrendBasis") private var trendBasis = PortfolioTrendSelector.Basis.current
 
     var body: some View {
@@ -374,7 +406,14 @@ private struct OverviewDashboardView: View {
                             }
                         }
                         .padding(.horizontal, 16)
-                        TencentSymbolSearchCard(viewModel: viewModel)
+                        TencentSymbolSearchCard(
+                            viewModel: viewModel,
+                            tickerActions: TickerDetailActions(
+                                recordTrade: onRecordTrade,
+                                relatedNews: onRelatedNews,
+                                openHeatmap: { _ in onOpenHeatmap() }
+                            )
+                        )
                     }
                     .padding(.top, 12)
                     .padding(.bottom, 28)
@@ -1747,6 +1786,8 @@ private func marketWeatherTintColor(_ tintName: String, scheme: MarketColorSchem
 
 private struct DataDashboardView: View {
     var viewModel: PortfolioViewModel
+    var initialTradeSymbol: String?
+    var onInitialTradeSymbolConsumed: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -1757,7 +1798,11 @@ private struct DataDashboardView: View {
                     VStack(spacing: 16) {
                         FetchStatusCard(viewModel: viewModel)
                         RealizedReturnsCard(viewModel: viewModel)
-                        TransactionEntryCard(viewModel: viewModel)
+                        TransactionEntryCard(
+                            viewModel: viewModel,
+                            initialSymbol: initialTradeSymbol,
+                            onInitialSymbolConsumed: onInitialTradeSymbolConsumed
+                        )
                         DataLogCard(viewModel: viewModel)
                         TencentDataEnhancementCard(viewModel: viewModel)
                         OverviewTokenPoolCard(viewModel: viewModel)
@@ -1785,6 +1830,9 @@ private struct DataDashboardView: View {
 
 private struct NewsDashboardView: View {
     var viewModel: PortfolioViewModel
+    @Binding var pendingNewsSymbol: String?
+    var onRecordTrade: (String) -> Void
+    var onOpenHeatmap: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -1796,7 +1844,12 @@ private struct NewsDashboardView: View {
 	                        NewsStatusCard(viewModel: viewModel)
 		                        NewsImpactScoreSection(viewModel: viewModel, showsAlgorithmEntry: true)
 	                        AINewsGuideCard(viewModel: viewModel)
-	                        FinanceNewsDesk(viewModel: viewModel)
+                        FinanceNewsDesk(
+                            viewModel: viewModel,
+                            pendingNewsSymbol: $pendingNewsSymbol,
+                            onRecordTrade: onRecordTrade,
+                            onOpenHeatmap: onOpenHeatmap
+                        )
                         NewsHistoryEntryCard(viewModel: viewModel)
                     }
                     .padding(.horizontal, 16)
@@ -5648,6 +5701,7 @@ private struct WelcomeTokenCard: View {
 
 private struct TencentSymbolSearchCard: View {
     var viewModel: PortfolioViewModel
+    var tickerActions: TickerDetailActions
     @AppStorage("myPicksCompact") private var compact = true
     @State private var symbolInput = ""
     @State private var searchMatches: [TencentWatchlistSearch.Match] = []
@@ -5706,7 +5760,7 @@ private struct TencentSymbolSearchCard: View {
         }
         .task(id: symbolInput) { await updateSearchMatches(symbolInput) }
         .sheet(item: $selectedWatchlistItem) { item in
-            WatchlistSecurityDetail(item: item, viewModel: viewModel)
+            WatchlistSecurityDetail(item: item, viewModel: viewModel, actions: tickerActions)
         }
         .onChange(of: viewModel.trackedSecuritiesMarket) { _, _ in
             symbolInput = ""
@@ -12616,6 +12670,8 @@ private struct DataLogCard: View {
 
 private struct TransactionEntryCard: View {
     var viewModel: PortfolioViewModel
+    var initialSymbol: String?
+    var onInitialSymbolConsumed: () -> Void
     @State private var showingVoiceLedger = false
     @State private var kind: PortfolioTransactionKind = .buy
     @State private var symbol = ""
@@ -12686,6 +12742,11 @@ private struct TransactionEntryCard: View {
         .onChange(of: shares) { _, _ in viewModel.clearTransactionError() }
         .onChange(of: price) { _, _ in viewModel.clearTransactionError() }
         .onChange(of: amount) { _, _ in viewModel.clearTransactionError() }
+        .onAppear {
+            guard let initialSymbol, !initialSymbol.isEmpty else { return }
+            symbol = initialSymbol
+            onInitialSymbolConsumed()
+        }
     }
 
     private var entryHint: String {

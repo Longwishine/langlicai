@@ -30,6 +30,9 @@ struct FinanceNewsDesk: View {
     }
 
     var viewModel: PortfolioViewModel
+    @Binding var pendingNewsSymbol: String?
+    var onRecordTrade: (String) -> Void
+    var onOpenHeatmap: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("newsDeskChannel") private var channel = Channel.focus
@@ -142,12 +145,35 @@ struct FinanceNewsDesk: View {
         }
         .popover(isPresented: $copiedShare) { ShareCopyConfirmationPopover() }
         .sheet(item: $selectedSecurity) { item in
-            WatchlistSecurityDetail(item: item, viewModel: viewModel)
+            WatchlistSecurityDetail(item: item, viewModel: viewModel, actions: tickerActions)
         }
+        .onAppear { consumePendingNewsSymbol() }
+        .onChange(of: pendingNewsSymbol) { _, _ in consumePendingNewsSymbol() }
     }
 
     private var flashSignature: String {
         "\(viewModel.newsCorpusItems.count)|\(viewModel.newsCorpusItems.first?.id ?? "")"
+    }
+
+    private var tickerActions: TickerDetailActions {
+        TickerDetailActions(
+            recordTrade: onRecordTrade,
+            relatedNews: { symbol in openRelatedNews(symbol) },
+            openHeatmap: { _ in onOpenHeatmap() }
+        )
+    }
+
+    private func openRelatedNews(_ symbol: String) {
+        channel = .flash
+        search = symbol
+        limit = archivePageSize
+        rows = []
+    }
+
+    private func consumePendingNewsSymbol() {
+        guard let symbol = pendingNewsSymbol else { return }
+        pendingNewsSymbol = nil
+        openRelatedNews(symbol)
     }
 
     private var masthead: some View {
