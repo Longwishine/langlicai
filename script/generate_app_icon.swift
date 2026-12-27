@@ -1,8 +1,9 @@
 import AppKit
 import Foundation
 
-// app-icon-source.png is composed from the Lite 1.3.10fix launcher layers
-// retained as AppIcon-Lite-Background.png and AppIcon-Lite-Foreground.png.
+// app-icon-source.png is the full-bleed composition of the Lite 1.3.10fix
+// layers. AppIcon-Mac-Masked.png carries the separate rounded transparent Mac
+// silhouette used by ICNS and the share preview.
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let resources = root.appendingPathComponent("Sources/MacPortfolioDashboard/Resources")
@@ -10,13 +11,15 @@ let assetRoot = resources.appendingPathComponent("Assets.xcassets")
 let appIconSet = assetRoot.appendingPathComponent("AppIcon.appiconset")
 let previewSet = assetRoot.appendingPathComponent("AppIconPreview.imageset")
 let sourceURL = assetRoot.appendingPathComponent("app-icon-source.png")
+let macSourceURL = resources.appendingPathComponent("Brand/AppIcon-Mac-Masked.png")
 let icnsURL = resources.appendingPathComponent("Brand/AppIcon-Dark.icns")
 
-guard let source = NSImage(contentsOf: sourceURL) else {
-    fatalError("Cannot read the current Lite launcher artwork at \(sourceURL.path)")
+guard let source = NSImage(contentsOf: sourceURL),
+      let macSource = NSImage(contentsOf: macSourceURL) else {
+    fatalError("Cannot read the current Lite launcher artwork and Mac mask source")
 }
 
-func pngData(size: Int) throws -> Data {
+func pngData(size: Int, from image: NSImage) throws -> Data {
     guard let bitmap = NSBitmapImageRep(
         bitmapDataPlanes: nil,
         pixelsWide: size,
@@ -35,9 +38,9 @@ func pngData(size: Int) throws -> Data {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = context
     context.imageInterpolation = .high
-    source.draw(
+    image.draw(
         in: CGRect(x: 0, y: 0, width: size, height: size),
-        from: CGRect(origin: .zero, size: source.size),
+        from: CGRect(origin: .zero, size: image.size),
         operation: .copy,
         fraction: 1
     )
@@ -63,9 +66,9 @@ try FileManager.default.createDirectory(at: previewSet, withIntermediateDirector
 
 let rasterSizes = [20, 29, 40, 58, 60, 76, 80, 87, 120, 152, 167, 180, 1024]
 for size in rasterSizes {
-    try pngData(size: size).write(to: appIconSet.appendingPathComponent("icon-\(size).png"), options: .atomic)
+    try pngData(size: size, from: source).write(to: appIconSet.appendingPathComponent("icon-\(size).png"), options: .atomic)
 }
-try pngData(size: 1024).write(to: previewSet.appendingPathComponent("app-icon-preview.png"), options: .atomic)
+try pngData(size: 1024, from: macSource).write(to: previewSet.appendingPathComponent("app-icon-preview.png"), options: .atomic)
 
 // The Mac icon uses PNG payloads at every standard ICNS size. Keep a table of
 // chunk offsets so Finder and older icon readers can locate each representation.
@@ -75,7 +78,7 @@ let iconRepresentations: [(String, Int)] = [
 ]
 var chunks: [(String, Data)] = []
 for (type, size) in iconRepresentations {
-    chunks.append((type, try pngData(size: size)))
+    chunks.append((type, try pngData(size: size, from: macSource)))
 }
 var table = Data()
 for (type, png) in chunks {
