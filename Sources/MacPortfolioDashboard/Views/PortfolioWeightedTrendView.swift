@@ -27,17 +27,35 @@ struct PortfolioWeightedTrendView: View {
     @Binding var basis: PortfolioTrendSelector.Basis
     @State private var period = AssetTrendInterval.fullDay
     @State private var rows: [AssetTrendCandle] = []
+    @State private var selectedIndex: Int?
     @State private var loading = false
     @State private var unavailable = false
+    @State private var retryToken = 0
     private let periods: [AssetTrendInterval] = [.fiveSeconds, .oneMinute, .fullDay, .fiveDays, .day, .week, .month]
 
     private struct Request: Equatable {
-        let input: PortfolioWeightedHistory.Input
+        let projection: PortfolioWeightedHistory.Projection?
         let period: AssetTrendInterval
         let paused: Bool
+        let retryToken: Int
+    }
+
+    private var projection: PortfolioWeightedHistory.Projection? {
+        viewModel.weightedTrendProjection
+    }
+
+    private var hasPositions: Bool {
+        viewModel.holdings.contains { $0.shares > 0 }
     }
 
     var body: some View {
+        let request = Request(
+            projection: projection,
+            period: period,
+            paused: viewModel.isQuoteFetchingPaused,
+            retryToken: retryToken
+        )
+
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
@@ -52,74 +70,121 @@ struct PortfolioWeightedTrendView: View {
                 AdvisorContentSnapshotShareButton(
                     payload: AdvisorContentSnapshotPayload(
                         kind: .assetTrend(
-                            candles: displayedRows, interval: period, chartStyle: period.usesCalendarWindow ? .candle : .line,
-                            subtitle: period.title, currency: viewModel.currency, colorScheme: viewModel.marketColorScheme,
-                            cost: nil, showsAmounts: viewModel.shareCardsShowAmounts
+                            candles: displayedRows,
+                            interval: period,
+                            chartStyle: period.usesCalendarWindow ? .candle : .line,
+                            subtitle: period.title,
+                            currency: viewModel.currency,
+                            colorScheme: viewModel.marketColorScheme,
+                            cost: projection?.costBasis,
+                            showsAmounts: viewModel.shareCardsShowAmounts
                         )
                     ),
                     compact: true
                 )
+                .disabled(rows.isEmpty || projection == nil)
             }
+
+            if rows.isEmpty || displayedRows.isEmpty {
+                emptyState
+            } else {
+                summary
+                trendChart(displayedRows)
+            }
+
             Picker("组合走势图周期", selection: $period) {
                 ForEach(periods) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            if rows.isEmpty {
-                emptyState
-            } else {
-                if let first = rows.first, let last = rows.last, first.close != 0 {
-                    let change = (last.close - first.close) / abs(first.close) * 100
-                    Text(viewModel.displayPercent(change))
-                        .font(.title2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(movement(change))
-                }
-                trendChart(displayedRows)
-            }
         }
         .padding(16)
         .glassCard()
-        .task(id: Request(input: positions, period: period, paused: viewModel.isQuoteFetchingPaused)) {
-            await refresh()
+        .task(id: request) {
+            await refresh(request.projection)
         }
     }
 
     private var emptyState: some View {
-        VStack {
-            if loading { ProgressView("正在读取持仓行情").controlSize(.small) }
-            else if positions.positions.isEmpty { Text("暂无持仓") }
-            else if viewModel.isQuoteFetchingPaused { Text("行情已暂停") }
-            else if unavailable { Text("部分持仓行情不可用") }
-            else { Text("暂无该周期的组合走势") }
+        VStack(spacing: 9) {
+            if loading {
+                ProgressView("正在读取持仓行情").controlSize(.small)
+            } else if !hasPositions {
+                Text("暂无持仓")
+            } else if viewModel.isQuoteFetchingPaused {
+                Text("行情已暂停")
+            } else if projection == nil {
+                Text("汇率待更新")
+            } else if unavailable {
+                Text("组合走势暂不可用")
+            } else {
+                Text("暂无该周期的组合走势")
+            }
+
+            if hasPositions && !viewModel.isQuoteFetchingPaused && !loading {
+                Button("重试") { retryToken += 1 }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, minHeight: 145)
     }
 
-    private var positions: PortfolioWeightedHistory.Input {
-        let holdings = viewModel.holdings.filter { $0.shares > 0 }.map { holding -> PortfolioWeightedHistory.Position in
-            let quoteVendor = viewModel.displayQuote(for: holding.code)?.vendorSymbol
-            let vendor = quoteVendor.flatMap { value in
-                ["OQ", "N", "AM"].contains { value == "\(holding.code).\($0)" } ? value : nil
+    private var summary: some View {
+        let values = displayedRows
+        let focusIndex = min(max(0, selectedIndex ?? (values.count - 1)), values.count - 1)
+        let focus = values[focusIndex]
+        let firstValue = values[0].close
+        let amount = focus.close - firstValue
+        let rate = firstValue == 0 ? nil : amount / abs(firstValue) * 100
+
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(viewModel.displayAmount(focus.close))
+                    .font(.title2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .contentTransition(.numericText())
+                Text(viewModel.currency.rawValue)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Text(sampleTimestamp(focus.start))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
-            return PortfolioWeightedHistory.Position(
-                symbol: holding.code, market: holding.market,
-                vendor: vendor,
-                dollarShares: viewModel.valueInBaseCurrency(holding.shares, currency: holding.currency)
-            )
+            HStack(spacing: 6) {
+                Text("区间变化")
+                    .foregroundStyle(.secondary)
+                Text(viewModel.displayAmount(amount))
+                    .foregroundStyle(movement(amount))
+                if let rate {
+                    Text(viewModel.displayPercent(rate))
+                        .foregroundStyle(movement(rate))
+                }
+                Spacer()
+                if let cost = projection?.costBasis {
+                    Text("成本 \(viewModel.displayAmount(cost))")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.caption.monospacedDigit().weight(.medium))
+            .lineLimit(1)
         }
-        return PortfolioWeightedHistory.Input(positions: holdings, cash: viewModel.totalCashInBaseCurrency)
     }
 
     private var displayedRows: [AssetTrendCandle] {
-        rows.map { row in
+        guard let displayRate = projection?.displayRate else { return [] }
+        return rows.map { row in
             AssetTrendCandle(
-                start: row.start, end: row.end,
-                open: viewModel.valueFromBaseCurrency(row.open, to: viewModel.currency),
-                high: viewModel.valueFromBaseCurrency(row.high, to: viewModel.currency),
-                low: viewModel.valueFromBaseCurrency(row.low, to: viewModel.currency),
-                close: viewModel.valueFromBaseCurrency(row.close, to: viewModel.currency), sampleCount: row.sampleCount
+                start: row.start,
+                end: row.end,
+                open: row.open * displayRate,
+                high: row.high * displayRate,
+                low: row.low * displayRate,
+                close: row.close * displayRate,
+                sampleCount: row.sampleCount
             )
         }
     }
@@ -130,7 +195,8 @@ struct PortfolioWeightedTrendView: View {
     }
 
     private func trendChart(_ rows: [AssetTrendCandle]) -> some View {
-        Chart {
+        let segments = lineSegments(rows)
+        return Chart {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if period.usesCalendarWindow {
                     let color = movement(row.close - row.open)
@@ -142,11 +208,34 @@ struct PortfolioWeightedTrendView: View {
                     )
                     .foregroundStyle(color)
                 } else {
-                    LineMark(x: .value("交易时间", index), y: .value("持仓组合表现", row.close))
-                        .foregroundStyle(Color.cyan)
+                    LineMark(
+                        x: .value("交易时间", index),
+                        y: .value("持仓组合表现", row.close),
+                        series: .value("交易时段", segments[index])
+                    )
+                    .foregroundStyle(Color.cyan)
                 }
             }
+            if let selectedIndex, rows.indices.contains(selectedIndex) {
+                RuleMark(x: .value("选中时点", selectedIndex))
+                    .foregroundStyle(Color.secondary.opacity(0.72))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+            if let cost = projection?.costBasis, cost.isFinite {
+                RuleMark(y: .value("持仓成本", cost))
+                    .foregroundStyle(Color.orange.opacity(0.78))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                    .annotation(position: .top, alignment: .trailing) {
+                        Text("成本")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+            }
         }
+        .chartXSelection(value: $selectedIndex)
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis {
             let last = max(0, rows.count - 1)
@@ -162,27 +251,73 @@ struct PortfolioWeightedTrendView: View {
         .frame(height: 212)
     }
 
-    private func axisText(_ date: Date) -> String {
-        period.usesCalendarWindow || period == .fiveDays
-            ? date.formatted(.dateTime.month().day()) : date.formatted(.dateTime.hour().minute())
+    private func lineSegments(_ rows: [AssetTrendCandle]) -> [Int] {
+        guard !rows.isEmpty else { return [] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MarketTradingStatus.timeZone(for: projection?.input.primaryMarket ?? .us)
+        var result = Array(repeating: 0, count: rows.count)
+        for index in rows.indices.dropFirst() {
+            let previous = rows[index - 1].start
+            let current = rows[index].start
+            let changedDay = !calendar.isDate(previous, inSameDayAs: current)
+            let expected: Double
+            if period == .fullDay {
+                expected = 300
+            } else if period == .fiveDays {
+                expected = 60
+            } else {
+                expected = Double(period.componentValue ?? 60)
+            }
+            let gap = current.timeIntervalSince(previous) > max(10, expected * 1.5)
+            result[index] = result[index - 1] + ((changedDay || gap) ? 1 : 0)
+        }
+        return result
     }
 
-    private func refresh() async {
-        let input = positions
+    private func axisText(_ date: Date) -> String {
+        if period.usesCalendarWindow {
+            return date.formatted(.dateTime.month().day())
+        }
+        var formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = MarketTradingStatus.timeZone(for: projection?.input.primaryMarket ?? .us)
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter.string(from: date)
+    }
+
+    private func sampleTimestamp(_ date: Date) -> String {
+        let market = projection?.input.primaryMarket ?? .us
+        var formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = MarketTradingStatus.timeZone(for: market)
+        formatter.dateFormat = period.usesCalendarWindow ? "yyyy-MM-dd" : "MM-dd HH:mm:ss"
+        let stamp = formatter.string(from: date)
+        return period.usesCalendarWindow ? stamp : "\(stamp) · \(MarketTradingStatus.timeZoneTitle(for: market))"
+    }
+
+    private func refresh(_ projection: PortfolioWeightedHistory.Projection?) async {
         let selection = period
-        guard !viewModel.isQuoteFetchingPaused, !input.positions.isEmpty else { rows = []; return }
+        guard !viewModel.isQuoteFetchingPaused, hasPositions, let projection else {
+            rows = []
+            selectedIndex = nil
+            unavailable = false
+            loading = false
+            return
+        }
         rows = []
+        selectedIndex = nil
         unavailable = false
         loading = true
         defer { if !Task.isCancelled { loading = false } }
         while !Task.isCancelled {
             do {
-                let updates = try await PortfolioWeightedHistory.fetch(input, period: selection)
+                let updates = try await PortfolioWeightedHistory.fetch(projection.input, period: selection)
                 guard !Task.isCancelled else { return }
-                if !updates.isEmpty { rows = updates }
+                rows = updates
                 unavailable = updates.isEmpty
             } catch {
                 guard !Task.isCancelled else { return }
+                rows = []
                 unavailable = true
             }
             loading = false
