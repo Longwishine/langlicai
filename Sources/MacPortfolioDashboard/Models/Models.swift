@@ -983,7 +983,8 @@ struct GlobalIndexQuote: Identifiable, Hashable, Codable {
     var isDown: Bool { changePct < 0 }
 
     static func fromWeatherOnlyRankItem(_ item: GlobalIndexRankItem, category: String) -> GlobalIndexQuote? {
-        guard !item.qtcode.isEmpty, item.qtcode != "ftXIN9",
+        let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !item.qtcode.isEmpty, item.qtcode != "ftXIN9", !name.isEmpty,
               let price = Double(item.zxj), price.isFinite, price > 0,
               let changePct = Double(item.zdf), changePct.isFinite, changePct > -100 else { return nil }
         let change = Double(item.zde ?? "").flatMap { $0.isFinite ? $0 : nil } ?? price * changePct / (100 + changePct)
@@ -998,7 +999,7 @@ struct GlobalIndexQuote: Identifiable, Hashable, Codable {
         }
         return GlobalIndexQuote(
             region: region, country: "地区未标注",
-            name: item.name, quoteCode: item.qtcode,
+            name: name, quoteCode: item.qtcode,
             location: item.location.isEmpty ? "未知" : item.location,
             latitude: 0, longitude: 0, price: price, change: change, changePct: changePct,
             updatedAt: item.time.flatMap { $0.isEmpty ? nil : $0 } ?? "供应商未提供时刻",

@@ -85,9 +85,14 @@ struct MarketWeatherSelectionTests {
             GlobalIndexRankItem(qtcode: "ftXIN9", name: "富时中国A50", location: "新加坡", zxj: "101", zde: "1", zdf: "1", state: "open", time: "2027-01-01 10:00"),
             category: "other"
         )
+        let nameless = GlobalIndexQuote.fromWeatherOnlyRankItem(
+            GlobalIndexRankItem(qtcode: "qxNameless", name: "  ", location: "未知", zxj: "101", zde: "1", zdf: "1", state: "open", time: "2027-01-01 10:00"),
+            category: "other"
+        )
         #expect(valid?.quoteCode == "qxDynamic")
         #expect(valid?.region == "其他")
         #expect(excluded == nil)
+        #expect(nameless == nil)
     }
 
     private static func quote(code: String, changePct: Double) -> GlobalIndexQuote {

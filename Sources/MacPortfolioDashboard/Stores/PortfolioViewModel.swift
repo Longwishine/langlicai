@@ -3763,7 +3763,7 @@ final class PortfolioViewModel {
                 preferences.set(refreshedAt, forKey: Self.weatherOnlyGlobalIndexCacheDateKey)
             }
         }
-        return !latest.isEmpty
+        return !latest.isEmpty || weatherOnly != nil
     }
 
     private func marketIndexDisplayItem(_ option: MarketIndexSelectionOption) -> MarketIndexDisplayItem {
