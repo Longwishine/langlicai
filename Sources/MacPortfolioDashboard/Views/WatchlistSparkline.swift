@@ -66,7 +66,9 @@ struct MarketSparkline: View {
                     guard let minPrice = prices.min(), let maxPrice = prices.max(), minPrice > 0 else { return }
                     let closeReference = reference.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
                     let validCostReference = costReference.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-                    let references = [closeReference, validCostReference].compactMap { $0 }
+                    // Keep the intraday scale tied to the series and previous close. A
+                    // historical cost basis can be far away and flatten the sparkline.
+                    let references = [closeReference].compactMap { $0 }
                     let low = references.reduce(minPrice) { Swift.min($0, $1) }
                     let high = references.reduce(maxPrice) { Swift.max($0, $1) }
                     let range = max(high - low, low * 0.001)
