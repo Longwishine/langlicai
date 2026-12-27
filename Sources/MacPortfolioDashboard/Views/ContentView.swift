@@ -5904,11 +5904,18 @@ private struct TencentSymbolSearchCard: View {
                             } else {
                                 VStack(alignment: .leading, spacing: 0) {
                                     trackedSecurityRow(item)
-                                    HStack(spacing: 12) {
-                                        sparkline(for: item)
-                                        watchlistPerformance(item, held: heldSymbols.contains(item.symbol))
-                                    }
-                                    .padding(.horizontal, 11).padding(.bottom, 8)
+                                    MarketSecurityHistoryChart(
+                                        subject: .stock(item.symbol, vendor: viewModel.displayQuote(for: item.symbol)?.vendorSymbol),
+                                        color: .cyan,
+                                        paused: viewModel.isQuoteFetchingPaused,
+                                        cost: viewModel.watchlistBasis(for: item)?.price,
+                                        height: 144,
+                                        colorScheme: viewModel.marketColorScheme,
+                                        referenceQuote: viewModel.quote(for: item.symbol)
+                                    )
+                                    .padding(.horizontal, 11)
+                                    watchlistPerformance(item, held: heldSymbols.contains(item.symbol))
+                                        .padding(.horizontal, 11).padding(.bottom, 8)
                                 }
                             }
                         }

@@ -6,16 +6,21 @@ struct WatchlistSparkline: View {
     let paused: Bool
     var height: CGFloat = 28
     @State private var prices: [Double] = []
+    @State private var loadedSymbol: String?
 
     var body: some View {
-        MarketSparkline(prices: prices, reference: cost, color: .accentColor, height: height)
+        let visiblePrices = loadedSymbol == symbol ? prices : []
+        MarketSparkline(prices: visiblePrices, reference: cost, color: .accentColor, height: height)
             .task(id: paused ? nil : symbol) {
                 guard !paused else { return }
-                prices = []
+                if loadedSymbol != symbol {
+                    prices = []
+                    loadedSymbol = symbol
+                }
                 while !Task.isCancelled {
                     let result = await ChartMinuteHistoryService.shared.fetch(symbol)
                     guard !Task.isCancelled else { return }
-                    prices = result.points.map(\.price)
+                    if result.points.count >= 2 { prices = result.points.map(\.price) }
                     do { try await Task.sleep(for: .seconds(45)) } catch { return }
                 }
             }
@@ -31,7 +36,16 @@ struct MarketSparkline: View {
     var body: some View {
         Group {
             if prices.count < 2 {
-                Text("—").foregroundStyle(.secondary)
+                Canvas { context, size in
+                    var baseline = Path()
+                    baseline.move(to: CGPoint(x: 2, y: size.height / 2))
+                    baseline.addLine(to: CGPoint(x: size.width - 2, y: size.height / 2))
+                    context.stroke(
+                        baseline,
+                        with: .color(Color.secondary.opacity(0.28)),
+                        style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+                    )
+                }
             } else {
                 Canvas { context, size in
                     guard let minPrice = prices.min(), let maxPrice = prices.max(), minPrice > 0 else { return }
@@ -58,6 +72,6 @@ struct MarketSparkline: View {
             }
         }
         .frame(height: height)
-        .accessibilityLabel(prices.isEmpty ? "暂无分时行情" : "最近常规交易分时走势")
+        .accessibilityLabel(prices.count < 2 ? "暂无分时行情" : "最近常规交易分时走势")
     }
 }

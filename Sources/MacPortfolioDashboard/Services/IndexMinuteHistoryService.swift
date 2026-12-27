@@ -19,7 +19,7 @@ actor IndexMinuteHistoryService {
 
     func fetch(code: String, days: Int = 1) async -> Series {
         let key = "\(code)|\(days)"
-        if let (date, series) = cache[key], Date().timeIntervalSince(date) < 45 { return series }
+        if let (date, series) = cache[key], Date().timeIntervalSince(date) < 90 { return series }
         if let request = requests[key] { return await request.value }
         let request = Task {
             await MarketFeedActivity.track(.indexChart, hasData: { !$0.points.isEmpty }, sourceTime: { $0.points.last?.date }) {
