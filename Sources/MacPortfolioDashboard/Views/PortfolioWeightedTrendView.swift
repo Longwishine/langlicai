@@ -170,13 +170,18 @@ struct PortfolioWeightedTrendView: View {
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 6) {
-                Text("区间变化")
-                    .foregroundStyle(.secondary)
-                Text(PortfolioStatusBarStyle.signedAmount(amount, currency: viewModel.currency))
-                    .foregroundStyle(movement(amount))
-                if let rate {
-                    Text(viewModel.displayPercent(rate))
-                        .foregroundStyle(movement(rate))
+                if values.count == 1 {
+                    Text("等待更多数据点")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("区间变化")
+                        .foregroundStyle(.secondary)
+                    Text(PortfolioStatusBarStyle.signedAmount(amount, currency: viewModel.currency))
+                        .foregroundStyle(movement(amount))
+                    if let rate {
+                        Text(viewModel.displayPercent(rate))
+                            .foregroundStyle(movement(rate))
+                    }
                 }
                 Spacer()
                 if let cost = displayedCostBasis {
@@ -232,6 +237,13 @@ struct PortfolioWeightedTrendView: View {
                         yEnd: .value("高开收", max(row.open, row.close)), width: .ratio(0.64)
                     )
                     .foregroundStyle(color)
+                } else if rows.count == 1 {
+                    PointMark(
+                        x: .value("交易时间", layout.positions[index]),
+                        y: .value("持仓组合表现", row.close)
+                    )
+                    .foregroundStyle(Color.cyan)
+                    .symbolSize(54)
                 } else {
                     LineMark(
                         x: .value("交易时间", layout.positions[index]),
@@ -381,15 +393,8 @@ struct PortfolioWeightedTrendView: View {
             let previous = rows[index - 1].start
             let current = rows[index].start
             let changedDay = !calendar.isDate(previous, inSameDayAs: current)
-            let expected: Double
-            if period == .fullDay {
-                expected = 300
-            } else if period == .fiveDays {
-                expected = 60
-            } else {
-                expected = Double(period.componentValue ?? 60)
-            }
-            let gap = current.timeIntervalSince(previous) > max(10, expected * 1.5)
+            let gapThreshold: TimeInterval = period == .fiveSeconds ? 180 : 600
+            let gap = current.timeIntervalSince(previous) > gapThreshold
             result[index] = result[index - 1] + ((changedDay || gap) ? 1 : 0)
         }
         return result
