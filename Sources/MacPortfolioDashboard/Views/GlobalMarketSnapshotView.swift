@@ -2155,6 +2155,18 @@ private func portfolioSnapshotMovementColor(
 
 // MARK: - Advisor content exports
 
+struct AssetTrendShareTick {
+    let position: Double
+    let timestamp: Date
+}
+
+struct AssetTrendSharePlotLayout {
+    let normalizedPositions: [Double]
+    let ticks: [AssetTrendShareTick]
+    let segmentIDs: [Int]
+    let timeZoneIdentifier: String
+}
+
 struct AdvisorContentSnapshotPayload {
     enum Kind {
         case conversation(messages: [AnalysisMessage], customerName: String)
@@ -2168,7 +2180,8 @@ struct AdvisorContentSnapshotPayload {
             currency: Currency,
             colorScheme: MarketColorScheme,
             cost: Double?,
-            showsAmounts: Bool = true
+            showsAmounts: Bool = true,
+            layout: AssetTrendSharePlotLayout? = nil
         )
     }
 
@@ -2194,7 +2207,7 @@ struct AdvisorContentSnapshotPayload {
         case .conversation: return "我的理财师 Bot · 今日对话"
         case .newsGuide: return "AI 理财师 · 持仓相关新闻摘要"
         case .newsImpact: return "持仓相关事件 · 48 小时本地证据池"
-        case let .assetTrend(_, _, _, subtitle, currency, _, _, showsAmounts):
+        case let .assetTrend(_, _, _, subtitle, currency, _, _, showsAmounts, _):
             return showsAmounts ? "\(currency.rawValue) · \(subtitle)" : subtitle
         }
     }
@@ -2207,7 +2220,7 @@ struct AdvisorContentSnapshotPayload {
             return guide != nil
         case let .newsImpact(score, _):
             return score != nil
-        case let .assetTrend(candles, _, _, _, _, _, _, _):
+        case let .assetTrend(candles, _, _, _, _, _, _, _, _):
             return !candles.isEmpty
         }
     }
@@ -2428,7 +2441,7 @@ private struct AdvisorContentSnapshotView: View {
             newsGuideContent(guide: guide, corpusCount: corpusCount)
         case let .newsImpact(score, colorScheme):
             newsImpactContent(score: score, colorScheme: colorScheme)
-        case let .assetTrend(candles, interval, chartStyle, subtitle, currency, colorScheme, cost, showsAmounts):
+        case let .assetTrend(candles, interval, chartStyle, subtitle, currency, colorScheme, cost, showsAmounts, layout):
             assetTrendContent(
                 candles: candles,
                 interval: interval,
@@ -2437,7 +2450,8 @@ private struct AdvisorContentSnapshotView: View {
                 currency: currency,
                 colorScheme: colorScheme,
                 cost: cost,
-                showsAmounts: showsAmounts
+                showsAmounts: showsAmounts,
+                layout: layout
             )
         }
     }
@@ -2692,12 +2706,14 @@ private struct AdvisorContentSnapshotView: View {
         currency: Currency,
         colorScheme: MarketColorScheme,
         cost: Double?,
-        showsAmounts: Bool
+        showsAmounts: Bool,
+        layout: AssetTrendSharePlotLayout?
     ) -> some View {
         let validCandles = candles.filter { candle in
             candle.open.isFinite && candle.high.isFinite
                 && candle.low.isFinite && candle.close.isFinite
         }
+        let compatibleLayout = layout.flatMap { $0.normalizedPositions.count == validCandles.count ? $0 : nil }
         let latest = validCandles.last?.close
         let first = validCandles.first?.close
         let peak = validCandles.map(\.high).max()
@@ -2741,9 +2757,27 @@ private struct AdvisorContentSnapshotView: View {
                         .foregroundStyle(showsAmounts ? Color.white : portfolioSnapshotMovementColor(periodChange ?? 0, scheme: colorScheme))
                         .lineLimit(1)
                         .minimumScaleFactor(0.55)
-                    Text(showsAmounts ? periodChange.map(advisorSnapshotPercent) ?? "—" : "相对区间起点涨跌")
-                        .font(.system(size: 21, weight: .medium, design: .monospaced))
-                        .foregroundStyle(showsAmounts ? portfolioSnapshotMovementColor(periodChange ?? 0, scheme: colorScheme) : .white.opacity(0.56))
+                    if showsAmounts {
+                        if compatibleLayout != nil {
+                            HStack(spacing: 12) {
+                                if let first, let latest {
+                                    Text(PortfolioStatusBarStyle.signedAmount(latest - first, currency: currency))
+                                        .foregroundStyle(portfolioSnapshotMovementColor(latest - first, scheme: colorScheme))
+                                }
+                                Text(periodChange.map(advisorSnapshotPercent) ?? "—")
+                                    .foregroundStyle(portfolioSnapshotMovementColor(periodChange ?? 0, scheme: colorScheme))
+                            }
+                            .font(.system(size: 21, weight: .medium, design: .monospaced))
+                        } else {
+                            Text(periodChange.map(advisorSnapshotPercent) ?? "—")
+                                .font(.system(size: 21, weight: .medium, design: .monospaced))
+                                .foregroundStyle(portfolioSnapshotMovementColor(periodChange ?? 0, scheme: colorScheme))
+                        }
+                    } else {
+                        Text("相对区间起点涨跌")
+                            .font(.system(size: 21, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.56))
+                    }
                 }
 
                 Canvas(opaque: false, colorMode: .nonLinear, rendersAsynchronously: false) { context, size in
@@ -2757,7 +2791,8 @@ private struct AdvisorContentSnapshotView: View {
                         currency: currency,
                         colorScheme: colorScheme,
                         cost: showsAmounts ? cost : nil,
-                        showsAmounts: showsAmounts
+                        showsAmounts: showsAmounts,
+                        layout: plotted.count == validCandles.count ? compatibleLayout : nil
                     )
                 }
                 .frame(height: 890)
@@ -2797,7 +2832,8 @@ private struct AdvisorContentSnapshotView: View {
         currency: Currency,
         colorScheme: MarketColorScheme,
         cost: Double?,
-        showsAmounts: Bool
+        showsAmounts: Bool,
+        layout: AssetTrendSharePlotLayout?
     ) {
         guard !candles.isEmpty else { return }
 
@@ -2822,7 +2858,11 @@ private struct AdvisorContentSnapshotView: View {
         let sessionSlots = interval.usesSessionWindow
             ? Dictionary(candles.enumerated().map { ($0.element.start, $0.offset) }, uniquingKeysWith: { first, _ in first }) : [:]
 
-        func xPosition(_ date: Date) -> CGFloat {
+        func xPosition(_ date: Date, index: Int? = nil) -> CGFloat {
+            if let layout, layout.normalizedPositions.count == candles.count,
+               let index, layout.normalizedPositions.indices.contains(index) {
+                return plotFrame.minX + CGFloat(layout.normalizedPositions[index]) * plotFrame.width
+            }
             if let slot = sessionSlots[date] {
                 return plotFrame.minX + CGFloat(slot) / CGFloat(max(1, candles.count - 1)) * plotFrame.width
             }
@@ -2850,16 +2890,28 @@ private struct AdvisorContentSnapshotView: View {
             )
         }
 
-        let xAxisDates = Set([firstDate, candles[candles.count / 2].start, lastDate]).sorted()
-        for date in xAxisDates {
-            let anchor: UnitPoint = date == firstDate ? .leading : date == lastDate ? .trailing : .center
-            let x = min(max(xPosition(date), plotFrame.minX), plotFrame.maxX)
+        let ticks: [(position: Double, date: Date)]
+        if let layout, !layout.ticks.isEmpty {
+            ticks = layout.ticks.map { ($0.position, $0.timestamp) }
+        } else {
+            let xAxisDates = Set([firstDate, candles[candles.count / 2].start, lastDate]).sorted()
+            ticks = xAxisDates.map { date in
+                (Double((xPosition(date) - plotFrame.minX) / max(1, plotFrame.width)), date)
+            }
+        }
+        for (index, tick) in ticks.enumerated() {
+            let anchor: UnitPoint = index == 0 ? .leading : index == ticks.count - 1 ? .trailing : .center
+            let x = min(max(plotFrame.minX + CGFloat(tick.position) * plotFrame.width, plotFrame.minX), plotFrame.maxX)
             var grid = Path()
             grid.move(to: CGPoint(x: x, y: plotFrame.minY))
             grid.addLine(to: CGPoint(x: x, y: plotFrame.maxY))
             context.stroke(grid, with: .color(.white.opacity(0.05)), style: StrokeStyle(lineWidth: 0.6))
             context.draw(
-                Text(advisorSnapshotTrendDateText(date, interval: interval))
+                Text(advisorSnapshotTrendDateText(
+                    tick.date, interval: interval,
+                    timeZoneIdentifier: layout?.timeZoneIdentifier,
+                    usesCompressedSessions: layout != nil
+                ))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.52)),
                 at: CGPoint(x: x, y: plotFrame.maxY + 22),
@@ -2868,25 +2920,49 @@ private struct AdvisorContentSnapshotView: View {
         }
 
         if chartStyle == .line {
-            var line = Path()
-            for (index, candle) in candles.enumerated() {
-                let point = CGPoint(x: xPosition(candle.start), y: yPosition(candle.close))
-                if index == 0 {
-                    line.move(to: point)
+            let segmentIDs: [Int]
+            if let layout, layout.segmentIDs.count == candles.count {
+                segmentIDs = layout.segmentIDs
+            } else {
+                segmentIDs = Array(repeating: 0, count: candles.count)
+            }
+            var segments: [[Int]] = []
+            for index in candles.indices {
+                if index == 0 || segmentIDs[index - 1] != segmentIDs[index] {
+                    segments.append([index])
                 } else {
-                    line.addLine(to: point)
+                    segments[segments.count - 1].append(index)
                 }
             }
-            var area = line
-            area.addLine(to: CGPoint(x: xPosition(candles.last?.start ?? lastDate), y: plotFrame.maxY))
-            area.addLine(to: CGPoint(x: xPosition(candles.first?.start ?? firstDate), y: plotFrame.maxY))
-            area.closeSubpath()
-            context.fill(area, with: .color(Color.cyan.opacity(0.11)))
-            context.stroke(line, with: .color(.cyan), style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
+            for indices in segments {
+                guard let firstIndex = indices.first, let lastIndex = indices.last else { continue }
+                var line = Path()
+                for (offset, index) in indices.enumerated() {
+                    let candle = candles[index]
+                    let point = CGPoint(x: xPosition(candle.start, index: index), y: yPosition(candle.close))
+                    if offset == 0 { line.move(to: point) } else { line.addLine(to: point) }
+                }
+                var area = line
+                area.addLine(to: CGPoint(x: xPosition(candles[lastIndex].start, index: lastIndex), y: plotFrame.maxY))
+                area.addLine(to: CGPoint(x: xPosition(candles[firstIndex].start, index: firstIndex), y: plotFrame.maxY))
+                area.closeSubpath()
+                context.fill(area, with: .color(Color.cyan.opacity(0.11)))
+                context.stroke(line, with: .color(.cyan), style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
+                if indices.count == 1 {
+                    let point = CGPoint(
+                        x: xPosition(candles[firstIndex].start, index: firstIndex),
+                        y: yPosition(candles[firstIndex].close)
+                    )
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)),
+                        with: .color(.cyan)
+                    )
+                }
+            }
         } else {
             let candleWidth = max(3, min(14, plotFrame.width / CGFloat(max(candles.count, 1)) * 0.58))
-            for candle in candles {
-                let x = xPosition(candle.start)
+            for (index, candle) in candles.enumerated() {
+                let x = xPosition(candle.start, index: index)
                 let tint = portfolioSnapshotMovementColor(candle.close - candle.open, scheme: colorScheme)
                 var wick = Path()
                 wick.move(to: CGPoint(x: x, y: yPosition(candle.high)))
@@ -2915,7 +2991,7 @@ private struct AdvisorContentSnapshotView: View {
         }
 
         if let latest = candles.last {
-            let point = CGPoint(x: xPosition(latest.start), y: yPosition(latest.close))
+            let point = CGPoint(x: xPosition(latest.start, index: candles.count - 1), y: yPosition(latest.close))
             context.fill(
                 Path(ellipseIn: CGRect(x: point.x - 5, y: point.y - 5, width: 10, height: 10)),
                 with: .color(.cyan.opacity(0.96))
@@ -3259,11 +3335,17 @@ private func advisorSnapshotPercent(_ value: Double) -> String {
     return "\(sign)\(value.formatted(.number.precision(.fractionLength(2))))%"
 }
 
-private func advisorSnapshotTrendDateText(_ date: Date, interval: AssetTrendInterval) -> String {
+private func advisorSnapshotTrendDateText(
+    _ date: Date,
+    interval: AssetTrendInterval,
+    timeZoneIdentifier: String? = nil,
+    usesCompressedSessions: Bool = false
+) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "zh_CN")
-    formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
-    formatter.dateFormat = interval.usesCalendarWindow ? "M月d日" : "M月d日 HH:mm"
+    formatter.timeZone = TimeZone(identifier: timeZoneIdentifier ?? "Asia/Shanghai")
+    formatter.dateFormat = interval.usesCalendarWindow || (usesCompressedSessions && interval == .fiveDays)
+        ? "M月d日" : "M月d日 HH:mm"
     return formatter.string(from: date)
 }
 

@@ -51,6 +51,11 @@ struct PortfolioWeightedTrendView: View {
         viewModel.weightedTrendProjection
     }
 
+    private var chartMarket: TradingMarket {
+        guard let input = projection?.input else { return .us }
+        return period.usesCalendarWindow ? input.calendarMarket : input.primaryMarket
+    }
+
     private var hasPositions: Bool {
         viewModel.holdings.contains { $0.shares > 0 }
     }
@@ -85,8 +90,9 @@ struct PortfolioWeightedTrendView: View {
                             subtitle: period.title,
                             currency: viewModel.currency,
                             colorScheme: viewModel.marketColorScheme,
-                            cost: displayedCostBasis,
-                            showsAmounts: viewModel.shareCardsShowAmounts
+                            cost: shareCostBasis(for: chartRows),
+                            showsAmounts: viewModel.shareCardsShowAmounts,
+                            layout: sharePlotLayout(for: chartRows)
                         )
                     ),
                     compact: true
@@ -226,6 +232,7 @@ struct PortfolioWeightedTrendView: View {
     private func trendChart(_ rows: [AssetTrendCandle]) -> some View {
         let layout = plotLayout(for: rows)
         let segments = lineSegments(rows)
+        let segmentCounts = Dictionary(grouping: segments, by: { $0 }).mapValues(\.count)
         return Chart {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if period.usesCalendarWindow {
@@ -237,7 +244,7 @@ struct PortfolioWeightedTrendView: View {
                         yEnd: .value("高开收", max(row.open, row.close)), width: .ratio(0.64)
                     )
                     .foregroundStyle(color)
-                } else if rows.count == 1 {
+                } else if segmentCounts[segments[index], default: 0] == 1 {
                     PointMark(
                         x: .value("交易时间", layout.positions[index]),
                         y: .value("持仓组合表现", row.close)
@@ -319,7 +326,7 @@ struct PortfolioWeightedTrendView: View {
             return PlotLayout(positions: positions, domain: -0.5...max(0.5, last + 0.5), axisPositions: [0, last / 2, last])
         }
 
-        let market = projection?.input.primaryMarket ?? .us
+        let market = chartMarket
         let calendar = marketCalendar(market)
         if period == .fiveDays {
             let dayKeys = chartRows.map { calendar.startOfDay(for: $0.start) }
@@ -384,10 +391,49 @@ struct PortfolioWeightedTrendView: View {
         return open...max(open, close)
     }
 
+    private func sharePlotLayout(for rows: [AssetTrendCandle]) -> AssetTrendSharePlotLayout? {
+        guard !rows.isEmpty else { return nil }
+        let plot = plotLayout(for: rows)
+        let span = max(plot.domain.upperBound - plot.domain.lowerBound, 0.000_001)
+        let normalized = plot.positions.map { min(1, max(0, ($0 - plot.domain.lowerBound) / span)) }
+        let usesTimestampX = period == .fiveSeconds || period == .oneMinute || period == .fullDay
+        let candidateTicks = plot.axisPositions.map { position -> AssetTrendShareTick in
+            let timestamp: Date
+            if usesTimestampX {
+                timestamp = Date(timeIntervalSince1970: position)
+            } else {
+                let index = plot.positions.indices.min(by: {
+                    abs(plot.positions[$0] - position) < abs(plot.positions[$1] - position)
+                }) ?? 0
+                timestamp = rows[index].start
+            }
+            return AssetTrendShareTick(
+                position: min(1, max(0, (position - plot.domain.lowerBound) / span)),
+                timestamp: timestamp
+            )
+        }
+        var ticks: [AssetTrendShareTick] = []
+        for tick in candidateTicks where !ticks.contains(where: { abs($0.position - tick.position) < 0.000_001 }) {
+            ticks.append(tick)
+        }
+        return AssetTrendSharePlotLayout(
+            normalizedPositions: normalized,
+            ticks: ticks,
+            segmentIDs: lineSegments(rows),
+            timeZoneIdentifier: MarketTradingStatus.timeZone(for: chartMarket).identifier
+        )
+    }
+
+    private func shareCostBasis(for rows: [AssetTrendCandle]) -> Double? {
+        guard let cost = displayedCostBasis, let low = rows.map(\.low).min(), let high = rows.map(\.high).max(),
+              (low...high).contains(cost) else { return nil }
+        return cost
+    }
+
     private func lineSegments(_ rows: [AssetTrendCandle]) -> [Int] {
         guard !rows.isEmpty else { return [] }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = MarketTradingStatus.timeZone(for: projection?.input.primaryMarket ?? .us)
+        calendar.timeZone = MarketTradingStatus.timeZone(for: chartMarket)
         var result = Array(repeating: 0, count: rows.count)
         for index in rows.indices.dropFirst() {
             let previous = rows[index - 1].start
@@ -404,19 +450,19 @@ struct PortfolioWeightedTrendView: View {
         if period.usesCalendarWindow || period == .fiveDays {
             var formatter = DateFormatter()
             formatter.locale = Locale(identifier: "zh_CN")
-            formatter.timeZone = MarketTradingStatus.timeZone(for: projection?.input.primaryMarket ?? .us)
+            formatter.timeZone = MarketTradingStatus.timeZone(for: chartMarket)
             formatter.dateFormat = "MM-dd"
             return formatter.string(from: date)
         }
         var formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
-        formatter.timeZone = MarketTradingStatus.timeZone(for: projection?.input.primaryMarket ?? .us)
+        formatter.timeZone = MarketTradingStatus.timeZone(for: chartMarket)
         formatter.dateFormat = "MM-dd HH:mm"
         return formatter.string(from: date)
     }
 
     private func sampleTimestamp(_ date: Date) -> String {
-        let market = projection?.input.primaryMarket ?? .us
+        let market = chartMarket
         var formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.timeZone = MarketTradingStatus.timeZone(for: market)
