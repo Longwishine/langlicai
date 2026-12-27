@@ -136,14 +136,21 @@ extension PortfolioViewModel {
         var hasData = false
         var missingExchangeRate = false
 
-        func convertToUSD(_ value: Double, currency: Currency) -> Double? {
-            if value == 0 { return 0 }
+        func convertToUSD(_ value: Decimal, currency: Currency) -> Double? {
+            if value == .zero { return 0 }
+            guard PortfolioDecimal.isFinite(value) else { return nil }
             guard let rate = confirmedUSDRate(for: currency, at: now) else {
                 missingExchangeRate = true
                 return nil
             }
-            let converted = value / rate
+            guard let preciseRate = PortfolioDecimal.fromDouble(rate), preciseRate > .zero else { return nil }
+            let converted = PortfolioDecimal.double(value / preciseRate)
             return converted.isFinite ? converted : nil
+        }
+
+        func convertToUSD(_ value: Double, currency: Currency) -> Double? {
+            guard let preciseValue = PortfolioDecimal.fromDouble(value) else { return nil }
+            return convertToUSD(preciseValue, currency: currency)
         }
 
         for (currency, balance) in cashBalances {
@@ -163,10 +170,10 @@ extension PortfolioViewModel {
             let quote = weekend == nil ? stockQuote : perpQuote ?? weekendReference
             var window = selected
             var mark: Double?
-            var baseline: Double?
+            var baseline: Decimal?
             if weekend != nil {
                 if market == .us {
-                    baseline = weekendRegularSnapshot(for: code, at: now)?.price
+                    baseline = weekendRegularSnapshot(for: code, at: now).flatMap { PortfolioDecimal.fromDouble($0.price) }
                     mark = quote?.price
                 }
                 if let perpQuote {
@@ -177,8 +184,11 @@ extension PortfolioViewModel {
                 if let quoted = PortfolioQuoteWindow.quoted(quote, market: market, now: now), quoted.start <= quoted.end {
                     window = quoted
                     mark = quote.price
-                    let openingPrice = quote.price - quote.change
-                    if openingPrice.isFinite, openingPrice > 0 { baseline = openingPrice }
+                    if let price = PortfolioDecimal.fromDouble(quote.price),
+                       let change = PortfolioDecimal.fromDouble(quote.change) {
+                        let openingPrice = price - change
+                        if PortfolioDecimal.isFinite(openingPrice), openingPrice > .zero { baseline = openingPrice }
+                    }
                 } else if quote.changeBasis == .unknown, quote.sessionPhase == .regular,
                           quote.sourceTime > selected.start, quote.sourceTime <= selected.end {
                     let pricedThrough = min(quote.pricedThrough ?? quote.sourceTime, now)
@@ -187,10 +197,13 @@ extension PortfolioViewModel {
                 }
             }
 
-            var openingShares = fills.isEmpty ? (holding?.shares ?? 0) : 0
-            var shareChange = 0.0
-            var netCost = 0.0
-            var cashAdjustment = 0.0
+            let epsilon = PortfolioDecimal.parse("0.000001")!
+            var openingShares = fills.isEmpty
+                ? (holding.flatMap { PortfolioDecimal.fromDouble($0.shares) } ?? .zero)
+                : Decimal.zero
+            var shareChange = Decimal.zero
+            var netCost = Decimal.zero
+            var cashAdjustment = Decimal.zero
             var hasWindowTrade = false
             var hasUnpricedTrade = false
             // A selected closing quote stays frozen. During a live window, an
@@ -198,15 +211,18 @@ extension PortfolioViewModel {
             let frozen = quote.map { [.regularClose, .postmarketClose, .overnightClose].contains($0.sessionPhase) } ?? false
             let through = !frozen && window.start == selected.start ? max(window.end, selected.end) : window.end
             for trade in fills {
-                let direction = trade.kind == .buy ? 1.0 : -1.0
+                let direction = trade.kind == .buy ? Decimal(1) : Decimal(-1)
+                let preciseShares = trade.preciseShares
+                let preciseAmount = trade.preciseAmount
+                guard PortfolioDecimal.isFinite(preciseShares), PortfolioDecimal.isFinite(preciseAmount) else { continue }
                 if trade.date <= window.start {
-                    openingShares += direction * trade.shares
+                    openingShares += direction * preciseShares
                 } else {
-                    let cost = direction * trade.amount
+                    let cost = direction * preciseAmount
                     cashAdjustment += cost
                     if trade.date <= through {
                         hasWindowTrade = true
-                        shareChange += direction * trade.shares
+                        shareChange += direction * preciseShares
                         netCost += cost
                         hasUnpricedTrade = hasUnpricedTrade || trade.date > window.end
                     }
@@ -214,21 +230,26 @@ extension PortfolioViewModel {
             }
 
             let endingShares = openingShares + shareChange
-            let needsOpeningMark = abs(openingShares) > 0.000001
-            let needsEndingMark = abs(endingShares) > 0.000001
+            let needsOpeningMark = openingShares > epsilon || openingShares < -epsilon
+            let needsEndingMark = endingShares > epsilon || endingShares < -epsilon
             guard holding != nil || hasWindowTrade else { continue }
             let amount: Double?
-            let openingValue: Double
+            let openingValue: Decimal
             let fallbackPrice = (weekend == nil ? nil : stockQuote?.regularSessionPrice) ?? holding?.price ?? 0
-            let estimatedOpeningPrice = baseline ?? (fallbackPrice.isFinite && fallbackPrice > 0 ? fallbackPrice : 0)
+            let estimatedOpeningPrice = baseline ?? PortfolioDecimal.fromDouble(
+                fallbackPrice.isFinite && fallbackPrice > 0 ? fallbackPrice : 0
+            ) ?? .zero
+            let preciseMark = mark.flatMap(PortfolioDecimal.fromDouble)
             if weekend != nil, market != .us {
                 amount = 0
                 openingValue = openingShares * estimatedOpeningPrice
-            } else if openingShares >= -0.000001, endingShares >= -0.000001,
-               !needsOpeningMark || baseline != nil, !needsEndingMark || (mark != nil && !hasUnpricedTrade) {
-                openingValue = openingShares * (baseline ?? 0)
-                let endingValue = endingShares * (mark ?? 0)
-                let priceChange = weekend == nil ? (quote?.change ?? 0) : (mark ?? 0) - (baseline ?? 0)
+            } else if openingShares >= -epsilon, endingShares >= -epsilon,
+               !needsOpeningMark || baseline != nil, !needsEndingMark || (preciseMark != nil && !hasUnpricedTrade) {
+                openingValue = openingShares * (baseline ?? .zero)
+                let endingValue = endingShares * (preciseMark ?? .zero)
+                let priceChange = weekend == nil
+                    ? (quote.flatMap { PortfolioDecimal.fromDouble($0.change) } ?? .zero)
+                    : (preciseMark ?? .zero) - (baseline ?? .zero)
                 let value = hasWindowTrade ? endingValue - openingValue - netCost : openingShares * priceChange
                 amount = convertToUSD(value, currency: currency)
             } else {
@@ -249,7 +270,7 @@ extension PortfolioViewModel {
             case .hkd: .hongKong
             }
             guard let start = earliestStartByCurrency[trade.currency] ?? windows[market]?.start, trade.date > start else { continue }
-            let flow = trade.kind == .deposit ? trade.amount : -trade.amount
+            let flow = trade.kind == .deposit ? trade.preciseAmount : -trade.preciseAmount
             openingAssets -= convertToUSD(flow, currency: trade.currency) ?? 0
         }
         if hasData, confirmedUSDRate(for: currency, at: now) == nil { missingExchangeRate = true }

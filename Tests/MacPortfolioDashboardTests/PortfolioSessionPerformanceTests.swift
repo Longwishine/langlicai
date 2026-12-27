@@ -119,6 +119,49 @@ struct PortfolioSessionPerformanceTests {
         }
     }
 
+    @Test("窗口内高频买卖以流水精度汇总，不累积二进制浮点误差")
+    func preciseWindowTradeAccumulation() throws {
+        try withModel { model in
+            let now = Self.at("2026-11-24", "11:30")
+            model.quoteRefreshNow = { now }
+            let tradeDate = now.addingTimeInterval(-30)
+            let transactions = (0..<1_000).flatMap { index in
+                [
+                    PortfolioTransaction(sequence: Int64(index * 2 + 1), kind: .buy, date: tradeDate,
+                                         symbol: "AAPL", name: "Apple", shares: 1, price: 0.01, amount: 0.01),
+                    PortfolioTransaction(sequence: Int64(index * 2 + 2), kind: .sell, date: tradeDate,
+                                         symbol: "AAPL", name: "Apple", shares: 1, price: 0.02, amount: 0.02)
+                ]
+            }
+            try model.importLedgerCSV(transactions, mode: .replace)
+            model.quotes["AAPL"] = Quote(
+                symbol: "AAPL", name: "Apple", price: 0.02, change: 0.01, changePct: 100,
+                changeBasis: .previousClose, sector: nil, source: "test", sourceTime: now,
+                sessionPhase: .regular
+            )
+
+            let performance = model.sessionPerformance()
+            #expect(performance.hasData)
+            #expect(performance.rows.first { $0.code == "AAPL" }?.amount == 10)
+            #expect(performance.amount == 10)
+        }
+    }
+
+    @Test("收盘报价冻结窗口收益，之后成交只还原开盘资产")
+    func frozenCloseKeepsWindowAndCashAdjustment() throws {
+        try withModel { model in
+            let now = Self.at("2026-11-24", "18:00")
+            model.quoteRefreshNow = { now }
+            try fill(model, .buy, shares: 10, price: 90, at: Self.at("2026-11-23", "12:00"))
+            try fill(model, .buy, shares: 1, price: 110, at: Self.at("2026-11-24", "16:30"))
+            mark(model, price: 110, baseline: 100, at: Self.at("2026-11-24", "16:00"), phase: .regularClose)
+
+            let performance = model.sessionPerformance()
+            #expect(performance.rows.first { $0.code == "AAPL" }?.amount == 100)
+            #expect(performance.openingAssets == 2_100)
+        }
+    }
+
     @Test("切换至盘后基准时，旧仓重置到常规收盘，新仓从成交价起算")
     func postmarketBasis() throws {
         try withModel { model in
