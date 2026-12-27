@@ -56,6 +56,7 @@ struct FinanceNewsDesk: View {
     @State private var confirmingArchiveClear = false
     @State private var actionError: String?
     @State private var copiedShare = false
+    @State private var selectedSecurity: TrackedSecurity?
     private let archivePageSize = 30
 
     private var archive: FinanceFeedArchive { viewModel.financeFeedArchive }
@@ -140,6 +141,9 @@ struct FinanceNewsDesk: View {
             Text(actionError ?? "")
         }
         .popover(isPresented: $copiedShare) { ShareCopyConfirmationPopover() }
+        .sheet(item: $selectedSecurity) { item in
+            WatchlistSecurityDetail(item: item, viewModel: viewModel)
+        }
     }
 
     private var flashSignature: String {
@@ -310,7 +314,21 @@ struct FinanceNewsDesk: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(item.outlet).font(.caption.weight(.semibold)).foregroundStyle(.cyan)
                 if let symbol = item.symbol {
-                    Text(symbol).font(.caption.monospaced().weight(.medium))
+                    Button {
+                        let normalized = TradingMarket.normalizedSymbol(symbol)
+                        selectedSecurity = TrackedSecurity(
+                            symbol: normalized,
+                            name: viewModel.displayQuote(for: normalized)?.name ?? normalized,
+                            market: TradingMarket.inferred(from: normalized),
+                            instrumentKind: .stock
+                        )
+                    } label: {
+                        Text(symbol).font(.caption.monospaced().weight(.medium))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("查看 \(symbol) 标的走势")
+                    .accessibilityLabel("查看 \(symbol) 标的走势")
                 }
                 Spacer()
                 Text(item.publishedAt.formatted(.dateTime.month().day().hour().minute()))
