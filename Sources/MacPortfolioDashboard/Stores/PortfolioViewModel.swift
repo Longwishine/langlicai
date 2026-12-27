@@ -390,6 +390,7 @@ final class PortfolioViewModel {
     private static let inactiveAssetTrendStartKey = "assetTrend.inactiveStart.v1"
     private static let weekendReferenceQuotesKey = "weekendReferenceQuotes.v1"
     private static let manualPriceSource = "手动录入价格"
+    private static let initialPriceSource = "本地初始数据"
 
     init(
         snapshot: PortfolioSnapshot = .current,
@@ -524,7 +525,7 @@ final class PortfolioViewModel {
             self.trackedSecuritiesMarket = .us
         }
         self.quotes = Dictionary(uniqueKeysWithValues: snapshot.holdings.map {
-            ($0.code, Quote(symbol: $0.code, name: $0.name, price: $0.price, change: $0.priceChange, changePct: $0.priceChangePct, changeBasis: .previousClose, sector: $0.sector, source: "本地初始数据", sourceTime: Date()))
+            ($0.code, Quote(symbol: $0.code, name: $0.name, price: $0.price, change: $0.priceChange, changePct: $0.priceChangePct, changeBasis: .previousClose, sector: $0.sector, source: Self.initialPriceSource, sourceTime: Date()))
         })
         if quoteDataSourceMode == .automatic, USMarketHours.session(at: initialQuoteDate) == .overnight {
             for (symbol, sale) in lastSuccessfulOvernightQuotes {
@@ -614,6 +615,85 @@ final class PortfolioViewModel {
     var totalPnl: Double { totalAssets - totalCost }
     var totalPnlPct: Double { totalCost == 0 ? 0 : totalPnl / totalCost * 100 }
 
+    var overviewValuation: PortfolioOverviewValuation {
+        let now = quoteRefreshNow()
+        var result = PortfolioOverviewValuation(hasLedger: !cashBalances.isEmpty || !holdings.isEmpty)
+
+        for (source, balance) in cashBalances {
+            if let amount = accountDisplayValue(balance, from: source, at: now) { result.cash += amount }
+            else { result.missingExchangeRate = true }
+        }
+        for holding in holdings {
+            guard let quote = accountSpotQuote(for: holding.code, at: now) else {
+                result.missingQuoteCount += 1
+                continue
+            }
+            guard let value = accountDisplayValue(holding.shares * quote.price, from: holding.currency, at: now),
+                  let cost = accountDisplayValue(holding.costBasis, from: holding.currency, at: now) else {
+                result.missingExchangeRate = true
+                continue
+            }
+            result.marketValue += value
+            result.costBasis += cost
+            result.marketValuesBySymbol[holding.code] = value
+            result.includesManualPrice = result.includesManualPrice || quote.sessionPhase == .manual
+            result.includesHistoricalPrice = result.includesHistoricalPrice || quote.availability == .stale
+        }
+        return result
+    }
+
+    func holdingShareValuation(for holding: Holding, intraday: Bool, at date: Date) -> PortfolioHoldingShareValuation {
+        let quote = accountSpotQuote(for: holding.code, at: date)
+        let referencePrice: Double?
+        if intraday {
+            if let quote, quote.availability != .stale,
+               quote.changeBasis == .previousClose || quote.changeBasis == .regularClose {
+                let price = quote.price - quote.change
+                referencePrice = price.isFinite && price > 0 ? price : nil
+            } else {
+                referencePrice = nil
+            }
+        } else {
+            referencePrice = holding.cost.isFinite && holding.cost > 0 ? holding.cost : nil
+        }
+        let market = quote.flatMap { accountDisplayValue(holding.shares * $0.price, from: holding.currency, at: date) }
+        let basis = referencePrice.flatMap { accountDisplayValue(holding.shares * $0, from: holding.currency, at: date) }
+        let pnl = market.flatMap { value in basis.map { value - $0 } }
+        return PortfolioHoldingShareValuation(quote: quote, referencePrice: referencePrice, marketValue: market,
+                                              costBasis: basis, pnl: pnl?.isFinite == true ? pnl : nil)
+    }
+
+    func overviewValuationStatus(_ valuation: PortfolioOverviewValuation) -> String {
+        if !valuation.hasLedger { return "暂无账本" }
+        if valuation.missingQuoteCount > 0 { return "\(valuation.missingQuoteCount) 只持仓暂无现货报价" }
+        if valuation.missingExchangeRate { return "汇率待更新" }
+        if valuation.includesHistoricalPrice { return "含历史估值 · 报价陈旧" }
+        if valuation.includesManualPrice { return "含手动估值" }
+        return quoteValuationLabel ?? "现货估值 · 报价可能延迟"
+    }
+
+    private func overviewUSDRate(for currency: Currency, at time: Date) -> Double? {
+        if currency == .usd { return 1 }
+        let symbol = currency == .cny ? "USDCNY" : "USDHKD"
+        if let quote = validExchangeRateQuote(symbol, at: time) { return quote.price }
+        let key = currency == .cny ? "currentUsdCnyRate" : "currentUsdHkdRate"
+        let rate = preferences.double(forKey: key)
+        return rate.isFinite && rate > 0 ? rate : nil
+    }
+
+    private func accountDisplayValue(_ value: Double, from source: Currency, at time: Date) -> Double? {
+        if value == 0 || source == currency { return value.isFinite ? value : nil }
+        guard let from = overviewUSDRate(for: source, at: time), let to = overviewUSDRate(for: currency, at: time) else { return nil }
+        let converted = value / from * to
+        return converted.isFinite ? converted : nil
+    }
+
+    private func validExchangeRateQuote(_ symbol: String, at time: Date) -> Quote? {
+        guard let quote = quotes[symbol], quote.availability != .stale, quote.price.isFinite, quote.price > 0,
+              quote.sourceTime <= time.addingTimeInterval(300) else { return nil }
+        return quote
+    }
+
     func portfolioAssetSnapshot(at capturedAt: Date = Date()) throws -> Data {
         let positions = holdings.filter { $0.shares > 0 }
         let holdings = positions.map { holding -> PortfolioAssetSnapshot.Position in
@@ -646,9 +726,8 @@ final class PortfolioViewModel {
         }
         var oldestQuoteAt: Date?
         for holding in positions {
-            guard let quote = displayQuote(for: holding.code), quote.availability != .stale,
-                  quote.sessionPhase != .manual, quote.sourceTime <= time.addingTimeInterval(300),
-                  quote.price > 0, let price = PortfolioAssetSnapshot.decimal(quote.price),
+            guard let quote = accountSpotQuote(for: holding.code, at: time), quote.availability != .stale,
+                  quote.sessionPhase != .manual, let price = PortfolioAssetSnapshot.decimal(quote.price),
                   let shares = PortfolioAssetSnapshot.decimal(holding.shares) else { return nil }
             amounts[holding.currency, default: 0] += shares * price
             let quoteTime = quote.pricedThrough ?? quote.sourceTime
@@ -656,13 +735,19 @@ final class PortfolioViewModel {
         }
         var amountCNY = amounts[.cny] ?? 0
         var fxAt: Date?
-        for (currency, symbol) in [(Currency.usd, "USDCNY"), (.hkd, "HKDCNY")] {
-            guard let amount = amounts[currency], amount != 0 else { continue }
-            guard let quote = quotes[symbol], quote.availability != .stale, quote.price > 0,
-                  quote.sourceTime <= time.addingTimeInterval(300),
-                  let rate = PortfolioAssetSnapshot.decimal(quote.price) else { return nil }
-            amountCNY += amount * rate
-            fxAt = min(fxAt ?? quote.sourceTime, quote.sourceTime)
+        let amountUSD = amounts[.usd, default: 0]
+        let amountHKD = amounts[.hkd, default: 0]
+        if amountUSD != 0 || amountHKD != 0 {
+            guard let cnyQuote = validExchangeRateQuote("USDCNY", at: time),
+                  let usdCny = PortfolioAssetSnapshot.decimal(cnyQuote.price) else { return nil }
+            fxAt = cnyQuote.sourceTime
+            amountCNY += amountUSD * usdCny
+            if amountHKD != 0 {
+                guard let hkdQuote = validExchangeRateQuote("USDHKD", at: time),
+                      let usdHkd = PortfolioAssetSnapshot.decimal(hkdQuote.price) else { return nil }
+                fxAt = min(cnyQuote.sourceTime, hkdQuote.sourceTime)
+                amountCNY += amountHKD / usdHkd * usdCny
+            }
         }
         guard !amountCNY.isNaN else { return nil }
         return PortfolioAssetSnapshot.Reference(amountCNY: amountCNY, oldestQuoteAt: oldestQuoteAt, fxAt: fxAt)
@@ -800,6 +885,16 @@ final class PortfolioViewModel {
         let stock = quote(for: symbol)
         if stock?.source == Self.manualPriceSource { return stock }
         return weekendPerpQuote(for: symbol) ?? weekendReferenceQuote(for: symbol) ?? stock
+    }
+
+    private func accountSpotQuote(for symbol: String, at time: Date) -> Quote? {
+        let stock = quotes[symbol]
+        let quote = stock?.source == Self.manualPriceSource
+            ? stock
+            : weekendReferenceQuote(for: symbol, at: time) ?? stock
+        guard let quote, quote.source != Self.initialPriceSource, quote.sessionPhase != .weekendPerp,
+              quote.price.isFinite, quote.price > 0, quote.sourceTime <= time.addingTimeInterval(300) else { return nil }
+        return quote
     }
 
     private var performanceQuotes: [Quote] {

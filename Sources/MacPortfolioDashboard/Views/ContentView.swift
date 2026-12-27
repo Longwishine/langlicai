@@ -287,20 +287,21 @@ private struct SidebarAccountFooter: View {
 
     var body: some View {
         let performance = viewModel.sessionPerformance()
+        let valuation = viewModel.overviewValuation
+        let profit = valuation.isComplete ? viewModel.displayRawAmount(valuation.pnl) : "—"
+        let rate = valuation.pnlPercent.map { " \(viewModel.displayPercent($0))" } ?? ""
         VStack(alignment: .leading, spacing: 6) {
             Text("股市账户总资产")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(viewModel.displayAmount(viewModel.totalAssets))
+            Text(valuation.isComplete ? viewModel.displayRawAmount(valuation.total) : "—")
                 .font(.title2.monospacedDigit().weight(.bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
-            if let label = viewModel.quoteValuationLabel {
-                Text(label)
-                    .help(viewModel.quoteValuationDetail)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.cyan.opacity(0.78))
-            }
+            Text(viewModel.overviewValuationStatus(valuation))
+                .help(viewModel.quoteValuationDetail)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             Text(performance.hasData
                  ? "\(viewModel.displayAmount(performance.amount)) \(viewModel.displayPercent(performance.percent)) \(viewModel.todayPnlTitle)"
                  : "\(viewModel.todayPnlTitle) · 等待行情")
@@ -308,9 +309,9 @@ private struct SidebarAccountFooter: View {
                 .foregroundStyle(performance.hasData ? movementColor(performance.amount, scheme: viewModel.marketColorScheme) : .secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-            Text("\(viewModel.displayAmount(viewModel.totalPnl)) \(viewModel.displayPercent(viewModel.totalPnlPct)) 浮动盈亏")
+            Text("\(profit)\(rate) 浮动盈亏")
                 .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(movementColor(viewModel.totalPnl, scheme: viewModel.marketColorScheme))
+                .foregroundStyle(valuation.isComplete ? movementColor(valuation.pnl, scheme: viewModel.marketColorScheme) : .secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
@@ -446,16 +447,21 @@ private struct DetailDashboardView: View {
     }
 
     private var allocationSlices: [PieSlice] {
-        var slices = viewModel.holdingsByPositionSize.map { holding in
+        let valuation = viewModel.overviewValuation
+        guard valuation.isComplete else { return [] }
+        var slices = viewModel.holdingsByPositionSize.compactMap { holding -> PieSlice? in
+            guard let weight = valuation.positionWeight(for: holding.code) else { return nil }
             let title = viewModel.detailTitle(for: holding.code, fallbackName: holding.name)
             return PieSlice(
                 id: .security(holding.code),
                 label: title == holding.code ? title : "\(title) · \(holding.code)",
-                value: viewModel.weight(for: holding),
+                value: weight,
                 tint: portfolioTint(for: holding.code, sector: holding.sector)
             )
         }
-        slices.append(PieSlice(id: .cash, label: "现金", value: viewModel.cashWeight, tint: .gray))
+        if let cashWeight = valuation.cashWeight, cashWeight > 0 {
+            slices.append(PieSlice(id: .cash, label: "可用现金", value: cashWeight, tint: .gray))
+        }
         return slices
     }
 
@@ -6891,6 +6897,7 @@ private struct HeaderView: View {
 
     var body: some View {
         let performance = viewModel.sessionPerformance()
+        let valuation = viewModel.overviewValuation
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -6898,18 +6905,16 @@ private struct HeaderView: View {
                         .font(.subheadline)
                         .foregroundStyle(Color.primary.opacity(0.66))
 
-                    Text(viewModel.displayAmount(viewModel.totalAssets))
+                    Text(valuation.isComplete ? viewModel.displayRawAmount(valuation.total) : "—")
                         .font(.system(size: 36, weight: .bold, design: .rounded))
                         .foregroundStyle(.primary)
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
-                    if let label = viewModel.quoteValuationLabel {
-                        Text(label)
-                            .help(viewModel.quoteValuationDetail)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.cyan.opacity(0.78))
-                    }
+                    Text(viewModel.overviewValuationStatus(valuation))
+                        .help(viewModel.quoteValuationDetail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Spacer()
@@ -6926,47 +6931,32 @@ private struct HeaderView: View {
                 .frame(width: 132)
             }
 
-            HStack(spacing: 10) {
-                MetricPill(
-                    title: viewModel.todayPnlTitle,
-                    value: performance.hasData ? viewModel.displayAmount(performance.amount) : "等待行情",
-                    footnote: performance.hasData ? "\(viewModel.todayPnlBasisLabel) · \(viewModel.displayPercent(performance.percent))" : viewModel.todayPnlBasisLabel,
-                    tint: movementColor(performance.amount, scheme: viewModel.marketColorScheme),
-                    sharePayload: viewModel.portfolioReturnSharePayload(scope: .daily)
-                )
-
-                MetricPill(
-                    title: "浮动盈亏",
-                    value: viewModel.displayAmount(viewModel.totalPnl),
-                    footnote: viewModel.displayPercent(viewModel.totalPnlPct),
-                    tint: movementColor(viewModel.totalPnl, scheme: viewModel.marketColorScheme),
-                    sharePayload: viewModel.portfolioReturnSharePayload(scope: .total)
-                )
-
-                MetricPill(
-                    title: "持仓市值",
-                    value: viewModel.displayAmount(viewModel.totalMarketValue),
-                    footnote: "\(viewModel.displayRatio(viewModel.totalPositionWeight)) 仓位",
-                    tint: .purple
-                )
-
-                Button {
-                    isShowingCashBreakdown.toggle()
-                } label: {
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
                     MetricPill(
-                        title: viewModel.cash < 0 ? "融资余额" : "可用现金",
-                        value: viewModel.displayAmount(viewModel.cash),
-                        footnote: viewModel.cash < 0 ? "融资买入中" : "\(viewModel.displayRatio(viewModel.cashWeight)) 占比",
-                        tint: viewModel.cash < 0 ? movementColor(-1, scheme: viewModel.marketColorScheme) : .cyan
+                        title: viewModel.todayPnlTitle,
+                        value: performance.hasData ? viewModel.displayAmount(performance.amount) : "—",
+                        footnote: performance.hasData ? "\(viewModel.todayPnlBasisLabel) · \(viewModel.displayPercent(performance.percent))" : viewModel.todayPnlBasisLabel,
+                        tint: performance.hasData ? movementColor(performance.amount, scheme: viewModel.marketColorScheme) : .secondary,
+                        sharePayload: viewModel.portfolioReturnSharePayload(scope: .daily)
+                    )
+                    MetricPill(
+                        title: "浮动盈亏",
+                        value: valuation.isComplete ? viewModel.displayRawAmount(valuation.pnl) : "—",
+                        footnote: valuation.pnlPercent.map(viewModel.displayPercent) ?? "",
+                        tint: valuation.isComplete ? movementColor(valuation.pnl, scheme: viewModel.marketColorScheme) : .secondary,
+                        sharePayload: viewModel.portfolioReturnSharePayload(scope: .total)
                     )
                 }
-                .buttonStyle(.plain)
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .popover(isPresented: $isShowingCashBreakdown, arrowEdge: .top) {
-                    CashBalancesPopover(viewModel: viewModel)
+                HStack(spacing: 10) {
+                    MetricPill(
+                        title: "持仓市值",
+                        value: valuation.isComplete ? viewModel.displayRawAmount(valuation.marketValue) : "—",
+                        footnote: valuation.isComplete ? allocationFootnote(valuation.positionWeight) : "",
+                        tint: .purple
+                    )
+                    cashMetric(valuation)
                 }
-                .help("查看 USD、CNY、HKD 分币种可用现金")
-                .accessibilityLabel(viewModel.cash < 0 ? "融资余额，点击查看分币种余额" : "可用现金，点击查看分币种余额")
             }
 
             if viewModel.isWeekendPerpWindow {
@@ -6977,6 +6967,33 @@ private struct HeaderView: View {
         }
         .padding(18)
         .glassCard()
+    }
+
+    private func allocationFootnote(_ weight: Double?) -> String {
+        weight.map { "占比 \(viewModel.displayRatio($0))" } ?? ""
+    }
+
+    private func cashMetric(_ valuation: PortfolioOverviewValuation) -> some View {
+        let hasCashValue = !valuation.missingExchangeRate && valuation.cash.isFinite
+        let isMargin = hasCashValue && valuation.cash < 0
+        let title = isMargin ? "融资余额" : "可用现金"
+        return Button {
+            isShowingCashBreakdown.toggle()
+        } label: {
+            MetricPill(
+                title: title,
+                value: hasCashValue ? viewModel.displayRawAmount(valuation.cash) : "—",
+                footnote: isMargin ? "融资买入中" : valuation.isComplete ? allocationFootnote(valuation.cashWeight) : "",
+                tint: isMargin ? movementColor(-1, scheme: viewModel.marketColorScheme) : .cyan
+            )
+        }
+        .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .popover(isPresented: $isShowingCashBreakdown, arrowEdge: .top) {
+            CashBalancesPopover(viewModel: viewModel)
+        }
+        .help("查看 USD、CNY、HKD 分币种可用现金")
+        .accessibilityLabel("\(title)，点击查看分币种余额")
     }
 }
 

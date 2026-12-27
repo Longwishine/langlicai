@@ -29,7 +29,7 @@ import Testing
             #expect(daily.pnlAmountText == PortfolioStatusBarStyle.signedAmount(model.valueFromBaseCurrency(-20, to: currency), currency: currency))
             #expect(total.pnlAmountText == PortfolioStatusBarStyle.signedAmount(model.valueFromBaseCurrency(model.totalPnl, to: currency), currency: currency))
             #expect(daily.unrealizedReturnPct == model.todayPnlPct)
-            #expect(total.unrealizedReturnPct == model.totalPnlPct)
+            #expect(abs(total.unrealizedReturnPct - model.totalPnlPct) < 0.000001)
         }
         let reloaded = PortfolioViewModel(snapshot: model.snapshot, storageDirectory: f.directory, preferences: f.preferences)
         #expect(reloaded.shareCardsShowAmounts)
@@ -185,6 +185,8 @@ import Testing
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         let preferences = UserDefaults(suiteName: suite)!
         preferences.set(true, forKey: PortfolioViewModel.systemRecommendationsSeededKey)
+        preferences.set(7.0, forKey: "currentUsdCnyRate")
+        preferences.set(7.8, forKey: "currentUsdHkdRate")
         let snapshot = PortfolioSnapshot(cash: 1000, holdings: [], historyDates: [], priceHistory: [:], indices: [], etfExposures: [], usdCnyRate: 7, dataDate: "2026-11-20")
         return Fixture(model: PortfolioViewModel(snapshot: snapshot, storageDirectory: dir, preferences: preferences), directory: dir, suite: suite, preferences: preferences)
     }

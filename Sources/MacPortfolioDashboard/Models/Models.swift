@@ -365,6 +365,56 @@ struct PortfolioRealizedSaleGroup: Identifiable {
     }
 }
 
+struct PortfolioOverviewValuation {
+    let hasLedger: Bool
+    var cash: Double = 0
+    var marketValue: Double = 0
+    var costBasis: Double = 0
+    var marketValuesBySymbol: [String: Double] = [:]
+    var missingQuoteCount = 0
+    var missingExchangeRate = false
+    var includesManualPrice = false
+    var includesHistoricalPrice = false
+
+    var isComplete: Bool {
+        hasLedger && missingQuoteCount == 0 && !missingExchangeRate
+            && (marketValue + cash).isFinite && pnl.isFinite && (cash + costBasis).isFinite
+    }
+
+    var total: Double { marketValue + cash }
+    var pnl: Double { marketValue - costBasis }
+    var pnlPercent: Double? {
+        let basis = cash + costBasis
+        guard isComplete, basis > 0 else { return nil }
+        let percent = pnl / basis * 100
+        return percent.isFinite ? percent : nil
+    }
+
+    private var allocationBase: Double { max(0, cash) + marketValue }
+    var cashWeight: Double? { allocationBase > 0 ? max(0, cash) / allocationBase * 100 : nil }
+    var positionWeight: Double? { allocationBase > 0 ? marketValue / allocationBase * 100 : nil }
+
+    func positionWeight(for symbol: String) -> Double? {
+        guard isComplete, allocationBase > 0, let marketValue = marketValuesBySymbol[symbol] else { return nil }
+        return marketValue / allocationBase * 100
+    }
+}
+
+struct PortfolioHoldingShareValuation {
+    let quote: Quote?
+    let referencePrice: Double?
+    let marketValue: Double?
+    let costBasis: Double?
+    let pnl: Double?
+
+    var latestPrice: Double? { quote?.price }
+    var returnPercent: Double? {
+        guard let latestPrice, let referencePrice, referencePrice > 0 else { return nil }
+        let percent = (latestPrice - referencePrice) / referencePrice * 100
+        return percent.isFinite ? percent : nil
+    }
+}
+
 struct PortfolioRealizedPerformance: Equatable {
     var gainAmount: Double = 0
     var lossAmount: Double = 0

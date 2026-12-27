@@ -35,16 +35,29 @@ extension PortfolioViewModel {
     func portfolioReturnSharePayload(scope: PortfolioReturnShareScope, generatedAt: Date = Date()) -> HoldingProfitSharePayload? {
         let shareScope: PortfolioReturnShareScope = scope == .daily && isWeekendPerpWindow ? .weekend : scope
         guard let title = shareScope.filePrefix else { return nil }
-        let performance = shareScope.usesSessionPerformance ? sessionPerformance() : nil
-        if performance?.hasData == false { return nil }
-        let pnl = performance?.amount ?? totalPnl
+        let amount: Double
+        let percent: Double
+        let subtitle: String
+        if shareScope.usesSessionPerformance {
+            let performance = sessionPerformance()
+            guard performance.hasData, performance.openingAssets > 0, performance.percent.isFinite else { return nil }
+            amount = valueFromBaseCurrency(performance.amount, to: currency)
+            percent = performance.percent
+            subtitle = todayPnlBasisLabel
+        } else {
+            let valuation = overviewValuation
+            guard let unrealizedPercent = valuation.pnlPercent else { return nil }
+            amount = valuation.pnl
+            percent = unrealizedPercent
+            subtitle = "账户浮动盈亏"
+        }
         return HoldingProfitSharePayload(
             symbol: title, name: title,
-            unrealizedReturnPct: performance?.percent ?? totalPnlPct,
+            unrealizedReturnPct: percent,
             generatedAt: generatedAt, scope: shareScope,
-            subtitle: shareScope.usesSessionPerformance ? todayPnlBasisLabel : "账户浮动盈亏",
+            subtitle: subtitle,
             pnlAmountText: shareCardsShowAmounts
-                ? PortfolioStatusBarStyle.signedAmount(valueFromBaseCurrency(pnl, to: currency), currency: currency) : nil
+                ? PortfolioStatusBarStyle.signedAmount(amount, currency: currency) : nil
         )
     }
 }

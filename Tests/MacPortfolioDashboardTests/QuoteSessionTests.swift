@@ -667,6 +667,46 @@ struct AdvisorBubbleSegmentationTests {
     #expect(abs(model.usdCnyRate - 7.2345) < 0.000001)
 }
 
+@Test @MainActor func accountOverviewRequiresSpotQuotesAndKnownExchangeRates() throws {
+    let directory = temporaryStorageDirectory(prefix: "overview-valuation")
+    let preferences = temporaryPreferences(prefix: "overview-valuation")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let now = try #require(ISO8601DateFormatter().date(from: "2026-12-02T15:30:00Z"))
+    let snapshot = PortfolioSnapshot(cash: 0, holdings: [], historyDates: [], priceHistory: [:], indices: [],
+                                     etfExposures: [], usdCnyRate: 7, dataDate: "2026-12-02")
+    let ledger = [
+        PortfolioTransaction(sequence: 1, kind: .deposit, date: now, amount: 200, currency: .usd),
+        PortfolioTransaction(sequence: 2, kind: .buy, date: now, symbol: "TEST", shares: 1, price: 100, amount: 100)
+    ]
+    try #require(PortfolioLedgerStore(directoryURL: directory).save(ledger))
+    let model = PortfolioViewModel(snapshot: snapshot, storageDirectory: directory, preferences: preferences)
+    model.quoteRefreshNow = { now }
+    model.currency = .usd
+    #expect(!model.overviewValuation.isComplete)
+    #expect(model.overviewValuation.missingQuoteCount == 1)
+    #expect(model.portfolioReturnSharePayload(scope: .total) == nil)
+
+    model.quotes["TEST"] = Quote(symbol: "TEST", name: "Synthetic", price: 120, change: 10, changePct: 9.09,
+                                 changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now,
+                                 sessionPhase: .regular)
+    #expect(model.overviewValuation.isComplete)
+    #expect(model.overviewValuation.total == 220)
+    #expect(model.overviewValuation.pnlPercent == 10)
+
+    model.currency = .cny
+    #expect(!model.overviewValuation.isComplete)
+    #expect(model.overviewValuation.missingExchangeRate)
+    model.quotes["USDCNY"] = Quote(symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0, changePct: 0,
+                                   changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: now)
+    #expect(model.overviewValuation.isComplete)
+    #expect(model.overviewValuation.total == 1_540)
+    #expect(model.overviewValuation.pnl == 140)
+    let position = try #require(model.holdings.first)
+    let intraday = model.holdingShareValuation(for: position, intraday: true, at: now)
+    #expect(intraday.referencePrice == 110)
+    #expect(intraday.pnl == 70)
+}
+
 @Test @MainActor func holdingsSortByConvertedPositionSize() {
     let directory = temporaryStorageDirectory(prefix: "holding-position-order")
     let preferences = temporaryPreferences(prefix: "holding-position-order")
