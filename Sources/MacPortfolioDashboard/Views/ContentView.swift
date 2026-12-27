@@ -768,6 +768,7 @@ private struct GlobalDashboardView: View {
                 LazyVGrid(columns: globalIndexTileColumns, spacing: 12) {
                     ForEach(displayedQuotes) { quote in
                         GlobalIndexTile(quote: quote, colorScheme: viewModel.marketColorScheme,
+                                        paused: viewModel.isQuoteFetchingPaused,
                                         isFavorite: favoriteQuoteCodes.contains(quote.quoteCode),
                                         onToggleFavorite: { toggleFavorite(quote) })
                             .onTapGesture { openIndex(quote) }
@@ -1676,6 +1677,7 @@ private struct GlobalRegionWeatherToggleCapsule: View {
 private struct GlobalIndexTile: View {
     let quote: GlobalIndexQuote
     let colorScheme: MarketColorScheme
+    let paused: Bool
     var isFavorite = false
     var onToggleFavorite: () -> Void = {}
 
@@ -1702,6 +1704,15 @@ private struct GlobalIndexTile: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .padding(.trailing, 30)
+                Text("分时走势")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                IndexWatchlistSparkline(
+                    code: quote.quoteCode,
+                    color: globalMovementColor(quote, scheme: colorScheme),
+                    paused: paused,
+                    height: 52
+                )
             }
 
             Button(action: onToggleFavorite) {
@@ -9083,7 +9094,7 @@ private struct HoldingsCard: View {
 
     private func holdingDetails(_ holding: Holding, showsChartButton: Bool = false) -> some View {
         let quote = viewModel.displayQuote(for: holding.code)
-        return HoldingRow(
+        let row = HoldingRow(
             holding: holding, quote: quote,
             isWeekendReference: viewModel.isWeekendReferenceQuote(quote, for: holding.code),
             weekendRegularSnapshot: viewModel.weekendRegularSnapshot(for: holding.code),
@@ -9094,6 +9105,20 @@ private struct HoldingsCard: View {
             holdingDays: viewModel.holdingElapsedDays(for: holding.code),
             onShowChart: showsChartButton ? { selectedHolding = holding } : nil
         )
+        return VStack(alignment: .leading, spacing: 8) {
+            row
+            if showsChartButton {
+                Text("分时走势")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                WatchlistSparkline(
+                    symbol: holding.code,
+                    cost: holding.cost,
+                    paused: viewModel.isQuoteFetchingPaused,
+                    height: 56
+                )
+            }
+        }
     }
 
     private func compactRow(_ holding: Holding) -> some View {

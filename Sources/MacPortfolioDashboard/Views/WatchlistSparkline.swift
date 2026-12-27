@@ -4,10 +4,11 @@ struct WatchlistSparkline: View {
     let symbol: String
     let cost: Double?
     let paused: Bool
+    var height: CGFloat = 28
     @State private var prices: [Double] = []
 
     var body: some View {
-        MarketSparkline(prices: prices, reference: cost, color: .accentColor)
+        MarketSparkline(prices: prices, reference: cost, color: .accentColor, height: height)
             .task(id: paused ? nil : symbol) {
                 guard !paused else { return }
                 prices = []
@@ -25,6 +26,7 @@ struct MarketSparkline: View {
     let prices: [Double]
     let reference: Double?
     let color: Color
+    var height: CGFloat = 28
 
     var body: some View {
         Group {
@@ -55,7 +57,7 @@ struct MarketSparkline: View {
                 }
             }
         }
-        .frame(height: 28)
+        .frame(height: height)
         .accessibilityLabel(prices.isEmpty ? "暂无分时行情" : "最近常规交易分时走势")
     }
 }

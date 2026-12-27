@@ -5,12 +5,18 @@ struct IndexWatchlistSparkline: View {
     let code: String
     let color: Color
     let paused: Bool
+    var height: CGFloat = 28
     @State private var series: IndexMinuteHistoryService.Series?
     @State private var loadedCode: String?
 
     var body: some View {
         let visibleSeries = loadedCode == code ? series : nil
-        MarketSparkline(prices: visibleSeries?.points.map(\.price) ?? [], reference: visibleSeries?.previousClose, color: color)
+        MarketSparkline(
+            prices: visibleSeries?.points.map(\.price) ?? [],
+            reference: visibleSeries?.previousClose,
+            color: color,
+            height: height
+        )
             .task(id: paused ? nil : code) {
                 guard !paused else { return }
                 if loadedCode != code {
