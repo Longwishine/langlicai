@@ -11,7 +11,7 @@ struct TransactionInputFields: View {
     @Binding var note: String
     @Binding var currency: Currency
     var focusSymbolOnAppear = false
-    @FocusState private var symbolFocused = false
+    @FocusState private var symbolFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
