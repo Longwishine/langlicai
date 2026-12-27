@@ -2624,16 +2624,7 @@ private struct AdvisorLiveSearchControl: View {
                 .accessibilityHint("开启后，理财师 Bot 会按问题查询东方财富股吧、站内资讯和实时行情")
                 .help("让理财师 Bot 去逛逛股吧，顺手刷刷东方财富站内资讯和行情")
                 .onChange(of: isEnabled) { _, newValue in
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
-                        isTransitioning = true
-                    }
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(900))
-                        guard isEnabled == newValue else { return }
-                        withAnimation(.easeOut(duration: 0.24)) {
-                            isTransitioning = false
-                        }
-                    }
+                    animateTransition(to: newValue)
                 }
         }
         .padding(.horizontal, 10)
@@ -2647,6 +2638,19 @@ private struct AdvisorLiveSearchControl: View {
                 .stroke(isEnabled ? Color.green.opacity(0.24) : .white.opacity(0.085), lineWidth: 1)
         )
         .animation(.easeInOut(duration: 0.32), value: isEnabled)
+    }
+
+    private func animateTransition(to newValue: Bool) {
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
+            isTransitioning = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(900))
+            guard isEnabled == newValue else { return }
+            withAnimation(.easeOut(duration: 0.24)) {
+                isTransitioning = false
+            }
+        }
     }
 }
 
