@@ -38,6 +38,9 @@ struct HoldingProfitSharePayload {
     var pnlAmountText: String? = nil
     var unavailableReason: String? = nil
     var holdingDays: Int? = nil
+    var sessionLabel: String? = nil
+    var sessionIcon: MarketSessionIconKind? = nil
+    var prefersDarkAppearance = false
     var metricTitle: String {
         let title = scope == .holding && pnlAmountText != nil ? "未实现收益" : scope.metricTitle
         guard scope == .holding, let holdingDays else { return title }
@@ -117,23 +120,38 @@ enum HoldingProfitShareExporter {
 
 struct HoldingProfitShareCard: View {
     let payload: HoldingProfitSharePayload
-    private let ink = Color(red: 0.075, green: 0.11, blue: 0.27)
+    private var isDark: Bool { payload.prefersDarkAppearance }
+    private var ink: Color { isDark ? Color(red: 0.96, green: 0.96, blue: 0.94) : Color(red: 0.075, green: 0.11, blue: 0.27) }
+    private var muted: Color { isDark ? Color(red: 0.65, green: 0.65, blue: 0.68) : ink.opacity(0.55) }
+    private var warm: Color { isDark ? Color(red: 0.92, green: 0.72, blue: 0.55) : Color(red: 0.55, green: 0.38, blue: 0.22) }
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.87, green: 0.89, blue: 1), Color(red: 0.72, green: 0.77, blue: 0.98)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
+            if isDark {
+                LinearGradient(
+                    colors: [Color(red: 0.05, green: 0.055, blue: 0.065), Color(red: 0.10, green: 0.105, blue: 0.12)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+                Circle()
+                    .fill(warm.opacity(0.12))
+                    .frame(width: 760, height: 760)
+                    .blur(radius: 100)
+                    .offset(x: -350, y: 430)
+            } else {
+                LinearGradient(
+                    colors: [Color(red: 0.87, green: 0.89, blue: 1), Color(red: 0.72, green: 0.77, blue: 0.98)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+                Circle()
+                    .fill(.white.opacity(0.12))
+                    .frame(width: 750, height: 750)
+                    .blur(radius: 70)
+                    .offset(x: -380, y: 470)
+            }
             Circle()
-                .stroke(.white.opacity(0.25), lineWidth: 1)
+                .stroke(warm.opacity(isDark ? 0.20 : 0.25), lineWidth: 1)
                 .frame(width: 840, height: 840)
                 .offset(x: 310, y: -330)
-            Circle()
-                .fill(.white.opacity(0.12))
-                .frame(width: 750, height: 750)
-                .blur(radius: 70)
-                .offset(x: -380, y: 470)
 
             VStack(spacing: 0) {
                 HStack(spacing: 14) {
@@ -145,6 +163,18 @@ struct HoldingProfitShareCard: View {
                         Text(payload.symbol).font(.system(size: 24, weight: .medium, design: .monospaced))
                             .padding(.horizontal, 22).padding(.vertical, 12)
                             .background(ink.opacity(0.055), in: Capsule())
+                    }
+                    if let sessionLabel = payload.sessionLabel {
+                        HStack(spacing: 9) {
+                            if let sessionIcon = payload.sessionIcon {
+                                MarketSessionGlyph(kind: sessionIcon, size: 20)
+                            }
+                            Text(sessionLabel)
+                                .font(.system(size: 22, weight: .semibold))
+                        }
+                        .foregroundStyle(ink)
+                        .padding(.horizontal, 18).padding(.vertical, 10)
+                        .background(ink.opacity(isDark ? 0.10 : 0.07), in: Capsule())
                     }
                 }
                 .padding(.horizontal, 68)
@@ -160,17 +190,19 @@ struct HoldingProfitShareCard: View {
                 Text(payload.subtitle ?? payload.symbol)
                     .font(.system(size: 26, weight: .medium, design: .monospaced))
                     .tracking(4)
-                    .foregroundStyle(ink.opacity(0.55))
+                    .foregroundStyle(muted)
                     .padding(.top, 6)
 
                 companyLogo
                     .frame(width: 310, height: 310)
+                    .padding(24)
+                    .background(isDark ? Color.white : .clear, in: Circle())
                     .padding(64)
                     .padding(.top, 78)
 
                 Text(payload.metricTitle)
                     .font(.system(size: 32, weight: .medium))
-                    .foregroundStyle(ink.opacity(0.57))
+                    .foregroundStyle(muted)
                     .padding(.top, 110)
                 returnTypography
                     .lineLimit(1)
@@ -192,7 +224,7 @@ struct HoldingProfitShareCard: View {
                         priceDetail(title: "成本", value: cost)
                         Text("/")
                             .font(.system(size: 24, weight: .light))
-                            .foregroundStyle(ink.opacity(0.22))
+                        .foregroundStyle(muted.opacity(0.45))
                         priceDetail(title: "现价", value: price)
                     }
                     .padding(.top, 54)
@@ -206,7 +238,7 @@ struct HoldingProfitShareCard: View {
                     Spacer()
                     if payload.scope.usesSessionPerformance { brandSignature.foregroundStyle(ink) }
                 }
-                .foregroundStyle(ink.opacity(0.52))
+                .foregroundStyle(muted)
                 .padding(.horizontal, 68)
                 .padding(.bottom, 64)
             }
@@ -214,7 +246,7 @@ struct HoldingProfitShareCard: View {
         .foregroundStyle(ink)
         .frame(width: HoldingProfitShareExporter.canvasWidth, height: HoldingProfitShareExporter.canvasHeight(for: payload))
         .clipped()
-        .environment(\.colorScheme, .light)
+        .environment(\.colorScheme, isDark ? .dark : .light)
     }
 
     private var brandSignature: some View {
@@ -242,9 +274,9 @@ struct HoldingProfitShareCard: View {
 
     private func priceDetail(title: String, value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(title).font(.system(size: 23, weight: .regular)).foregroundStyle(ink.opacity(0.53))
+            Text(title).font(.system(size: 23, weight: .regular)).foregroundStyle(muted)
             Text(value).font(.system(size: 32, weight: .medium, design: .rounded).monospacedDigit())
-                .foregroundStyle(ink.opacity(0.78))
+                .foregroundStyle(ink.opacity(0.86))
                 .lineLimit(1).minimumScaleFactor(0.55)
         }
     }
@@ -277,6 +309,7 @@ struct HoldingProfitShareCard: View {
 
 struct HoldingProfitShareButton: View {
     let payload: HoldingProfitSharePayload
+    @Environment(\.colorScheme) private var colorScheme
     var tint: Color = .cyan
     var usesTintedBackground = false
     @State private var isExporting = false
@@ -292,12 +325,16 @@ struct HoldingProfitShareButton: View {
                 await Task.yield()
                 defer { isExporting = false }
                 do {
+                    var exportPayload = payload
+                    exportPayload.prefersDarkAppearance = colorScheme == .dark
                     let data = try HoldingProfitShareExporter.pngData(for: HoldingProfitSharePayload(
-                        symbol: payload.symbol, name: payload.name,
-                        unrealizedReturnPct: payload.unrealizedReturnPct, generatedAt: Date(),
-                        costText: payload.costText, currentPriceText: payload.currentPriceText,
-                        scope: payload.scope, subtitle: payload.subtitle, pnlAmountText: payload.pnlAmountText,
-                        unavailableReason: payload.unavailableReason, holdingDays: payload.holdingDays
+                        symbol: exportPayload.symbol, name: exportPayload.name,
+                        unrealizedReturnPct: exportPayload.unrealizedReturnPct, generatedAt: Date(),
+                        costText: exportPayload.costText, currentPriceText: exportPayload.currentPriceText,
+                        scope: exportPayload.scope, subtitle: exportPayload.subtitle, pnlAmountText: exportPayload.pnlAmountText,
+                        unavailableReason: exportPayload.unavailableReason, holdingDays: exportPayload.holdingDays,
+                        sessionLabel: exportPayload.sessionLabel, sessionIcon: exportPayload.sessionIcon,
+                        prefersDarkAppearance: exportPayload.prefersDarkAppearance
                     ))
                     try ShareClipboard.copyPNG(data)
                     hasCopied = true

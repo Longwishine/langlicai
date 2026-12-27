@@ -13817,6 +13817,12 @@ private struct HoldingRow: View {
             return quote?.availability == .stale || quote?.changeBasis == .unknown ? nil : displayValues.dailyChangePct
         }()
         let changeText = changePct.map(percent) ?? "—"
+        let shareSession = MarketSessionPresentation.forQuote(
+            market: holding.market,
+            phase: measurement.phase,
+            isWeekendReference: isWeekendReference,
+            at: Date()
+        )
 
         VStack(spacing: 10) {
             HStack(alignment: .top) {
@@ -13891,7 +13897,9 @@ private struct HoldingRow: View {
                         costText: unitCost,
                         currentPriceText: priceAmount(holding.price),
                         pnlAmountText: showShareAmounts ? PortfolioStatusBarStyle.signedAmount(holding.pnl, currency: holding.currency) : nil,
-                        holdingDays: holdingDays
+                        holdingDays: holdingDays,
+                        sessionLabel: shareSession?.title,
+                        sessionIcon: shareSession?.icon
                     ) : nil
                 )
             }

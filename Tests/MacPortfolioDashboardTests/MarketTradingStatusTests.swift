@@ -39,6 +39,19 @@ struct MarketTradingStatusTests {
         #expect(MarketSessionPresentation.current(market: .us, phase: .overnight, at: sundayOvernight).title == "夜盘")
     }
 
+    @Test("持仓分享卡片按美股报价时段附加 session 标识")
+    func holdingShareSessionPresentationFollowsQuotePhase() {
+        let weekday = date(2026, 6, 15, 10, 0, "America/New_York")
+        #expect(MarketSessionPresentation.forQuote(market: .us, phase: .overnight, isWeekendReference: false, at: weekday)?.title == "夜盘")
+        #expect(MarketSessionPresentation.forQuote(market: .us, phase: .premarket, isWeekendReference: false, at: weekday)?.icon == .premarket)
+        #expect(MarketSessionPresentation.forQuote(market: .us, phase: .postmarket, isWeekendReference: false, at: weekday)?.title == "盘后")
+        #expect(MarketSessionPresentation.forQuote(market: .hk, phase: .regular, isWeekendReference: false, at: weekday) == nil)
+
+        let saturday = date(2026, 6, 13, 12, 0, "America/New_York")
+        #expect(MarketSessionPresentation.forQuote(market: .us, phase: .weekendPerp, isWeekendReference: false, at: saturday)?.title == "周末")
+        #expect(MarketSessionPresentation.forQuote(market: .us, phase: .weekendReference, isWeekendReference: true, at: saturday)?.title == "盘后")
+    }
+
     @Test("周末永续从周五盘后收盘持续至周一交易日夜盘开盘，并跨越夏令时")
     func weekendPerpWindow() {
         let fridayClose = date(2026, 3, 6, 20, 0, "America/New_York")

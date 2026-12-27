@@ -26,6 +26,27 @@ struct MarketSessionPresentation: Equatable {
         return Self(title: title, icon: icon)
     }
 
+    static func forQuote(
+        market: TradingMarket,
+        phase: QuoteChangeMeasurementPhase,
+        isWeekendReference: Bool,
+        at date: Date
+    ) -> Self? {
+        guard market == .us else { return nil }
+        switch phase {
+        case .overnight: return Self(title: "夜盘", icon: .overnight)
+        case .premarket: return Self(title: "盘前", icon: .premarket)
+        case .postmarket: return Self(title: "盘后", icon: .postmarket)
+        case .weekendPerp:
+            return Self(title: isRealUSWeekend(date) ? "周末" : "休市", icon: .weekend)
+        case .weekendReference:
+            return Self(title: "盘后", icon: .postmarket)
+        case .regular, .manual, .unknown:
+            guard isWeekendReference else { return nil }
+            return Self(title: "盘后", icon: .postmarket)
+        }
+    }
+
     private static func isRealUSWeekend(_ date: Date) -> Bool {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = USMarketCalendar.timeZone
