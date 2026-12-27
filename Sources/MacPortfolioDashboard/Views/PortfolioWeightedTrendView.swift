@@ -49,6 +49,7 @@ struct PortfolioWeightedTrendView: View {
     }
 
     var body: some View {
+        let chartRows = displayedRows
         let request = Request(
             projection: projection,
             period: period,
@@ -70,7 +71,7 @@ struct PortfolioWeightedTrendView: View {
                 AdvisorContentSnapshotShareButton(
                     payload: AdvisorContentSnapshotPayload(
                         kind: .assetTrend(
-                            candles: displayedRows,
+                            candles: chartRows,
                             interval: period,
                             chartStyle: period.usesCalendarWindow ? .candle : .line,
                             subtitle: period.title,
@@ -85,11 +86,11 @@ struct PortfolioWeightedTrendView: View {
                 .disabled(rows.isEmpty || projection == nil)
             }
 
-            if rows.isEmpty || displayedRows.isEmpty {
+            if rows.isEmpty || chartRows.isEmpty {
                 emptyState
             } else {
-                summary
-                trendChart(displayedRows)
+                summary(chartRows)
+                trendChart(chartRows)
             }
 
             Picker("组合走势图周期", selection: $period) {
@@ -121,7 +122,7 @@ struct PortfolioWeightedTrendView: View {
                 Text("暂无该周期的组合走势")
             }
 
-            if hasPositions && !viewModel.isQuoteFetchingPaused && !loading {
+            if hasPositions && projection != nil && !viewModel.isQuoteFetchingPaused && !loading {
                 Button("重试") { retryToken += 1 }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -132,17 +133,16 @@ struct PortfolioWeightedTrendView: View {
         .frame(maxWidth: .infinity, minHeight: 145)
     }
 
-    private var summary: some View {
-        let values = displayedRows
+    private func summary(_ values: [AssetTrendCandle]) -> some View {
         let focusIndex = min(max(0, selectedIndex ?? (values.count - 1)), values.count - 1)
         let focus = values[focusIndex]
         let firstValue = values[0].close
         let amount = focus.close - firstValue
-        let rate = firstValue == 0 ? nil : amount / abs(firstValue) * 100
+        let rate = firstValue > 0 ? amount / firstValue * 100 : nil
 
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(viewModel.displayAmount(focus.close))
+                Text(viewModel.displayRawAmount(focus.close))
                     .font(.title2.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.primary)
                     .contentTransition(.numericText())
@@ -157,7 +157,7 @@ struct PortfolioWeightedTrendView: View {
             HStack(spacing: 6) {
                 Text("区间变化")
                     .foregroundStyle(.secondary)
-                Text(viewModel.displayAmount(amount))
+                Text(PortfolioStatusBarStyle.signedAmount(amount, currency: viewModel.currency))
                     .foregroundStyle(movement(amount))
                 if let rate {
                     Text(viewModel.displayPercent(rate))
@@ -165,7 +165,7 @@ struct PortfolioWeightedTrendView: View {
                 }
                 Spacer()
                 if let cost = projection?.costBasis {
-                    Text("成本 \(viewModel.displayAmount(cost))")
+                    Text("成本 \(viewModel.displayRawAmount(cost))")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -276,7 +276,11 @@ struct PortfolioWeightedTrendView: View {
 
     private func axisText(_ date: Date) -> String {
         if period.usesCalendarWindow {
-            return date.formatted(.dateTime.month().day())
+            var formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "zh_CN")
+            formatter.timeZone = MarketTradingStatus.timeZone(for: projection?.input.primaryMarket ?? .us)
+            formatter.dateFormat = "MM-dd"
+            return formatter.string(from: date)
         }
         var formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
@@ -304,21 +308,26 @@ struct PortfolioWeightedTrendView: View {
             loading = false
             return
         }
-        rows = []
-        selectedIndex = nil
         unavailable = false
-        loading = true
+        loading = rows.isEmpty
         defer { if !Task.isCancelled { loading = false } }
         while !Task.isCancelled {
             do {
                 let updates = try await PortfolioWeightedHistory.fetch(projection.input, period: selection)
                 guard !Task.isCancelled else { return }
+                let selectedDate = selectedIndex.flatMap { rows.indices.contains($0) ? rows[$0].start : nil }
                 rows = updates
+                if let selectedDate, !updates.isEmpty {
+                    selectedIndex = updates.indices.min(by: {
+                        abs(updates[$0].start.timeIntervalSince(selectedDate)) < abs(updates[$1].start.timeIntervalSince(selectedDate))
+                    })
+                } else if updates.isEmpty {
+                    selectedIndex = nil
+                }
                 unavailable = updates.isEmpty
             } catch {
                 guard !Task.isCancelled else { return }
-                rows = []
-                unavailable = true
+                unavailable = rows.isEmpty
             }
             loading = false
             do { try await Task.sleep(for: .seconds(selection.usesCalendarWindow ? 180 : 60)) }
