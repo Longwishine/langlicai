@@ -656,8 +656,10 @@ final class PortfolioViewModel {
         } else {
             referencePrice = holding.cost.isFinite && holding.cost > 0 ? holding.cost : nil
         }
-        let market = quote.flatMap { accountDisplayValue(holding.shares * $0.price, from: holding.currency, at: date) }
-        let basis = referencePrice.flatMap { accountDisplayValue(holding.shares * $0, from: holding.currency, at: date) }
+        // Share cards label prices and P&L in the security's native currency.
+        // The collage summary performs its own verified conversion to display currency.
+        let market = quote.map { holding.shares * $0.price }
+        let basis = referencePrice.map { holding.shares * $0 }
         let pnl = market.flatMap { value in basis.map { value - $0 } }
         return PortfolioHoldingShareValuation(quote: quote, referencePrice: referencePrice, marketValue: market,
                                               costBasis: basis, pnl: pnl?.isFinite == true ? pnl : nil)

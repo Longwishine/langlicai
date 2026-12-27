@@ -40,13 +40,21 @@ extension PortfolioViewModel {
             let basis = valuation.costBasis.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             let rate = valuation.returnPercent.flatMap { $0.isFinite ? $0 : nil }
             let hasReturn = hasPrice && pnl != nil && basis != nil && rate != nil
+            let convertedSummary = if hasReturn, let pnl, let basis {
+                (accountDisplayValue(pnl, from: holding.currency, at: generatedAt),
+                 accountDisplayValue(basis, from: holding.currency, at: generatedAt))
+            } else { (nil, nil) }
             if hasReturn, let pnl, let basis {
-                knownPnl += pnl
-                knownBasis += basis
                 if pnl > 0.000_001 { profitable += 1 }
                 else if pnl < -0.000_001 { losing += 1 }
                 else { flat += 1 }
             } else {
+                missingCount += 1
+            }
+            if hasReturn, let summaryPnl = convertedSummary.0, let summaryBasis = convertedSummary.1 {
+                knownPnl += summaryPnl
+                knownBasis += summaryBasis
+            } else if hasReturn {
                 missingCount += 1
             }
             let missing = !hasPrice ? "等待现货行情" : (!hasReturn ? (intraday ? "参考价待更新" : "成本待补充") : nil)
