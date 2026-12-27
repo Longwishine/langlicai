@@ -19,7 +19,8 @@ struct QuoteRefreshConsistencyTests {
         }
         model.quoteRefreshExtendedFetcher = { _, _ in [] }
         model.quoteRefreshExchangeRateFetcher = { _ in
-            [Self.quote(symbol: "USDCNY", price: 10, source: "腾讯行情", instrumentKind: .exchangeRate)]
+            [Self.quote(symbol: "USDCNY", price: 10, source: "腾讯行情", instrumentKind: .exchangeRate),
+             Self.quote(symbol: "USDHKD", price: 7.8, source: "腾讯行情", instrumentKind: .exchangeRate)]
         }
         await model.fetchLatestQuotes()
         #expect(abs(model.totalAssets - 190) < 0.000001)
@@ -107,7 +108,8 @@ struct QuoteRefreshConsistencyTests {
             let request = await requestCounter.fxRequest()
             if request == 1 { await firstFX.arriveAndWait() }
             else { await secondFX.arriveAndWait() }
-            return [Self.quote(symbol: "USDCNY", price: request == 1 ? 8 : 10, source: "腾讯行情", instrumentKind: .exchangeRate)]
+            return [Self.quote(symbol: "USDCNY", price: request == 1 ? 8 : 10, source: "腾讯行情", instrumentKind: .exchangeRate),
+                    Self.quote(symbol: "USDHKD", price: request == 1 ? 7.7 : 7.8, source: "腾讯行情", instrumentKind: .exchangeRate)]
         }
 
         let firstTask = Task { await model.fetchLatestQuotes() }

@@ -65,6 +65,9 @@ struct PortfolioSessionPerformanceTests {
             model.quotes["USDHKD"] = Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0,
                                            changePct: 0, changeBasis: .unknown, sector: nil,
                                            source: "腾讯外汇", sourceTime: now)
+            model.quotes["USDCNY"] = Quote(symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0,
+                                           changePct: 0, changeBasis: .unknown, sector: nil,
+                                           source: "腾讯外汇", sourceTime: now)
             let ready = model.sessionPerformance()
             #expect(ready.hasData && !ready.missingExchangeRate)
             #expect(ready.amount == 20)
@@ -198,6 +201,7 @@ struct PortfolioSessionPerformanceTests {
         let preferences = try #require(UserDefaults(suiteName: suite))
         preferences.set(true, forKey: PortfolioViewModel.systemRecommendationsSeededKey)
         preferences.set(7.0, forKey: "currentUsdCnyRate")
+        preferences.set(7.8, forKey: "currentUsdHkdRate")
         let portfolio = PortfolioSnapshot(
             cash: 2_000, holdings: [], historyDates: [], priceHistory: [:], indices: [], etfExposures: [], usdCnyRate: 7, dataDate: "2026-11-20"
         )

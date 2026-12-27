@@ -813,6 +813,8 @@ struct MarketIndexSelectionOption: Identifiable, Hashable {
         .init(quoteCode: "gzMXX", name: "墨西哥BOLSA", symbol: "MXX", region: "美洲", country: "墨西哥", legacySymbol: nil),
         .init(quoteCode: "gzPSI20", name: "葡萄牙PSI", symbol: "PSI20", region: "欧洲", country: "葡萄牙", legacySymbol: nil)
     ]
+
+    static let weatherSelectable: [MarketIndexSelectionOption] = all.filter { $0.quoteCode != "ftXIN9" }
 }
 
 struct MarketIndexDisplayItem: Identifiable, Hashable {

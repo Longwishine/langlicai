@@ -109,6 +109,8 @@ struct WeekendPerpRefreshTests {
         model.quoteRefreshPerpFetcher = { _ in ["AAPL": Self.mark("AAPL", 111, at: weekend)] }
         model.quoteRefreshExchangeRateFetcher = { _ in [
             Quote(symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0, changePct: 0,
+                  changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: weekend),
+            Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0, changePct: 0,
                   changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: weekend)
         ] }
         await model.fetchLatestQuotes()

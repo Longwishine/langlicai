@@ -17,7 +17,7 @@ struct RealizedReturnShareSnapshot {
         countUnit: String,
         viewModel: PortfolioViewModel
     ) -> Self? {
-        guard performance.calculatedSaleCount > 0 else { return nil }
+        guard performance.calculatedSaleCount > 0, performance.unavailableCount == 0 else { return nil }
         var metrics = [
             Metric(title: "胜率", value: (performance.winRate ?? 0).formatted(.percent.precision(.fractionLength(2)))),
             Metric(title: "盈利\(countUnit)数", value: performance.profitableCount.formatted()),

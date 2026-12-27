@@ -245,6 +245,7 @@ final class PortfolioViewModel {
     var lastGlobalIndexRefreshTime: Date?
     var isGlobalIndexFetching = false
     var selectedMarketIndexCodes: Set<String>
+    var selectedMarketWeatherIndexCodes: Set<String>
     var isNewsHoldingsFilterEnabled = false
     var tokenQuoteLookupMessages: [String: String] = [:]
     var fetchingTokenQuoteSymbols: Set<String> = []
@@ -379,6 +380,8 @@ final class PortfolioViewModel {
     private static let globalIndexCacheKey = "global.index.quotes.cache.v1"
     private static let globalIndexCacheDateKey = "global.index.quotes.cacheDate.v1"
     private static let selectedMarketIndexCodesKey = "market.index.selectedQuoteCodes.v1"
+    private static let selectedMarketWeatherIndexCodesKey = "market.weather.selectedQuoteCodes.v1"
+    private static let currentFXPairSourceTimeKey = "currentFXPairSourceTime.v1"
     private static let customNewsFilterKeywordsKey = "customNewsFilterKeywords.v1"
     private static let suppressedNewsFilterKeywordsKey = "suppressedNewsFilterKeywords.v1"
     private static let trackedSecuritiesKey = "trackedSecurities.v1"
@@ -425,6 +428,12 @@ final class PortfolioViewModel {
             self.selectedMarketIndexCodes = Set(storedMarketIndexCodes).intersection(validMarketIndexCodes)
         } else {
             self.selectedMarketIndexCodes = MarketIndexSelectionOption.defaultSelection
+        }
+        if let storedMarketWeatherIndexCodes = preferences.stringArray(forKey: Self.selectedMarketWeatherIndexCodesKey) {
+            let validWeatherCodes = Set(MarketIndexSelectionOption.weatherSelectable.map(\.id))
+            self.selectedMarketWeatherIndexCodes = Set(storedMarketWeatherIndexCodes).intersection(validWeatherCodes)
+        } else {
+            self.selectedMarketWeatherIndexCodes = MarketIndexSelectionOption.defaultSelection
         }
         self.trackedSecurities = initialTrackedSecurities
         self.trackedSecurityOrder = preferences.stringArray(forKey: Self.trackedSecurityOrderKey) ?? []
@@ -701,11 +710,40 @@ final class PortfolioViewModel {
 
     func confirmedUSDRate(for currency: Currency, at time: Date) -> Double? {
         if currency == .usd { return 1 }
-        let symbol = currency == .cny ? "USDCNY" : "USDHKD"
-        if let quote = validExchangeRateQuote(symbol, at: time) { return quote.price }
-        let key = currency == .cny ? "currentUsdCnyRate" : "currentUsdHkdRate"
-        let rate = preferences.double(forKey: key)
-        return rate.isFinite && rate > 0 ? rate : nil
+        guard let pair = confirmedExchangeRatePair(at: time) else { return nil }
+        return currency == .cny ? pair.usdCny : pair.usdHkd
+    }
+
+    private func confirmedExchangeRatePair(at time: Date) -> (usdCny: Double, usdHkd: Double)? {
+        if let cny = validExchangeRateQuote("USDCNY", at: time),
+           let hkd = validExchangeRateQuote("USDHKD", at: time) {
+            return (cny.price, hkd.price)
+        }
+        guard preferences.object(forKey: "currentUsdCnyRate") != nil,
+              preferences.object(forKey: "currentUsdHkdRate") != nil,
+              let sourceTime = preferences.object(forKey: Self.currentFXPairSourceTimeKey) as? Date,
+              sourceTime > .distantPast,
+              sourceTime <= time.addingTimeInterval(120) else { return nil }
+        let cny = preferences.double(forKey: "currentUsdCnyRate")
+        let hkd = preferences.double(forKey: "currentUsdHkdRate")
+        guard cny.isFinite, cny > 0, hkd.isFinite, hkd > 0 else { return nil }
+        return (cny, hkd)
+    }
+
+    private func confirmedExchangeRatePairSourceTime(at time: Date) -> Date? {
+        if let cny = validExchangeRateQuote("USDCNY", at: time),
+           let hkd = validExchangeRateQuote("USDHKD", at: time) {
+            return min(cny.sourceTime, hkd.sourceTime)
+        }
+        return preferences.object(forKey: Self.currentFXPairSourceTimeKey) as? Date
+    }
+
+    private func hasFreshExchangeRates(for currencies: Set<Currency>, at time: Date) -> Bool {
+        guard currencies.contains(where: { $0 != .usd }) else { return true }
+        guard confirmedExchangeRatePair(at: time) != nil,
+              let sourceTime = confirmedExchangeRatePairSourceTime(at: time) else { return false }
+        let age = time.timeIntervalSince(sourceTime)
+        return age.isFinite && age >= 0 && age <= 7 * 24 * 60 * 60
     }
 
     func accountDisplayValue(_ value: Double, from source: Currency, at time: Date) -> Double? {
@@ -800,10 +838,15 @@ final class PortfolioViewModel {
             source = realizedSalesByCurrency
         }
         var result = PortfolioRealizedPerformance()
+        let now = quoteRefreshNow()
         for currency in Currency.allCases {
             guard let sales = source[currency] else { continue }
-            result.gainAmount += valueInBaseCurrency(sales.gainAmount, currency: currency)
-            result.lossAmount += valueInBaseCurrency(sales.lossAmount, currency: currency)
+            guard let rate = confirmedUSDRate(for: currency, at: now) else {
+                result.unavailableCount += sales.saleCount
+                continue
+            }
+            result.gainAmount += sales.gainAmount / rate
+            result.lossAmount += sales.lossAmount / rate
             result.profitableCount += sales.profitableCount
             result.losingCount += sales.losingCount
             result.flatCount += sales.flatCount
@@ -2031,29 +2074,48 @@ final class PortfolioViewModel {
                 try await quoteService.fetchExchangeRates(symbols: symbols)
             }
         }
-        guard !rateQuotes.isEmpty else {
+        let bySymbol = Self.validExchangeRateQuotes(rateQuotes, at: quoteRefreshNow())
+        guard let cny = bySymbol["USDCNY"], let hkd = bySymbol["USDHKD"],
+              min(cny.sourceTime, hkd.sourceTime) >=
+                (preferences.object(forKey: Self.currentFXPairSourceTimeKey) as? Date ?? .distantPast) else {
             throw URLError(.cannotParseResponse)
         }
         return rateQuotes
     }
 
-    private func applyExchangeRates(_ rateQuotes: [Quote]) {
+    private static func validExchangeRateQuotes(_ rateQuotes: [Quote], at time: Date) -> [String: Quote] {
+        var result: [String: Quote] = [:]
         for quote in rateQuotes {
-            guard quote.price.isFinite, quote.price > 0 else { continue }
-            switch quote.symbol {
-            case "USDCNY":
-                currentUsdCnyRate = quote.price
-                preferences.set(quote.price, forKey: "currentUsdCnyRate")
-            case "USDHKD":
-                currentUsdHkdRate = quote.price
-                preferences.set(quote.price, forKey: "currentUsdHkdRate")
-            case "HKDCNY":
-                currentHkdCnyRate = quote.price
-                preferences.set(quote.price, forKey: "currentHkdCnyRate")
-            default:
-                break
+            guard ["USDCNY", "USDHKD", "HKDCNY"].contains(quote.symbol),
+                  quote.price.isFinite, quote.price > 0,
+                  quote.sourceTime > .distantPast,
+                  quote.sourceTime <= time.addingTimeInterval(120) else { continue }
+            if result[quote.symbol].map({ $0.sourceTime > quote.sourceTime }) != true {
+                result[quote.symbol] = quote
             }
-            quotes[quote.symbol] = quote
+        }
+        return result
+    }
+
+    func applyExchangeRates(_ rateQuotes: [Quote]) {
+        let valid = Self.validExchangeRateQuotes(rateQuotes, at: quoteRefreshNow())
+        guard let cny = valid["USDCNY"], let hkd = valid["USDHKD"] else { return }
+        let pairSourceTime = min(cny.sourceTime, hkd.sourceTime)
+        let previousPairSourceTime = preferences.object(forKey: Self.currentFXPairSourceTimeKey) as? Date ?? .distantPast
+        guard pairSourceTime >= previousPairSourceTime else { return }
+
+        currentUsdCnyRate = cny.price
+        currentUsdHkdRate = hkd.price
+        preferences.set(cny.price, forKey: "currentUsdCnyRate")
+        preferences.set(hkd.price, forKey: "currentUsdHkdRate")
+        preferences.set(pairSourceTime, forKey: Self.currentFXPairSourceTimeKey)
+        quotes[cny.symbol] = cny
+        quotes[hkd.symbol] = hkd
+
+        if let hkdCny = valid["HKDCNY"] {
+            currentHkdCnyRate = hkdCny.price
+            preferences.set(hkdCny.price, forKey: "currentHkdCnyRate")
+            quotes[hkdCny.symbol] = hkdCny
         }
     }
 
@@ -2560,6 +2622,14 @@ final class PortfolioViewModel {
         }
         guard !positions.isEmpty else {
             clearInactiveAssetTrendStart(ifMatching: inactiveFrom)
+            return
+        }
+        let requiredCurrencies = Set(positions.map(\.currency))
+            .union(cashBalances.filter { $0.value != 0 }.keys)
+        guard hasFreshExchangeRates(for: requiredCurrencies, at: resumedAt) else {
+            let message = "汇率缺失或超过 7 天，已保留后台起点等待汇率刷新"
+            assetTrendBackfillStatusMessage = message
+            insertAssetTrendBackfillLog(message)
             return
         }
         guard positions.allSatisfy({ $0.market == .chinaA || $0.market == .us }) else {
@@ -3600,6 +3670,21 @@ final class PortfolioViewModel {
         preferences.set(Array(selectedMarketIndexCodes).sorted(), forKey: Self.selectedMarketIndexCodesKey)
     }
 
+    func setMarketWeatherIndexSelection(_ quoteCode: String, isSelected: Bool) {
+        guard MarketIndexSelectionOption.weatherSelectable.contains(where: { $0.id == quoteCode }) else { return }
+        if isSelected {
+            selectedMarketWeatherIndexCodes.insert(quoteCode)
+        } else {
+            selectedMarketWeatherIndexCodes.remove(quoteCode)
+        }
+        preferences.set(Array(selectedMarketWeatherIndexCodes).sorted(), forKey: Self.selectedMarketWeatherIndexCodesKey)
+    }
+
+    func resetMarketWeatherIndexSelection() {
+        selectedMarketWeatherIndexCodes = MarketIndexSelectionOption.defaultSelection
+        preferences.set(Array(selectedMarketWeatherIndexCodes).sorted(), forKey: Self.selectedMarketWeatherIndexCodesKey)
+    }
+
     @discardableResult
     func refreshGlobalIndexQuotes(force: Bool = false, manual: Bool = false) async -> Bool {
         guard manual || !isQuoteFetchingPaused else { return false }
@@ -4260,7 +4345,7 @@ final class PortfolioViewModel {
 
     func marketWeather() -> MarketWeather {
         MarketWeatherScoring.market(
-            changes: selectedMarketIndexItems.compactMap { item in
+            changes: allMarketIndexDisplayItems.filter { selectedMarketWeatherIndexCodes.contains($0.id) }.compactMap { item in
                 guard item.isWeatherEligible else { return nil }
                 return item.changePct
             }
@@ -4309,6 +4394,10 @@ final class PortfolioViewModel {
         let directHoldingQuotes = freshQuotes.filter { directHoldingSymbols.contains($0.symbol) }
         guard Set(directHoldingQuotes.map(\.symbol)) == directHoldingSymbols else { return }
 
+        let requiredCurrencies = Set(holdings.map(\.currency))
+            .union(cashBalances.filter { $0.value != 0 }.keys)
+        guard hasFreshExchangeRates(for: requiredCurrencies, at: sampledAt) else { return }
+
         let sessionScope = assetTrendSessionScope
         guard sessionScope.contains(sampledAt) else { return }
         guard directHoldingQuotes.allSatisfy({
@@ -4339,6 +4428,9 @@ final class PortfolioViewModel {
 
     func recordCurrentAssetTrendSnapshot(sampledAt: Date = Date()) {
         guard assetTrendSessionScope.contains(sampledAt) else { return }
+        let requiredCurrencies = Set(holdings.map(\.currency))
+            .union(cashBalances.filter { $0.value != 0 }.keys)
+        guard hasFreshExchangeRates(for: requiredCurrencies, at: sampledAt) else { return }
         guard hasCompleteLiveDirectHoldingQuotes(at: sampledAt) else { return }
 
         let point = AssetTrendSample(timestamp: sampledAt, totalAssets: totalAssets)

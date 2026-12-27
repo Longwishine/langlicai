@@ -10172,17 +10172,138 @@ private struct PenetratedHoldingSummaryRow: Identifiable, Hashable {
 
 private struct MarketWeatherCard: View {
     var viewModel: PortfolioViewModel
+    @State private var showsWeatherIndexSelection = false
 
     var body: some View {
-        WeatherSummaryCard(
-            viewModel: viewModel,
-            weather: viewModel.marketWeather(),
-            title: "市场气温及天气",
-            subtitle: "指数方向、广度、尾部风险与分化评分",
-            averageTitle: "指数均值",
-            worstTitle: "最弱指数",
-            relativePerformance: nil,
-            comparisonWeather: nil
+        VStack(alignment: .trailing, spacing: 6) {
+            WeatherSummaryCard(
+                viewModel: viewModel,
+                weather: viewModel.marketWeather(),
+                title: "市场气温及天气",
+                subtitle: "指数方向、广度、尾部风险与分化评分",
+                averageTitle: "指数均值",
+                worstTitle: "最弱指数",
+                relativePerformance: nil,
+                comparisonWeather: nil
+            )
+            Button {
+                showsWeatherIndexSelection = true
+            } label: {
+                Label("天气样本 · \(viewModel.selectedMarketWeatherIndexCodes.count) 个指数", systemImage: "slider.horizontal.3")
+                    .font(.caption.weight(.medium))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .popover(isPresented: $showsWeatherIndexSelection, arrowEdge: .top) {
+                MarketWeatherIndexSelectionPopover(viewModel: viewModel)
+            }
+            .accessibilityHint("单独选择参与市场天气计算的指数，不影响关注指数列表")
+        }
+    }
+}
+
+private struct MarketWeatherIndexSelectionPopover: View {
+    var viewModel: PortfolioViewModel
+    private let regions = ["美洲", "欧洲", "亚洲", "大洋洲"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "thermometer.medium")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.cyan.opacity(0.88))
+                    .frame(width: 32, height: 32)
+                    .background(.cyan.opacity(0.09), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("配置天气指数").font(.headline.weight(.semibold))
+                    Text("只影响市场天气样本，不改变市场指数列表")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Text("\(viewModel.selectedMarketWeatherIndexCodes.count) / \(MarketIndexSelectionOption.weatherSelectable.count)")
+                    .font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(.secondary)
+            }
+
+            Label("休市现货不参与天气；股指期货仍可计入。", systemImage: "info.circle")
+                .font(.caption2).foregroundStyle(.secondary)
+            Divider()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    ForEach(regions, id: \.self) { region in
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(region).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            ForEach(options(in: region)) { option in
+                                let item = displayItem(for: option)
+                                Toggle(isOn: selectionBinding(for: option)) {
+                                    HStack(spacing: 8) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.name).font(.subheadline.weight(.medium))
+                                            Text("\(option.symbol) · \(option.country)")
+                                                .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 8)
+                                        Text(item.isIndexFutures ? "期货参考" : item.stateTitle)
+                                            .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .toggleStyle(.checkbox)
+                                .help(option.usesExistingUSSource ? "沿用既有美股指数与股指期货来源" : item.source)
+                            }
+                        }
+                    }
+                }
+                .padding(.trailing, 4)
+            }
+
+            Divider()
+            HStack {
+                Button("恢复三大美股") { viewModel.resetMarketWeatherIndexSelection() }
+                    .buttonStyle(.bordered).controlSize(.small)
+                Spacer()
+                Button {
+                    Task { await viewModel.refreshGlobalIndexQuotes(force: true, manual: true) }
+                } label: {
+                    if viewModel.isGlobalIndexFetching {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("刷新行情", systemImage: "arrow.clockwise")
+                    }
+                }
+                .buttonStyle(.borderedProminent).controlSize(.small)
+                .disabled(viewModel.isGlobalIndexFetching)
+            }
+        }
+        .padding(15)
+        .frame(width: 430, height: 540, alignment: .topLeading)
+        .task { await viewModel.refreshGlobalIndexQuotes() }
+    }
+
+    private func options(in region: String) -> [MarketIndexSelectionOption] {
+        MarketIndexSelectionOption.weatherSelectable.filter { $0.region == region }
+    }
+
+    private func displayItem(for option: MarketIndexSelectionOption) -> MarketIndexDisplayItem {
+        viewModel.allMarketIndexDisplayItems.first(where: { $0.id == option.id })
+            ?? MarketIndexDisplayItem(
+                id: option.id,
+                name: option.name,
+                symbol: option.symbol,
+                region: option.region,
+                country: option.country,
+                price: nil,
+                changePct: nil,
+                source: option.usesExistingUSSource ? "既有美股指数源" : "腾讯环球指数",
+                stateTitle: "等待行情",
+                isWeatherEligible: false,
+                isIndexFutures: false
+            )
+    }
+
+    private func selectionBinding(for option: MarketIndexSelectionOption) -> Binding<Bool> {
+        Binding(
+            get: { viewModel.selectedMarketWeatherIndexCodes.contains(option.id) },
+            set: { viewModel.setMarketWeatherIndexSelection(option.id, isSelected: $0) }
         )
     }
 }
@@ -13464,7 +13585,7 @@ private struct MarketIndexConfigurationPopover: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("配置市场指数")
                         .font(.headline.weight(.semibold))
-                    Text("勾选后，市场指数卡片与上方天气会立即重算")
+                    Text("这里控制关注指数；天气样本可在市场天气卡片中单独设置")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -13477,7 +13598,7 @@ private struct MarketIndexConfigurationPopover: View {
             }
 
             Label(
-                "休市现货仍会展示，但不参与天气；三大美股指数沿用既有正指与股指期货来源，期货可计入天气。",
+                "休市现货仍会展示；三大美股指数沿用既有正指与股指期货来源。",
                 systemImage: "thermometer.medium"
             )
             .font(.caption2)

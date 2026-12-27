@@ -1,0 +1,119 @@
+import Foundation
+import Testing
+@testable import MacPortfolioDashboard
+
+@Suite("市场天气指数独立选择")
+@MainActor
+struct MarketWeatherSelectionTests {
+    @Test("默认天气样本为三大美股指数且关注列表变更不会改变天气选择")
+    func defaultsAndMarketListAreIndependent() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let model = fixture.model
+
+        #expect(model.selectedMarketWeatherIndexCodes == Set(["s_usINX", "s_usIXIC", "s_usDJI"]))
+        model.setMarketIndexSelection("sh000001", isSelected: true)
+        #expect(model.selectedMarketIndexCodes.contains("sh000001"))
+        #expect(model.selectedMarketWeatherIndexCodes == Set(["s_usINX", "s_usIXIC", "s_usDJI"]))
+        model.setMarketWeatherIndexSelection("ftXIN9", isSelected: true)
+        #expect(!model.selectedMarketWeatherIndexCodes.contains("ftXIN9"))
+        #expect(!MarketIndexSelectionOption.weatherSelectable.contains { $0.id == "ftXIN9" })
+    }
+
+    @Test("天气样本单独持久化并在重启后恢复")
+    func weatherSelectionPersistsIndependently() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        fixture.model.setMarketWeatherIndexSelection("s_usINX", isSelected: false)
+        fixture.model.setMarketWeatherIndexSelection("sh000001", isSelected: true)
+
+        #expect(fixture.model.selectedMarketWeatherIndexCodes == Set(["s_usIXIC", "s_usDJI", "sh000001"]))
+        #expect(fixture.model.selectedMarketIndexCodes == Set(["s_usINX", "s_usIXIC", "s_usDJI"]))
+        #expect(fixture.preferences.stringArray(forKey: "market.weather.selectedQuoteCodes.v1")?.sorted() == ["s_usDJI", "s_usIXIC", "sh000001"])
+
+        let reloaded = try fixture.makeModel()
+        #expect(reloaded.selectedMarketWeatherIndexCodes == Set(["s_usIXIC", "s_usDJI", "sh000001"]))
+        #expect(reloaded.selectedMarketIndexCodes == Set(["s_usINX", "s_usIXIC", "s_usDJI"]))
+    }
+
+    @Test("市场天气仅采样独立选择的指数")
+    func marketWeatherUsesWeatherSelection() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let model = fixture.model
+        model.globalIndexQuotes = [
+            Self.quote(code: "s_usINX", changePct: -7),
+            Self.quote(code: "sh000001", changePct: 2)
+        ]
+        model.setMarketIndexSelection("s_usINX", isSelected: true)
+        model.setMarketWeatherIndexSelection("s_usINX", isSelected: false)
+        model.setMarketWeatherIndexSelection("sh000001", isSelected: true)
+
+        let weather = model.marketWeather()
+        #expect(weather.sampleCount == 1)
+        #expect(weather.averageChangePct == 2)
+    }
+
+    private static func quote(code: String, changePct: Double) -> GlobalIndexQuote {
+        GlobalIndexQuote(
+            region: code == "sh000001" ? "亚洲" : "美洲",
+            country: code == "sh000001" ? "中国" : "美国",
+            name: code,
+            quoteCode: code,
+            location: "测试",
+            latitude: 0,
+            longitude: 0,
+            price: 100,
+            change: changePct,
+            changePct: changePct,
+            updatedAt: "2027-01-01 09:30",
+            source: "测试行情",
+            marketState: "open"
+        )
+    }
+
+    @MainActor
+    private final class Fixture {
+        let suiteName = "MarketWeatherSelection-\(UUID().uuidString)"
+        let storage = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MarketWeatherSelection-\(UUID().uuidString)", isDirectory: true)
+        let preferences: UserDefaults
+        let model: PortfolioViewModel
+
+        init() throws {
+            let defaults = try #require(UserDefaults(suiteName: suiteName))
+            defaults.set(true, forKey: PortfolioViewModel.systemRecommendationsSeededKey)
+            try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+            preferences = defaults
+            model = PortfolioViewModel(
+                snapshot: Self.emptySnapshot,
+                storageDirectory: storage,
+                preferences: defaults
+            )
+        }
+
+        func cleanup() {
+            preferences.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: storage)
+        }
+
+        func makeModel() throws -> PortfolioViewModel {
+            PortfolioViewModel(
+                snapshot: Self.emptySnapshot,
+                storageDirectory: storage.appendingPathComponent("reloaded-model", isDirectory: true),
+                preferences: preferences
+            )
+        }
+
+        private static let emptySnapshot = PortfolioSnapshot(
+                cash: 0,
+                holdings: [],
+                historyDates: [],
+                priceHistory: [:],
+                indices: [],
+                etfExposures: [],
+                usdCnyRate: 7,
+                dataDate: ""
+            )
+    }
+}

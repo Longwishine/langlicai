@@ -693,6 +693,64 @@ struct AdvisorBubbleSegmentationTests {
     #expect(abs(model.usdCnyRate - 7.2345) < 0.000001)
 }
 
+@Test @MainActor func exchangeRatesUpdateAsOneFreshPair() throws {
+    let directory = temporaryStorageDirectory(prefix: "exchange-rate-pair")
+    let preferences = temporaryPreferences(prefix: "exchange-rate-pair")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    preferences.set(7.1, forKey: "currentUsdCnyRate")
+    preferences.set(7.8, forKey: "currentUsdHkdRate")
+    let now = try #require(ISO8601DateFormatter().date(from: "2026-12-02T15:30:00Z"))
+    let model = PortfolioViewModel(storageDirectory: directory, preferences: preferences, initialQuoteDate: now)
+    model.quoteRefreshNow = { now }
+    #expect(model.confirmedUSDRate(for: .cny, at: now) == nil)
+    #expect(model.confirmedUSDRate(for: .hkd, at: now) == nil)
+
+    let partial = Quote(symbol: "USDCNY", name: "USD/CNY", price: 7.2, change: 0, changePct: 0,
+                        changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now)
+    model.applyExchangeRates([partial])
+    #expect(model.usdCnyRate == 7.1)
+    #expect(model.usdHkdRate == 7.8)
+    #expect(model.quotes["USDCNY"] == nil)
+
+    let cny = partial
+    let hkd = Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.9, change: 0, changePct: 0,
+                    changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now)
+    model.applyExchangeRates([cny, hkd])
+    #expect(model.usdCnyRate == 7.2)
+    #expect(model.usdHkdRate == 7.9)
+    #expect(model.confirmedUSDRate(for: .cny, at: now) == 7.2)
+    #expect(model.confirmedUSDRate(for: .hkd, at: now) == 7.9)
+
+    model.applyExchangeRates([
+        Quote(symbol: "USDCNY", name: "USD/CNY", price: 7.3, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now),
+        Quote(symbol: "USDHKD", name: "USD/HKD", price: 0, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now)
+    ])
+    #expect(model.usdCnyRate == 7.2)
+    #expect(model.usdHkdRate == 7.9)
+
+    let future = now.addingTimeInterval(121)
+    model.applyExchangeRates([
+        Quote(symbol: "USDCNY", name: "USD/CNY", price: 7.3, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: future),
+        Quote(symbol: "USDHKD", name: "USD/HKD", price: 8.0, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: future)
+    ])
+    #expect(model.usdCnyRate == 7.2)
+    #expect(model.usdHkdRate == 7.9)
+
+    let older = now.addingTimeInterval(-1)
+    model.applyExchangeRates([
+        Quote(symbol: "USDCNY", name: "USD/CNY", price: 6.8, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: older),
+        Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.6, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: older)
+    ])
+    #expect(model.usdCnyRate == 7.2)
+    #expect(model.usdHkdRate == 7.9)
+}
+
 @Test @MainActor func accountOverviewRequiresSpotQuotesAndKnownExchangeRates() throws {
     let directory = temporaryStorageDirectory(prefix: "overview-valuation")
     let preferences = temporaryPreferences(prefix: "overview-valuation")
@@ -724,6 +782,8 @@ struct AdvisorBubbleSegmentationTests {
     #expect(model.overviewValuation.missingExchangeRate)
     #expect(model.weightedTrendProjection == nil)
     model.quotes["USDCNY"] = Quote(symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0, changePct: 0,
+                                   changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: now)
+    model.quotes["USDHKD"] = Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0, changePct: 0,
                                    changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: now)
     #expect(model.overviewValuation.isComplete)
     #expect(model.overviewValuation.total == 1_540)

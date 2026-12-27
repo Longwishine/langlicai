@@ -101,6 +101,17 @@ struct PortfolioRealizedPerformanceTests {
             try trade(model, .buy, "HK00700", shares: 1, price: 100)
             try trade(model, .sell, "HK00700", shares: 1, price: 92.2)
 
+            let noFX = model.realizedPerformance()
+            #expect(noFX.unavailableCount == 2)
+            #expect(noFX.saleCount == 3)
+            #expect(RealizedReturnShareSnapshot.summary(noFX, countUnit: "笔", viewModel: model) == nil)
+            let fxTime = Date()
+            model.applyExchangeRates([
+                Quote(symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0, changePct: 0,
+                      changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: fxTime),
+                Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0, changePct: 0,
+                      changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: fxTime)
+            ])
             let summary = model.realizedPerformance()
             #expect(abs(summary.gainAmount - 9) < 0.000_001)
             #expect(abs(summary.lossAmount - 1) < 0.000_001)
@@ -116,7 +127,12 @@ struct PortfolioRealizedPerformanceTests {
             #expect(groups.map(\.id.currency) == [.cny, .usd, .hkd])
             #expect(groups.map(\.pnl)[0] == 7)
             #expect(model.realizedGroupsByProfit().map(\.id.symbol) == ["AAPL", "600111", "HK00700"])
-            model.currentUsdCnyRate = 3.5
+            model.applyExchangeRates([
+                Quote(symbol: "USDCNY", name: "USD/CNY", price: 3.5, change: 0, changePct: 0,
+                      changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: fxTime),
+                Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0, changePct: 0,
+                      changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: fxTime)
+            ])
             #expect(abs(model.realizedPerformance().netAmount - 9) < 0.000_001)
             #expect(model.realizedSaleDetails == sales)
         }

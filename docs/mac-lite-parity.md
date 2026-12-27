@@ -17,10 +17,12 @@
 | --- | --- | --- |
 | 标普热力图 | 源码包含 500 个成分标的、三级行业分类、钻取、搜索、自选高亮、徽标、分享和渐进加载；新增行业钻取、双指缩放、拖动平移及视口命中限制。`Views/Heatmap/MarketHeatmapView.swift`、`MarketHeatmapModels.swift`、`MarketHeatmapService.swift` | 手势与点击仅有静态代码证据，未做原生运行和实机截图核对。旧热力图阶段 CI 不验证本次候选的手势行为。 |
 | 周末永续与延长时段 | 已实现 Trade.xyz、Binance TradFi、Polymarket 周末报价，以及百度夜盘、东方财富备用快照和腾讯延长时段补价。`WeekendPerpQuoteService.swift`、`BaiduExtendedQuote.swift`、`EastmoneyExtendedQuote.swift`、`TencentExtendedQuoteTests.swift` | 旧周末行情阶段仅 Swift 测试通过。实时源可用性、源切换、时效与节假日边界待运行态核对。 |
+| 行情源优先级与回退 | 静态对照 Lite 与 Mac：常规行情均以腾讯批量报价为主；美股延长时段均含百度与东方财富路径，Mac 还在特定时段使用腾讯 `pandata`/收盘回退、BOATS 和同会话缓存；周末两端均支持 Trade.xyz、Binance TradFi、Polymarket，并按新鲜度和会话筛选；Mac 分钟图另有百度回退。当前没有发现 Mac 缺少 Lite 现有主要行情来源。 | 这是源码层面的路径比较，不能证明实时报价可用或网络失败时实际切换成功。每个来源的时效、市场日与错误边界仍需原生运行验收。 |
+| 市场天气样本 | Mac 已将天气样本选择从普通指数关注列表拆开，并持久化独立选择；默认三大美股指数，拒绝 Lite 也排除的富时中国 A50。天气只按所选且符合市场状态的指数计算。Lite 还按其实时指数列表动态提供选择项，Mac 静态选项表的动态范围仍在补齐。 | 静态选项 UI 尚未原生运行验收；动态指数覆盖和临时缺行情时的选项保留待补。 |
 | 市场和组合图表 | 源码包含多周期个股与指数图表、分时/五日分钟坐标、交易时区显示、刷新、同日昨收和成本参考线；组合走势图按所选币种转换，支持小窗口、全日和五日区间坐标，并保留稀疏采样数据。`Views/MarketSecurityHistoryChart.swift`、`Services/ChartMinuteHistoryService.swift`、`Views/PortfolioWeightedTrendView.swift` | 这是代码静态核对，不证明实时数据完整、图表操作和布局已原生运行。跨日/午休映射和 FX 缺失状态仍需原生验证。 |
 | 自选、持仓、指数与交易录入 | 源码含自选详情图表、持仓详情图表入口、可配置指数行详情入口及图表周期快捷选择。交易录入、融资显示和分享有独立实现。`Views/ContentView.swift`、`Views/MarketSecurityHistoryChart.swift`、`Views/Heatmap/MarketHeatmapInspector.swift`、`Views/WatchlistShare.swift` | 路由和控件有静态证据；交易、图表弹层和窗口内交互未由本轮原生运行确认。 |
 | 资讯与论坛 | 已实现关注、快讯、外媒、论坛和收藏入口，外媒 RSS/Atom、翻译、屏蔽、归档和分享。近期代码增加论坛公开网页搜索回退，并限制请求目标到已验证站点；移除了资讯状态卡中的重复频道开关。`FinanceNewsDesk.swift`、`InternationalNewsService.swift`、`FinanceFeedArchive.swift`、`EastmoneyLiveContextService.swift`、`EastmoneyLiveContextTests.swift`、`FinanceNewsShareTests.swift`、`ContentView.swift` | 归档、分享和部分论坛解析有测试代码。外部源可用性及翻译权限回退待运行态核对。 |
-| 已实现收益 | 已实现按标的和逐笔统计、胜率、金额盈亏比例、排序和交割分享。`RealizedReturnsCard.swift`、`RealizedReturnShareView.swift`、`PortfolioRealizedPerformanceTests.swift` | 阶段测试有通过记录。分享图实物和候选分支完整 CI 待验收。 |
+| 已实现收益 | 已实现按标的和逐笔统计、胜率、金额盈亏比例、排序和交割分享。两端已实现收益均按加权平均成本释放卖出成本；Mac 更新为 USDCNY/USDHKD 成对有效后才更新财务换算，缺少 FX 或存在未核算流水时不展示不完整金额汇总。`RealizedReturnsCard.swift`、`RealizedReturnShareView.swift`、`PortfolioViewModel.swift`、`PortfolioRealizedPerformanceTests.swift` | 代码和测试夹具已更新；当前云端无 Swift/Xcode 工具，尚不能执行原生测试。 |
 | OneDrive 与流水 | 已实现持仓快照上传、流水备份/恢复和失败重试；候选包含负现金流水持久化修正。`PortfolioAssetSnapshot.swift`、`OneDriveLedgerBackup.swift`、`OneDriveLedgerTests.swift`、`PortfolioLedgerStore.swift` | 静态及隔离测试代码覆盖文件格式和现金边界。授权、真实账号上传下载及跨设备恢复待验收。 |
 | 外观、图标与版本亮点 | 已实现系统、浅色、深色主题，Lite 风格图标、行情卡和版本亮点。`DashboardAppearance.swift`、`MacVersionHighlights.swift`、`DashboardAppearanceTests.swift` | 主题模型有测试。真实窗口截图和布局待验收。候选另有可选合成预览夹具，不能替代真实窗口截图。 |
 
@@ -30,6 +32,9 @@
 - 个股扩展图表 `Views/MarketSecurityHistoryChart.swift` 已实现 46 秒轮询、以交易所时区格式化、分时/五日按真实分钟间隔定位、A 股和港股午间压缩、五日会话分段、最近点选中、失败刷新保留兼容旧数据、重试入口。K 线使用独立顺序坐标。分时昨收仅在参考报价符合当日和报价基准校验时展示，成本线独立保留。
 - Lite `StockChartPanel.kt` 的 `primary = periods.take(5)` 和 `more = periods.drop(5)` 对应 Mac 直接显示分时、五日、日K、周K、月K，并在“更多”中显示市场支持的其余周期。两端代码结构目前有静态对应；没有真实窗口截图来证明视觉等同。
 - `Views/PortfolioWeightedTrendView.swift` 将组合数据转换到当前显示币种后直接格式化，不重复换汇；正基线才显示百分比；选点按最近时间保留，刷新失败保留原有兼容数据。该描述是代码证据，FX 实时可用性和图表正确性仍待运行验证。
+- 行情来源静态对照没有发现 Mac 省略 Lite 已有主来源的情况。美股延长时段中 Mac 比 Lite 多出腾讯 `pandata`/常规收盘补位、BOATS 缺口填补与同会话历史缓存；Mac 分钟图在腾讯无数据或数据异常时有百度补位。它们是额外 fallback，不代表来源实时可用性已验收。
+- 收益口径对照确认，两端账户未实现收益方向均为持仓现值减成本，卖出实现收益均按加权平均成本释放；区间收益都以窗口起始持仓、窗口内买卖净额与窗口末市值结算，并排除报价时间之后的未定价交易。Mac 已将 USDCNY 与 USDHKD 更新改为成对接收和单调时间校验；单边、无效、未来过远或旧时间报价不会覆盖上次完整汇率对。只有带有成对来源时间的保存汇率才作为已确认缓存使用。无有效 FX 时，跨币种已实现汇总记为待核算，卡片与分享不再展示部分金额。非美元组合的资产走势采样和补线同样要求有不超过 7 天的成对汇率。
+- 已实现收益的金额汇总还需保持 Lite 的完整性门槛：存在待核算卖出或跨币种 FX 缺失时显示占位符，不将已知项目子集伪装成完整总额；盈利比例条仅在完整且净盈为正时显示。单笔流水和待核算计数仍可查看。
 - 最终加权趋势代码用市场交易时段作为全日和五日 x 轴，设置交易时段内位置，避免休市时段拉宽图表；小窗口也按交易时间定位并保留稀疏点。成本线仅在当前图表价格范围内绘制，图表周期/组合输入变化时不会短暂显示不兼容旧数据。持仓详情路由 `ContentView.swift` 已将参考报价传给图表，以便校验同日昨收。上述均为源码检查，不是 native UI 运行证据。
 - 指数详情路由可从配置指数行和资讯指数入口打开；新闻详情含交易、加入自选和指数详情等入口。`Views/FinanceNewsDesk.swift`、`Views/ContentView.swift` 中可见具体路由。自选详情与热力图检查器也调用共享个股图表。上述为静态入口核对，不代表每条路由已实机点击验收。
 - `Views/HoldingsProfitCollage.swift` 有收益拼图生成器和按钮实现，`ContentView.swift` 有面板入口。这只确认实现和入口，不确认实物图像或分享工作流。
@@ -76,8 +81,9 @@
 
 ## 最新运行状态
 
-- Intel compile-only run [52099127760](https://github.com/Longwishine/langlicai/actions/runs/52099127760) pinned 到 `ddc4faf76c061a98661a52c5c3f7be9c8f81a90d`，正在执行 `Compile on Intel`。截至本次记录，编译仍在运行；不能记为通过。它不是 `b92208a` 或当前候选的验证。该 workflow 不请求测试、预览、package 或发布。
-- 较早 Intel run [52098388190](https://github.com/Longwishine/langlicai/actions/runs/52098388190) 在 `1007a9b` 编译失败，原因是 `VoiceLedgerSheet.swift:14` 给 `@FocusState` 传了不支持的初值。该问题在 `ddc4faf` 移除初值；后续仍需以 exact-head 编译结果确认。
+- 最近的 GitHub run [52137274348](https://github.com/Longwishine/langlicai/actions/runs/52137274348) 已取消；只读检查 `gh run list` 未显示排队或执行中的 run。用户要求在源码差距完成且能预判不会失败前不打包，因此没有启动新 workflow。
+- 最近一次成功的 compile-only run [52099127760](https://github.com/Longwishine/langlicai/actions/runs/52099127760) pinned 到旧提交 `ddc4faf76c061a98661a52c5c3f7be9c8f81a90d`，没有执行测试或生成安装包，不能代表当前候选。
+- `52136860869` 和 `52134432561` 失败在旧候选的编译问题，相关源码已修正；当前 `d00606f` 以及本轮尚未提交的修改没有 exact-head 原生编译/测试结果。Linux 云端没有 `swift` 或 `xcodebuild`，故无法在本机做 macOS 预检。
 
 ## 待完成
 

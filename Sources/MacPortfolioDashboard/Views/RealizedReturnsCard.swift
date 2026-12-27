@@ -72,6 +72,7 @@ struct RealizedReturnsCard: View {
     }
 
     private func summary(_ performance: PortfolioRealizedPerformance) -> some View {
+        let amountsComplete = performance.unavailableCount == 0
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("累计净盈亏 · \(viewModel.currency.rawValue)")
@@ -91,17 +92,17 @@ struct RealizedReturnsCard: View {
                 }
             }
             HStack(spacing: 10) {
-                amountText(performance.netAmount)
+                amountText(amountsComplete ? performance.netAmount : nil)
                     .font(.system(size: 27, weight: .semibold).monospacedDigit())
                 Spacer(minLength: 0)
                 detailsButton(count: performance.saleCount)
             }
-            if let profitShare = performance.profitAmountShare {
+            if amountsComplete, performance.netAmount > 0, let profitShare = performance.profitAmountShare {
                 amountDistribution(profitShare: profitShare)
             }
             HStack(spacing: 8) {
-                gainMetric(performance)
-                lossMetric(performance)
+                gainMetric(performance, complete: amountsComplete)
+                lossMetric(performance, complete: amountsComplete)
             }
         }
     }
@@ -151,21 +152,21 @@ struct RealizedReturnsCard: View {
         ratio.formatted(.percent.precision(.fractionLength(0...1)))
     }
 
-    private func gainMetric(_ performance: PortfolioRealizedPerformance) -> some View {
+    private func gainMetric(_ performance: PortfolioRealizedPerformance, complete: Bool) -> some View {
         metric(
             "盈利", amount: performance.gainAmount,
-            count: performance.profitableCount, tint: tint(1)
+            count: performance.profitableCount, tint: tint(1), complete: complete
         )
     }
 
-    private func lossMetric(_ performance: PortfolioRealizedPerformance) -> some View {
+    private func lossMetric(_ performance: PortfolioRealizedPerformance, complete: Bool) -> some View {
         metric(
             "亏损", amount: -performance.lossAmount,
-            count: performance.losingCount, tint: tint(-1)
+            count: performance.losingCount, tint: tint(-1), complete: complete
         )
     }
 
-    private func metric(_ title: String, amount: Double, count: Int, tint: Color) -> some View {
+    private func metric(_ title: String, amount: Double, count: Int, tint: Color, complete: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Circle().fill(tint).frame(width: 6, height: 6)
@@ -176,7 +177,7 @@ struct RealizedReturnsCard: View {
             .font(.caption2)
             .lineLimit(1)
 
-            amountText(amount)
+            amountText(complete ? amount : nil)
                 .font(.system(size: 16, weight: .semibold).monospacedDigit())
         }
         .padding(.horizontal, 11)
@@ -186,7 +187,13 @@ struct RealizedReturnsCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func amountText(_ amount: Double) -> some View {
+    private func amountText(_ amount: Double?) -> some View {
+        guard let amount, amount.isFinite else {
+            return Text("—")
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.64)
+        }
         let displayed = viewModel.valueFromBaseCurrency(amount, to: viewModel.currency)
         let text = displayed == 0 ? viewModel.displayRawAmount(0)
             : PortfolioStatusBarStyle.signedAmount(displayed, currency: viewModel.currency)
