@@ -736,7 +736,7 @@ private struct GlobalDashboardView: View {
         .sheet(item: $detailedIndex) { quote in
             let latest = quotes.first { $0.quoteCode == quote.quoteCode } ?? quote
             IndexWatchlistChart(quote: latest, color: globalMovementColor(latest, scheme: viewModel.marketColorScheme),
-                                paused: viewModel.isQuoteFetchingPaused)
+                                paused: viewModel.isQuoteFetchingPaused, colorScheme: viewModel.marketColorScheme)
         }
     }
 

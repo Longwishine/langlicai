@@ -6,17 +6,22 @@ struct IndexWatchlistSparkline: View {
     let color: Color
     let paused: Bool
     @State private var series: IndexMinuteHistoryService.Series?
+    @State private var loadedCode: String?
 
     var body: some View {
-        MarketSparkline(prices: series?.points.map(\.price) ?? [], reference: series?.previousClose, color: color)
+        let visibleSeries = loadedCode == code ? series : nil
+        MarketSparkline(prices: visibleSeries?.points.map(\.price) ?? [], reference: visibleSeries?.previousClose, color: color)
             .task(id: paused ? nil : code) {
                 guard !paused else { return }
-                series = nil
+                if loadedCode != code {
+                    series = nil
+                    loadedCode = code
+                }
                 while !Task.isCancelled {
                     let result = await IndexMinuteHistoryService.shared.fetch(code: code)
                     guard !Task.isCancelled else { return }
-                    series = result
-                    do { try await Task.sleep(for: .seconds(90)) } catch { return }
+                    if !result.points.isEmpty { series = result }
+                    do { try await Task.sleep(for: .seconds(46)) } catch { return }
                 }
             }
     }
@@ -26,6 +31,7 @@ struct IndexWatchlistChart: View {
     let quote: GlobalIndexQuote
     let color: Color
     let paused: Bool
+    let colorScheme: MarketColorScheme
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -42,7 +48,8 @@ struct IndexWatchlistChart: View {
                 Text(quote.stateTitle).font(.caption).foregroundStyle(.secondary)
             }
             MarketSecurityHistoryChart(
-                subject: .index(quote.quoteCode), color: color, paused: paused, height: 176
+                subject: .index(quote.quoteCode), color: color, paused: paused, height: 176,
+                colorScheme: colorScheme
             )
         }
         .padding(20)
