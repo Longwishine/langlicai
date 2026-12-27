@@ -9,7 +9,24 @@ enum HoldingShareLogoLibrary {
         let isVector: Bool
     }
     private static var cache: [String: Artwork] = [:]
-    private static let aliases = ["GOOGL": "GOOG", "NIO": "HK09866"]
+    private static let aliases = [
+        "NIO": "HK09866", "GOOGL": "GOOG",
+        "BRKB": "BRK.B", "BRK-B": "BRK.B", "BRK.A": "BRK.B", "BRKA": "BRK.B", "BRK-A": "BRK.B",
+        "BFB": "BF.B", "BF-B": "BF.B", "BF.A": "BF.B", "BFA": "BF.B", "BF-A": "BF.B",
+        "HONA": "HON", "VYLR": "CTVA", "BK": "BNY", "MMC": "MRSH", "FI": "FISV",
+        "SQ": "XYZ", "PARA": "SKYD", "PSTG": "P", "EQR": "VMRK", "FB": "META"
+    ]
+    private static let etfIssuers: [String: String] = {
+        guard let url = resourceURL(name: "etf-issuers", ext: "json", directory: "Logos"),
+              let data = try? Data(contentsOf: url),
+              let map = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        return map
+    }()
+
+    static func resolvedSymbol(for symbol: String) -> String {
+        let normalized = TradingMarket.normalizedSymbol(symbol)
+        return aliases[normalized] ?? normalized
+    }
 
     static func artwork(for symbol: String) -> Artwork? {
         let normalized = TradingMarket.normalizedSymbol(symbol)
@@ -33,6 +50,18 @@ enum HoldingShareLogoLibrary {
                     cache[normalized] = artwork
                     return artwork
                 }
+            }
+        }
+        if let issuer = etfIssuers[normalized] ?? aliases[normalized].flatMap({ etfIssuers[$0] }) {
+            let key = "issuer_\(issuer)"
+            for ext in ["png", "svg", "pdf"] {
+                guard let url = resourceURL(name: "logo-\(key)", ext: ext, directory: "Logos"),
+                      let source = NSImage(contentsOf: url) else { continue }
+                let raster = transparentRaster(source) ?? source
+                let image = shareReadyImage(raster) ?? raster
+                let artwork = Artwork(image: image, isVector: ext == "svg" || ext == "pdf")
+                cache[normalized] = artwork
+                return artwork
             }
         }
         return nil

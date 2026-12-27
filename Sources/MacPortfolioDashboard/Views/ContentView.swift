@@ -6722,10 +6722,18 @@ private struct StockTokenArtwork: View {
             ZStack {
                 if symbol == "ANT" {
                     AntPoolArtwork()
+                } else if let artwork = HoldingShareLogoLibrary.artwork(for: symbol) {
+                    Circle().fill(Color.white)
+                    Image(nsImage: artwork.image)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .padding(11)
                 } else {
                     Circle().fill(Color.white)
-                    ResourceImage(name: "logo-\(symbol.lowercased())", subdirectory: "Logos")
-                        .padding(symbol == "SPACEX" ? 8 : 11)
+                    Text(String(symbol.prefix(4)))
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundStyle(.primary)
                 }
             }
         .frame(width: 68, height: 68)

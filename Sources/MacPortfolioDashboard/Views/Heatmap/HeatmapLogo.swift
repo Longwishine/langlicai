@@ -13,7 +13,6 @@ enum HeatmapArtwork {
     }
 
     private static var cache: [String: Badge] = [:]
-    private static let artworkAliases = ["HONA": "HON", "VYLR": "CTVA"]
 
     static func badge(for symbol: String) -> Badge? {
         if let known = cache[symbol] { return known }
@@ -24,7 +23,7 @@ enum HeatmapArtwork {
 
     private static func sourceImage(for symbol: String) -> CGImage? {
         let bundle = PortfolioResources.bundle
-        let artworkSymbol = Self.artworkAliases[symbol] ?? symbol
+        let artworkSymbol = HoldingShareLogoLibrary.resolvedSymbol(for: symbol)
         let name = "heatmap-logo-" + artworkSymbol.lowercased()
         let url = bundle.url(forResource: name, withExtension: "png", subdirectory: "HeatmapLogos")
             ?? bundle.url(forResource: name, withExtension: "png")
