@@ -13356,6 +13356,12 @@ private struct ConfiguredMarketIndexRow: View {
     let item: MarketIndexDisplayItem
     var viewModel: PortfolioViewModel
     let isGridCell: Bool
+    @State private var showsHistory = false
+
+    private var supportsHistory: Bool {
+        IndexMinuteHistoryService.yahooSymbols[item.id] != nil ||
+            IndexMinuteHistoryService.tencentIndex(item.id) != nil
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -13403,6 +13409,16 @@ private struct ConfiguredMarketIndexRow: View {
         }
         .help("\(item.source)；\(item.weatherStatusTitle)")
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(supportsHistory ? .isButton : [])
+        .accessibilityHint(supportsHistory ? "点击查看指数历史走势图" : "该指数暂无历史走势图")
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard supportsHistory else { return }
+            showsHistory = true
+        }
+        .sheet(isPresented: $showsHistory) {
+            ConfiguredMarketIndexHistorySheet(item: item, viewModel: viewModel)
+        }
     }
 
     private var priceText: String {
@@ -13560,6 +13576,51 @@ private struct MarketIndexConfigurationPopover: View {
             get: { viewModel.selectedMarketIndexCodes.contains(option.id) },
             set: { viewModel.setMarketIndexSelection(option.id, isSelected: $0) }
         )
+    }
+}
+
+private struct ConfiguredMarketIndexHistorySheet: View {
+    let item: MarketIndexDisplayItem
+    var viewModel: PortfolioViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.name)
+                        .font(.title3.weight(.semibold))
+                    Text("\(item.symbol) · \(item.country) · \(item.weatherStatusTitle)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("完成") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            HStack(spacing: 8) {
+                Text(item.price?.formatted(.number.precision(.fractionLength(2))) ?? "等待行情")
+                    .font(.title2.monospacedDigit().weight(.bold))
+                if let changePct = item.changePct {
+                    Text(viewModel.displayPercent(changePct))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(movementColor(changePct, scheme: viewModel.marketColorScheme))
+                }
+                Spacer()
+                Text(item.source)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            MarketSecurityHistoryChart(
+                subject: .index(item.id),
+                color: movementColor(item.changePct ?? 0, scheme: viewModel.marketColorScheme),
+                paused: viewModel.isQuoteFetchingPaused,
+                height: 205,
+                colorScheme: viewModel.marketColorScheme
+            )
+        }
+        .padding(20)
+        .frame(width: 570, alignment: .leading)
     }
 }
 
