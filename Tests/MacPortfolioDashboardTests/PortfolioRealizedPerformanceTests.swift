@@ -143,6 +143,7 @@ struct PortfolioRealizedPerformanceTests {
     func sameCurrencyRealizedSummaryDoesNotRequireFX() throws {
         try withModel { model in
             model.currency = .cny
+            model.shareCardsShowAmounts = true
             #expect(model.addTransaction(kind: .buy, symbol: "600111", name: "北方稀土",
                                           shares: 1, price: 110, amount: 110, currency: .cny))
             #expect(model.addTransaction(kind: .sell, symbol: "600111", name: "北方稀土",
