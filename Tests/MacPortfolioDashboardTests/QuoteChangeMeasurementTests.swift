@@ -145,6 +145,7 @@ struct QuoteChangeMeasurementTests {
                                        storageDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(suite),
                                        preferences: preferences)
         model.quoteRefreshNow = { now }
+        model.shareCardsShowAmounts = true
         model.quotes["AAPL"] = Quote(
             symbol: "AAPL", name: "Apple", price: 110, change: 10, changePct: 10,
             changeBasis: .regularClose, sector: "Technology", source: "测试盘后", sourceTime: now,
@@ -154,10 +155,9 @@ struct QuoteChangeMeasurementTests {
         let item = TrackedSecurity(symbol: "AAPL", name: "Apple", market: .us, instrumentKind: .stock,
                                    addedAt: now, addedBasis: WatchlistAddedBasis(price: 90, date: now, isDailyLow: false))
 
-        let selectedQuote = WatchlistShareSnapshot(items: [item], scope: "全部", mode: .latest, viewModel: model,
-                                                   generatedAt: now)
+        let selectedQuote = WatchlistShareSnapshot(items: [item], scope: "全部", mode: .latest, viewModel: model)
         let regularQuote = WatchlistShareSnapshot(items: [item], scope: "全部", mode: .latest, viewModel: model,
-                                                  generatedAt: now, regularSessionOnlySymbols: ["AAPL"])
+                                                  regularSessionOnlySymbols: ["AAPL"])
         #expect(selectedQuote.rows.first?.rate == 10)
         #expect(regularQuote.rows.first?.rate == 5)
         #expect(selectedQuote.rows.first?.current == "$110.00")
