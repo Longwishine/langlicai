@@ -671,7 +671,10 @@ struct AdvisorBubbleSegmentationTests {
     let transactions = [
         PortfolioTransaction(sequence: 1, kind: .deposit, amount: 200, currency: .usd),
         PortfolioTransaction(sequence: 2, kind: .buy, symbol: "TEST", shares: 1, price: 100, amount: 100),
-        PortfolioTransaction(sequence: 3, kind: .sell, symbol: "TEST", shares: 0.9999995, price: 110, amount: 109.999945)
+        PortfolioTransaction(
+            sequence: 3, kind: .sell, symbol: "TEST", shares: 0.9999995, price: 110, amount: 109.999945,
+            csvDecimals: .init(shares: "0.9999995", price: "110", amount: "109.999945")
+        )
     ]
     try #require(PortfolioLedgerStore(directoryURL: directory).save(transactions))
     let model = PortfolioViewModel(storageDirectory: directory, preferences: preferences)

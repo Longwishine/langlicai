@@ -955,8 +955,21 @@ final class PortfolioViewModel {
                 result.unavailableCount += sales.saleCount
                 continue
             }
-            result.preciseGainAmount += sales.preciseGainAmount * multiplier
-            result.preciseLossAmount += sales.preciseLossAmount * multiplier
+            var convertedGain = sales.preciseGainAmount * multiplier
+            var convertedLoss = sales.preciseLossAmount * multiplier
+            if currency != self.currency {
+                // NSDecimal division can leave a few meaningless tail digits
+                // below an exact decimal boundary. Keep 28 fractional places,
+                // matching Decimal's maximum useful scale for currency math.
+                var stableGain = Decimal.zero
+                var stableLoss = Decimal.zero
+                NSDecimalRound(&stableGain, &convertedGain, 28, .plain)
+                NSDecimalRound(&stableLoss, &convertedLoss, 28, .plain)
+                convertedGain = stableGain
+                convertedLoss = stableLoss
+            }
+            result.preciseGainAmount += convertedGain
+            result.preciseLossAmount += convertedLoss
             result.gainAmount = PortfolioDecimal.double(result.preciseGainAmount)
             result.lossAmount = PortfolioDecimal.double(result.preciseLossAmount)
             result.profitableCount += sales.profitableCount

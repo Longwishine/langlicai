@@ -154,9 +154,10 @@ struct QuoteChangeMeasurementTests {
         let item = TrackedSecurity(symbol: "AAPL", name: "Apple", market: .us, instrumentKind: .stock,
                                    addedAt: now, addedBasis: WatchlistAddedBasis(price: 90, date: now, isDailyLow: false))
 
-        let selectedQuote = WatchlistShareSnapshot(items: [item], scope: "全部", mode: .latest, viewModel: model)
+        let selectedQuote = WatchlistShareSnapshot(items: [item], scope: "全部", mode: .latest, viewModel: model,
+                                                   generatedAt: now)
         let regularQuote = WatchlistShareSnapshot(items: [item], scope: "全部", mode: .latest, viewModel: model,
-                                                  regularSessionOnlySymbols: ["AAPL"])
+                                                  generatedAt: now, regularSessionOnlySymbols: ["AAPL"])
         #expect(selectedQuote.rows.first?.rate == 10)
         #expect(regularQuote.rows.first?.rate == 5)
         #expect(selectedQuote.rows.first?.current == "$110.00")

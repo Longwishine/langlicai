@@ -42,15 +42,11 @@ import Testing
             #expect(bitmap.pixelsWide > 16 && bitmap.pixelsHigh > 16, "Undersized artwork for \(entry.symbol)")
             previewImages.append(("\(entry.rank)  \(entry.symbol)", artwork.image))
         }
-        // Some logos belong to stocks that Lite already includes in its token pool.
-        // Reserve artwork availability must not exclude those canonical Lite entries.
-        for symbol in ["BAC", "AUR"] {
+        // Lite includes these reserved artwork symbols in its canonical token pool.
+        // Artwork reservation must not remove any of those entries.
+        for symbol in ["BAC", "AUR", "NIVF", "FCHL", "BFLR"] {
             #expect(StockTokenCatalog.usRows.flatMap { $0 }.contains(symbol))
             #expect(StockTokenCatalog.mixedRows.flatMap { $0 }.contains(symbol))
-        }
-        for symbol in ["NIVF", "FCHL", "BFLR"] {
-            #expect(!StockTokenCatalog.usRows.flatMap { $0 }.contains(symbol))
-            #expect(!StockTokenCatalog.mixedRows.flatMap { $0 }.contains(symbol))
         }
         if let path = ProcessInfo.processInfo.environment["LANGLICAI_SECURITIES_PREVIEW_DIR"] {
             try preview(previewImages).write(to: URL(fileURLWithPath: path).appendingPathComponent("美股前100-logo审样.png"))
