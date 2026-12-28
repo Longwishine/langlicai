@@ -298,7 +298,7 @@ struct PortfolioStatusBarTests {
         Holding(code: code, name: code, shares: shares, cost: 90, price: 100, priceChange: change, priceChangePct: change, sector: "测试")
     }
 
-    private static let quoteTime = ISO8601DateFormatter().date(from: "2026-11-24T22:00:00Z")!
+    private static let quoteTime = Date()
 
     private static func quote(_ holding: Holding, phase: QuoteSessionPhase = .regular, regularChange: Double? = nil, source: String = "TradingView测试行情", date: Date? = nil) -> Quote {
         Quote(symbol: holding.code, name: holding.name, price: holding.price, change: holding.priceChange, changePct: holding.priceChangePct, changeBasis: phase == .postmarket ? .regularClose : .previousClose, sector: nil, source: source, sourceTime: date ?? quoteTime, sessionPhase: phase, regularSessionPrice: regularChange == nil ? nil : 110, regularSessionChange: regularChange)

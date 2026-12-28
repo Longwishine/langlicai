@@ -14,7 +14,7 @@ import Testing
         #expect(ant.currency == .usd && ant.market == .us)
         #expect(PortfolioStatusBarStyle.signedAmount(ant.pnl, currency: ant.currency) == "-$1,234.00")
         let holding = Holding(code: "MSFT", name: "微软", shares: 10, cost: 90, price: 100, priceChange: -2, priceChangePct: -1.96, sector: "软件")
-        let now = try #require(ISO8601DateFormatter().date(from: "2026-12-04T16:00:00Z"))
+        let now = Date()
         model.quoteRefreshNow = { now }
         model.holdings = [holding]
         model.quotes = [holding.code: Quote(symbol: holding.code, name: holding.name, price: 100, change: -2, changePct: -1.96, changeBasis: .previousClose, sector: nil, source: "TradingView测试", sourceTime: now, sessionPhase: .regular)]
@@ -188,6 +188,14 @@ import Testing
         preferences.set(7.0, forKey: "currentUsdCnyRate")
         preferences.set(7.8, forKey: "currentUsdHkdRate")
         let snapshot = PortfolioSnapshot(cash: 1000, holdings: [], historyDates: [], priceHistory: [:], indices: [], etfExposures: [], usdCnyRate: 7, dataDate: "2026-11-20")
-        return Fixture(model: PortfolioViewModel(snapshot: snapshot, storageDirectory: dir, preferences: preferences), directory: dir, suite: suite, preferences: preferences)
+        let model = PortfolioViewModel(snapshot: snapshot, storageDirectory: dir, preferences: preferences)
+        let fxTime = Date()
+        model.applyExchangeRates([
+            Quote(symbol: "USDCNY", name: "美元人民币", price: 7, change: 0, changePct: 0,
+                  changeBasis: .previousClose, sector: nil, source: "测试", sourceTime: fxTime, instrumentKind: .exchangeRate),
+            Quote(symbol: "USDHKD", name: "美元港币", price: 7.8, change: 0, changePct: 0,
+                  changeBasis: .previousClose, sector: nil, source: "测试", sourceTime: fxTime, instrumentKind: .exchangeRate)
+        ])
+        return Fixture(model: model, directory: dir, suite: suite, preferences: preferences)
     }
 }

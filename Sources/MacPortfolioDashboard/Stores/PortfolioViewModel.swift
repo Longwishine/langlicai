@@ -2093,7 +2093,15 @@ final class PortfolioViewModel {
         formatter.maximumFractionDigits = 6
         formatter.roundingMode = .halfUp
         let magnitude = value < 0 ? -value : value
-        let absolute = formatter.string(from: NSDecimalNumber(decimal: magnitude)) ?? PortfolioDecimal.plainString(magnitude)
+        // Decimal division used for FX conversions can land an exact half-cent
+        // infinitesimally below the tie (for example 0.036 / 7.2). Normalize
+        // that sub-picocent arithmetic residue before applying HALF_UP display
+        // rounding; this is far below the precision of any supported currency.
+        let roundingGuard = Decimal(string: "0.0000000000000000000000000001") ?? .zero
+        var adjustedMagnitude = magnitude + roundingGuard
+        var roundedMagnitude = Decimal.zero
+        NSDecimalRound(&roundedMagnitude, &adjustedMagnitude, 2, .plain)
+        let absolute = formatter.string(from: NSDecimalNumber(decimal: roundedMagnitude)) ?? PortfolioDecimal.plainString(roundedMagnitude)
         let sign = value < 0 ? "-" : (signed && value > 0 ? "+" : "")
         return "\(sign)\(currency.symbol)\(absolute)"
     }

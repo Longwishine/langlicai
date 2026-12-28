@@ -59,7 +59,10 @@ struct LedgerCSVTests {
 
     @Test("错误金额、重复 ID 和不完整 CSV 整体拒绝")
     func invalidFiles() throws {
-        let transaction = PortfolioTransaction(sequence: 1, kind: .buy, symbol: "AAPL", shares: 2, price: 100, amount: 1)
+        let transaction = PortfolioTransaction(
+            sequence: 1, kind: .buy, symbol: "AAPL", shares: 2, price: 100, amount: 200,
+            csvDecimals: .init(shares: "2", price: "100", amount: "1")
+        )
         #expect(throws: PortfolioLedgerCSV.Failure.self) { try PortfolioLedgerCSV.decode(PortfolioLedgerCSV.encode([transaction])) }
         #expect(throws: PortfolioLedgerCSV.Failure.self) { try PortfolioLedgerCSV.decode(PortfolioLedgerCSV.encode([transaction, transaction])) }
         #expect(throws: PortfolioLedgerCSV.Failure.self) { try PortfolioLedgerCSV.decode(Data("id,amount\n1,2".utf8)) }

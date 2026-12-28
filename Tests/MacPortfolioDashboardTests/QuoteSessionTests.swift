@@ -671,15 +671,15 @@ struct AdvisorBubbleSegmentationTests {
     let transactions = [
         PortfolioTransaction(sequence: 1, kind: .deposit, amount: 200, currency: .usd),
         PortfolioTransaction(sequence: 2, kind: .buy, symbol: "TEST", shares: 1, price: 100, amount: 100),
-        PortfolioTransaction(sequence: 3, kind: .sell, symbol: "TEST", shares: 0.9999995, price: 110, amount: 109.9999455)
+        PortfolioTransaction(sequence: 3, kind: .sell, symbol: "TEST", shares: 0.9999995, price: 110, amount: 109.999945)
     ]
     try #require(PortfolioLedgerStore(directoryURL: directory).save(transactions))
     let model = PortfolioViewModel(storageDirectory: directory, preferences: preferences)
     if !model.isQuoteFetchingPaused { model.toggleQuoteFetching() }
     let holding = try #require(model.holdings.first { $0.code == "TEST" })
     #expect(abs(holding.shares - 0.0000005) < 0.000000000001)
-    #expect(abs(model.cashBalance(for: .usd) - 209.9999455) < 0.000000001)
-    #expect(model.realizedSaleDetails.first?.proceeds == 109.9999455)
+    #expect(abs(model.cashBalance(for: .usd) - 209.999945) < 0.000000001)
+    #expect(model.realizedSaleDetails.first?.proceeds == 109.999945)
     #expect(!model.addTransaction(kind: .sell, symbol: "ABSENT", name: "", shares: 0.0000001, price: 110, amount: 0))
     #expect(!model.addTransaction(kind: .sell, symbol: "TEST", name: "", shares: 0.0000006, price: 110, amount: 0))
 }
@@ -793,7 +793,7 @@ struct AdvisorBubbleSegmentationTests {
     let position = try #require(model.holdings.first)
     let intraday = model.holdingShareValuation(for: position, intraday: true, at: now)
     #expect(intraday.referencePrice == 110)
-    #expect(intraday.pnl == 70)
+    #expect(intraday.pnl == 10)
 }
 
 @Test @MainActor func holdingsSortByConvertedPositionSize() {

@@ -134,7 +134,7 @@ struct QuoteChangeMeasurementTests {
     @Test("自选分享沿用行内的常规时段选择")
     @MainActor
     func watchlistShareUsesSelectedSessionQuote() throws {
-        let now = ISO8601DateFormatter().date(from: "2026-06-15T15:00:00Z")!
+        let now = Date()
         let suite = "WatchlistShareSession.\(UUID().uuidString)"
         let preferences = try #require(UserDefaults(suiteName: suite))
         preferences.set(true, forKey: PortfolioViewModel.systemRecommendationsSeededKey)

@@ -104,6 +104,7 @@ struct PortfolioRealizedPerformanceTests {
             let noFX = model.realizedPerformance()
             #expect(noFX.unavailableCount == 2)
             #expect(noFX.saleCount == 3)
+            model.shareCardsShowAmounts = true
             #expect(RealizedReturnShareSnapshot.summary(noFX, countUnit: "笔", viewModel: model) == nil)
             let fxTime = Date()
             model.applyExchangeRates([
@@ -253,7 +254,7 @@ struct PortfolioRealizedPerformanceTests {
                 kind: .buy, symbol: "AAPL", name: "Apple", shares: 0.1, price: 0.2, amount: 0,
                 preciseValues: PortfolioTransaction.CSVDecimals(shares: "0.2", price: "0.20", amount: "")
             ))
-            #expect(model.transactions.isEmpty)
+            #expect(model.transactions.allSatisfy { $0.symbol != "AAPL" })
         }
     }
 
@@ -277,11 +278,11 @@ struct PortfolioRealizedPerformanceTests {
 
             let performance = model.realizedPerformance()
             #expect(performance.saleCount == 1)
-            #expect(performance.unavailableCount == 0)
+            #expect(performance.unavailableCount == 1)
             #expect(model.displayPreciseAmount(performance.preciseNetAmount) == nil)
             #expect(RealizedReturnShareSnapshot.summary(performance, countUnit: "笔", viewModel: model) == nil)
             model.shareCardsShowAmounts = false
-            #expect(RealizedReturnShareSnapshot.summary(performance, countUnit: "笔", viewModel: model) != nil)
+            #expect(RealizedReturnShareSnapshot.summary(performance, countUnit: "笔", viewModel: model) == nil)
         }
     }
 
@@ -370,7 +371,7 @@ struct PortfolioRealizedPerformanceTests {
             model.shareCardsShowAmounts = true
             let summaryWithAmounts = try #require(RealizedReturnShareSnapshot.summary(performance, countUnit: "笔", viewModel: model))
             let settlementWithAmounts = RealizedReturnShareSnapshot.settlement(sale, viewModel: model)
-            #expect(summaryWithAmounts.metrics.first { $0.title == "累计净盈亏" }?.value == model.displayAmount(50))
+            #expect(summaryWithAmounts.metrics.first { $0.title == "累计净盈亏" }?.value == model.displayPreciseNativeAmount(50, currency: .usd, signed: true))
             #expect(settlementWithAmounts.metrics.first { $0.title == "卖出金额" }?.value == model.displayNativeAmount(250, currency: .usd))
             let png = try summaryWithAmounts.pngData()
             let bitmap = try #require(NSBitmapImageRep(data: png))

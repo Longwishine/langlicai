@@ -42,8 +42,13 @@ import Testing
             #expect(bitmap.pixelsWide > 16 && bitmap.pixelsHigh > 16, "Undersized artwork for \(entry.symbol)")
             previewImages.append(("\(entry.rank)  \(entry.symbol)", artwork.image))
         }
-        // Reserving emblems must not add these stocks to the scrolling pool.
-        for symbol in ["BAC", "NIVF", "FCHL", "BFLR", "AUR"] {
+        // Some logos belong to stocks that Lite already includes in its token pool.
+        // Reserve artwork availability must not exclude those canonical Lite entries.
+        for symbol in ["BAC", "AUR"] {
+            #expect(StockTokenCatalog.usRows.flatMap { $0 }.contains(symbol))
+            #expect(StockTokenCatalog.mixedRows.flatMap { $0 }.contains(symbol))
+        }
+        for symbol in ["NIVF", "FCHL", "BFLR"] {
             #expect(!StockTokenCatalog.usRows.flatMap { $0 }.contains(symbol))
             #expect(!StockTokenCatalog.mixedRows.flatMap { $0 }.contains(symbol))
         }

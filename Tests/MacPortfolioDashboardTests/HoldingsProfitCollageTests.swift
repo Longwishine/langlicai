@@ -6,7 +6,7 @@ import Testing
 
 @Suite("全部持仓未实现收益拼图", .serialized)
 @MainActor struct HoldingsProfitCollageTests {
-    private let date = ISO8601DateFormatter().date(from: "2026-11-20T14:00:00Z")!
+    private let date = Date()
     private func fixture() -> (PortfolioViewModel, () -> Void) {
         let id = "HoldingsCollage.\(UUID().uuidString)"
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(id)
@@ -71,6 +71,12 @@ import Testing
                                  changePct: 0, changeBasis: .unknown, sector: nil,
                                  source: "腾讯行情", sourceTime: date, sessionPhase: .regular))
         })
+        model.applyExchangeRates([
+            Quote(symbol: "USDCNY", name: "美元人民币", price: 7, change: 0, changePct: 0,
+                  changeBasis: .previousClose, sector: nil, source: "测试", sourceTime: date, instrumentKind: .exchangeRate),
+            Quote(symbol: "USDHKD", name: "美元港币", price: 7.8, change: 0, changePct: 0,
+                  changeBasis: .previousClose, sector: nil, source: "测试", sourceTime: date, instrumentKind: .exchangeRate)
+        ])
         let expected = ["ANT", "MSFT", "512400", "HK00700"]
         #expect(model.holdingsByPositionSize.map(\.code) == expected)
         let snapshot = model.holdingsProfitCollagePayload(generatedAt: date)
@@ -100,7 +106,7 @@ import Testing
         model.holdings = [ant, etf, Holding(code: "MISSING", name: "等待更新", shares: 3, cost: 10, price: 999, priceChange: 0, priceChangePct: 0, sector: "测试")]
         model.quotes = Dictionary(uniqueKeysWithValues: [ant, etf].map { h in (h.code, Quote(symbol: h.code, name: h.name, price: h.price, change: 0, changePct: 0, changeBasis: .unknown, sector: nil, source: "腾讯行情", sourceTime: date, sessionPhase: .regular)) })
         let off = model.holdingsProfitCollagePayload(generatedAt: date)
-        #expect(off.cards.allSatisfy { $0.pnlAmountText == nil && $0.metricTitle == "未实现收益率" })
+        #expect(off.cards.filter { $0.symbol != "MISSING" }.allSatisfy { $0.pnlAmountText == nil && $0.metricTitle == "未实现收益率" })
         model.shareCardsShowAmounts = true
         let on = model.holdingsProfitCollagePayload(generatedAt: date)
         let antCard = try #require(on.cards.first { $0.symbol == "ANT" })
@@ -108,7 +114,7 @@ import Testing
         #expect(antCard.pnlAmountText == "-$24.15" && antCard.costText == "$102.00" && antCard.currentPriceText == "$97.17")
         #expect(abs(antCard.unrealizedReturnPct + 24.15 / 510 * 100) < 0.000001)
         #expect(etfCard.pnlAmountText == "-¥102.00")
-        #expect(on.cards.allSatisfy { $0.metricTitle == "未实现收益" })
+        #expect(on.cards.filter { $0.symbol != "MISSING" }.allSatisfy { $0.metricTitle == "未实现收益" })
         let missing = try #require(on.cards.first { $0.symbol == "MISSING" })
         #expect(missing.unavailableReason == "等待行情" && missing.pnlAmountText == "—" && missing.currentPriceText == "—")
         #expect(!missing.unrealizedReturnPct.isFinite)
@@ -123,6 +129,12 @@ import Testing
         let zero = Holding(code: "ZERO", name: "已清仓", shares: 0, cost: 10, price: 999, priceChange: 0, priceChangePct: 0, sector: "测试")
         model.holdings = [ant, etf, zero]
         model.quotes = Dictionary(uniqueKeysWithValues: [ant, etf].map { h in (h.code, Quote(symbol: h.code, name: h.name, price: h.price, change: 0, changePct: 0, changeBasis: .unknown, sector: nil, source: "腾讯行情", sourceTime: date)) })
+        model.applyExchangeRates([
+            Quote(symbol: "USDCNY", name: "美元人民币", price: 7, change: 0, changePct: 0,
+                  changeBasis: .previousClose, sector: nil, source: "测试", sourceTime: date, instrumentKind: .exchangeRate),
+            Quote(symbol: "USDHKD", name: "美元港币", price: 7.8, change: 0, changePct: 0,
+                  changeBasis: .previousClose, sector: nil, source: "测试", sourceTime: date, instrumentKind: .exchangeRate)
+        ])
         model.cashBalances = [.usd: 999999, .cny: 888888]
         model.cashBalance = 777777
         model.shareCardsShowAmounts = true

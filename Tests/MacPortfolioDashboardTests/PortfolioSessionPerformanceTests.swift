@@ -187,6 +187,14 @@ struct PortfolioSessionPerformanceTests {
         let friday = "2026-12-04"
         let now = Self.at("2026-12-05", "18:00")
         model.quoteRefreshNow = { now }
+        model.quotes["USDCNY"] = Quote(
+            symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0, changePct: 0,
+            changeBasis: .unknown, sector: nil, source: "Test", sourceTime: now
+        )
+        model.quotes["USDHKD"] = Quote(
+            symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0, changePct: 0,
+            changeBasis: .unknown, sector: nil, source: "Test", sourceTime: now
+        )
         try fill(model, .buy, shares: 10, price: 90, at: Self.at(friday, "12:00"))
         try fill(model, .buy, shares: 2, price: 40, at: Self.at(friday, "12:00"), symbol: "KO")
         try fill(model, .buy, shares: 1, price: 100, at: Self.at(friday, "12:00"), symbol: "NVDA")
