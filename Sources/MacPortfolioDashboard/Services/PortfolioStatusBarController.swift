@@ -117,7 +117,7 @@ enum PortfolioStatusBarStyle {
     }
 
     static func signedPercent(_ value: Double) -> String {
-        "\(value < 0 ? "" : "+")\(String(format: "%.2f", value))%"
+        "\(value < 0 ? "−" : (value > 0 ? "+" : ""))\(String(format: "%.2f", abs(value)))%"
     }
 
     static func movementColor(_ value: Double, scheme: MarketColorScheme) -> NSColor {

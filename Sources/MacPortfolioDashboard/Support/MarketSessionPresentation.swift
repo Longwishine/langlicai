@@ -71,14 +71,15 @@ struct MarketSessionGlyph: View {
     }
 
     private var primary: Color {
-        if kind == .regular { return .primary }
-        return colorScheme == .dark
-            ? Color(red: 0.55, green: 0.71, blue: 1.0)
-            : Color(red: 0.19, green: 0.37, blue: 0.78)
+        let palette = DashboardPalette(colorScheme: colorScheme)
+        return kind == .regular ? palette.ink : palette.extendedSession
     }
 
     private var secondary: Color {
-        primary.opacity(kind == .weekend ? 0.64 : 0.82)
+        if kind == .weekend { return primary.opacity(0.62) }
+        return colorScheme == .dark
+            ? Color(red: 0.82, green: 0.89, blue: 1.0)
+            : Color(red: 0.36, green: 0.52, blue: 0.88)
     }
 
     var body: some View {
@@ -88,14 +89,11 @@ struct MarketSessionGlyph: View {
             let stroke = StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
             switch kind {
             case .overnight:
-                var moon = Path()
-                moon.move(to: CGPoint(x: 15.5, y: 3.2))
-                moon.addCurve(to: CGPoint(x: 8.2, y: 20.4), control1: CGPoint(x: 4.2, y: 3.8), control2: CGPoint(x: 3.7, y: 16.8))
-                moon.addCurve(to: CGPoint(x: 17.1, y: 8.0), control1: CGPoint(x: 10.0, y: 22.0), control2: CGPoint(x: 18.6, y: 17.8))
-                moon.addCurve(to: CGPoint(x: 15.5, y: 3.2), control1: CGPoint(x: 14.1, y: 10.8), control2: CGPoint(x: 13.7, y: 5.1))
-                moon.closeSubpath()
+                let outer = Path(ellipseIn: CGRect(x: 4, y: 5, width: 15.2, height: 15.2))
+                let cutout = Path(ellipseIn: CGRect(x: 9.4, y: 3, width: 12.4, height: 12.4))
+                let moon = outer.subtracting(cutout)
                 drawing.fill(moon, with: .color(primary))
-                let star = Path(ellipseIn: CGRect(x: 17.2, y: 5.2, width: 2.7, height: 2.7))
+                let star = Path(ellipseIn: CGRect(x: 16.55, y: 5.15, width: 2.7, height: 2.7))
                 drawing.fill(star, with: .color(secondary))
 
             case .premarket, .postmarket:
@@ -109,25 +107,25 @@ struct MarketSessionGlyph: View {
                 drawing.stroke(sun, with: .color(primary), style: stroke)
                 var arrow = Path()
                 if kind == .premarket {
-                    arrow.move(to: CGPoint(x: 12, y: 10.5))
-                    arrow.addLine(to: CGPoint(x: 12, y: 4.8))
-                    arrow.move(to: CGPoint(x: 9.4, y: 7.4))
-                    arrow.addLine(to: CGPoint(x: 12, y: 4.8))
-                    arrow.addLine(to: CGPoint(x: 14.6, y: 7.4))
+                    arrow.move(to: CGPoint(x: 12, y: 10.6))
+                    arrow.addLine(to: CGPoint(x: 12, y: 4.6))
+                    arrow.move(to: CGPoint(x: 9.3, y: 7.3))
+                    arrow.addLine(to: CGPoint(x: 12, y: 4.6))
+                    arrow.addLine(to: CGPoint(x: 14.7, y: 7.3))
                 } else {
-                    arrow.move(to: CGPoint(x: 12, y: 4.8))
-                    arrow.addLine(to: CGPoint(x: 12, y: 10.5))
-                    arrow.move(to: CGPoint(x: 9.4, y: 7.9))
-                    arrow.addLine(to: CGPoint(x: 12, y: 10.5))
-                    arrow.addLine(to: CGPoint(x: 14.6, y: 7.9))
+                    arrow.move(to: CGPoint(x: 12, y: 4.6))
+                    arrow.addLine(to: CGPoint(x: 12, y: 10.6))
+                    arrow.move(to: CGPoint(x: 9.3, y: 7.9))
+                    arrow.addLine(to: CGPoint(x: 12, y: 10.6))
+                    arrow.addLine(to: CGPoint(x: 14.7, y: 7.9))
                 }
                 drawing.stroke(arrow, with: .color(secondary), style: stroke)
 
             case .weekend:
                 for (x, y, width, height, opacity) in [
-                    (3.2, 15.2, 3.9, 4.0, 0.56),
-                    (9.1, 10.2, 4.5, 4.6, 0.74),
-                    (15.2, 4.7, 5.2, 5.4, 1.0)
+                    (3.6, 15.4, 3.8, 4.0, 0.62),
+                    (9.2, 10.3, 4.2, 4.6, 0.78),
+                    (14.7, 4.7, 5.2, 5.6, 1.0)
                 ] {
                     var z = Path()
                     z.move(to: CGPoint(x: x, y: y))

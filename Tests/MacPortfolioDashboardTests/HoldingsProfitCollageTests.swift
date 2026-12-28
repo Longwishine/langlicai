@@ -267,7 +267,7 @@ import Testing
         #expect(pasteboard.data(forType: NSPasteboard.PasteboardType("com.langlicai.fixture")) == Data([1, 2, 3]))
     }
 
-    @Test("1/2/3/4/7/11张及40张星轨组合卡实际渲染PNG和TIFF，完整尺寸与末尾可见", .enabled(if: ProcessInfo.processInfo.environment["LANGLICAI_COLLAGE_QA_DIR"] != nil))
+    @Test("1/2/3/4/7/11张及40张星轨组合卡实际渲染PNG和TIFF，完整尺寸与末尾可见", .enabled(if: ProcessInfo.processInfo.environment["LANGLICAI_COLLAGE_QA_DIR"]?.isEmpty == false))
     func renderPreviews() async throws {
         let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["LANGLICAI_COLLAGE_QA_DIR"]!)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

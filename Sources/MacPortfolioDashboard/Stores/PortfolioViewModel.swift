@@ -4715,8 +4715,8 @@ final class PortfolioViewModel {
     }
 
     func displayPercent(_ value: Double) -> String {
-        let prefix = value >= 0 ? "+" : ""
-        return prefix + value.formatted(.number.precision(.fractionLength(2))) + "%"
+        let prefix = value < 0 ? "−" : (value > 0 ? "+" : "")
+        return prefix + abs(value).formatted(.number.precision(.fractionLength(2))) + "%"
     }
 
     func displayRatio(_ value: Double) -> String {

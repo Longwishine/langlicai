@@ -14,6 +14,7 @@ struct ContentView: View {
     @AppStorage(DashboardAppearanceMode.preferenceKey) private var appearance = DashboardAppearanceMode.system
     @SceneStorage("selectedDashboardSection") private var selectedSection = DashboardSection.overview
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
@@ -41,7 +42,7 @@ struct ContentView: View {
             .onChange(of: selectedSection) {
                 if selectedSection != .heatmap { heatmapPresentation.restore() }
             }
-            .tint(.cyan)
+            .tint(DashboardPalette(colorScheme: appearance.colorScheme ?? colorScheme).accent)
             .task {
                 await viewModel.autoRefreshLoop()
             }
@@ -205,7 +206,7 @@ private struct CustomerNameSheet: View {
     }
 }
 
-private enum DashboardSection: String, CaseIterable, Identifiable {
+enum DashboardSection: String, CaseIterable, Identifiable {
     case overview
     case detail
     case market
@@ -257,7 +258,7 @@ private enum DashboardSection: String, CaseIterable, Identifiable {
     }
 }
 
-private struct SidebarView: View {
+struct SidebarView: View {
     @Binding var selection: DashboardSection
     var viewModel: PortfolioViewModel
 
@@ -334,7 +335,7 @@ private struct SidebarAccountFooter: View {
     }
 }
 
-private struct DashboardDetailView: View {
+struct DashboardDetailView: View {
     let section: DashboardSection
     var viewModel: PortfolioViewModel
     @Binding var pendingNewsSymbol: String?
@@ -378,6 +379,54 @@ private struct DashboardDetailView: View {
         }
         .id(section)
     }
+}
+
+enum DashboardVisualFixtureRoute: String, CaseIterable {
+    case overview, detail, market, global, heatmap, news, analysis, data
+}
+
+/// Stable page fixtures rendered by the cloud macOS workflow. Kept beside the
+/// private page views so screenshots exercise the production screen composition.
+struct DashboardVisualFixtureView: View {
+    let route: DashboardVisualFixtureRoute
+    let viewModel: PortfolioViewModel
+    let size: CGSize
+    @State private var section: DashboardSection
+
+    init(route: DashboardVisualFixtureRoute, viewModel: PortfolioViewModel, size: CGSize = CGSize(width: 1280, height: 900)) {
+        self.route = route
+        self.viewModel = viewModel
+        self.size = size
+        _section = State(initialValue: DashboardSection(rawValue: route.rawValue) ?? .overview)
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            SidebarView(selection: $section, viewModel: viewModel)
+        } detail: {
+            if section == .global {
+                GlobalDashboardView(viewModel: viewModel, initialQuotes: Self.globalQuotes)
+            } else {
+                DashboardDetailView(
+                    section: section,
+                    viewModel: viewModel,
+                    pendingNewsSymbol: .constant(nil),
+                    pendingTradeSymbol: .constant(nil),
+                    onNavigate: { _, _ in }
+                )
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .frame(width: size.width, height: size.height)
+    }
+
+    private static let globalQuotes: [GlobalIndexQuote] = [
+        .init(region: "美洲", country: "美国", name: "标普 500", quoteCode: "SPX", location: "纽约", latitude: 40.7, longitude: -74.0, price: 7_430.93, change: 52.31, changePct: 0.71, updatedAt: "16:00", source: "腾讯环球指数", marketState: "close"),
+        .init(region: "美洲", country: "美国", name: "纳斯达克", quoteCode: "IXIC", location: "纽约", latitude: 40.7, longitude: -74.0, price: 25_187.15, change: 158.10, changePct: 0.63, updatedAt: "16:00", source: "腾讯环球指数", marketState: "close"),
+        .init(region: "亚洲", country: "中国香港", name: "恒生科技指数", quoteCode: "HSTECH", location: "香港", latitude: 22.3, longitude: 114.2, price: 3_527.98, change: -76.28, changePct: -2.12, updatedAt: "16:10", source: "腾讯环球指数", marketState: "close"),
+        .init(region: "亚洲", country: "中国", name: "上证指数", quoteCode: "000001.SH", location: "上海", latitude: 31.2, longitude: 121.5, price: 3_552.92, change: -4.98, changePct: -0.14, updatedAt: "15:00", source: "腾讯环球指数", marketState: "close"),
+        .init(region: "亚洲", country: "日本", name: "日经 225", quoteCode: "N225", location: "东京", latitude: 35.7, longitude: 139.7, price: 59_881.78, change: -361.29, changePct: -0.60, updatedAt: "15:30", source: "腾讯环球指数", marketState: "close")
+    ]
 }
 
 private struct OverviewDashboardView: View {
@@ -630,6 +679,11 @@ private struct GlobalDashboardView: View {
     private let favoritesKey = "global.index.favoriteQuoteCodes.v1"
     private let regions = ["全部", "美洲", "欧洲", "亚洲", "大洋洲", "表现"]
     private let globalIndexTileColumns = [GridItem(.adaptive(minimum: 200), spacing: 12)]
+
+    init(viewModel: PortfolioViewModel, initialQuotes: [GlobalIndexQuote] = []) {
+        self.viewModel = viewModel
+        _quotes = State(initialValue: initialQuotes)
+    }
 
     private var displayedQuotes: [GlobalIndexQuote] {
         let basisQuotes = globalWeatherBasis.visibleQuotes(from: quotes)
@@ -973,6 +1027,7 @@ private enum GlobalSnapshotExportFeedback {
 private struct GlobalSnapshotExportFeedbackBanner: View {
     let feedback: GlobalSnapshotExportFeedback
     let onDismiss: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 10) {
@@ -981,7 +1036,7 @@ private struct GlobalSnapshotExportFeedbackBanner: View {
 
             Text(message)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.84))
+                .foregroundStyle(.primary)
                 .lineLimit(2)
 
             Spacer(minLength: 12)
@@ -990,12 +1045,15 @@ private struct GlobalSnapshotExportFeedbackBanner: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.white.opacity(0.54))
+            .foregroundStyle(.secondary)
             .accessibilityLabel("关闭提示")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
+        .background(
+            tint.opacity(colorScheme == .dark ? 0.09 : 0.07),
+            in: RoundedRectangle(cornerRadius: 8)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 8)
                 .stroke(tint.opacity(0.24), lineWidth: 1)
@@ -1622,6 +1680,7 @@ private struct GlobalRegionWeatherCapsule: View {
     let weather: GlobalRegionWeather
     let basis: GlobalWeatherBasis
     let colorScheme: MarketColorScheme
+    @Environment(\.colorScheme) private var appearanceScheme
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1633,12 +1692,15 @@ private struct GlobalRegionWeatherCapsule: View {
             .accessibilityHidden(true)
             Text(label)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.black.opacity(0.72), in: Capsule())
+        .background(
+            appearanceScheme == .dark ? Color.black.opacity(0.72) : DashboardPalette(colorScheme: .light).pill,
+            in: Capsule()
+        )
         .overlay(
             Capsule()
                 .stroke(weather.tint(for: colorScheme).opacity(0.46), lineWidth: 1)
@@ -1718,7 +1780,7 @@ private struct GlobalIndexTile: View {
             Button(action: onToggleFavorite) {
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(isFavorite ? globalAccentSkyBlue : Color.white.opacity(0.42))
+                    .foregroundStyle(isFavorite ? globalAccentSkyBlue : Color.secondary)
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
@@ -1808,6 +1870,7 @@ private struct DataDashboardView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 16) {
+                            DashboardAppearanceCard()
                             FetchStatusCard(viewModel: viewModel)
                             RealizedReturnsCard(viewModel: viewModel)
                             TransactionEntryCard(
@@ -1825,7 +1888,6 @@ private struct DataDashboardView: View {
                             ManualPriceCard(viewModel: viewModel)
                             TransactionHistoryCard(viewModel: viewModel)
                             LedgerTransferCard(viewModel: viewModel)
-                            DashboardAppearanceCard()
                             MarketColorSettingsCard(viewModel: viewModel)
                             ShareAmountSettingsCard(viewModel: viewModel)
                             CustomerNameSettingsCard(viewModel: viewModel)
@@ -5497,12 +5559,15 @@ private struct MarkdownTableCell: View {
     let text: String
     let width: CGFloat
     let rowIndex: Int
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let isHeader = rowIndex == 0
         let font: Font = isHeader ? .caption.weight(.semibold) : .caption
         let foreground = Color.primary.opacity(isHeader ? 1 : 0.82)
-        let background = isHeader ? Color.cyan.opacity(0.14) : Color.white.opacity(rowIndex.isMultiple(of: 2) ? 0.045 : 0.025)
+        let background = isHeader
+            ? Color.cyan.opacity(colorScheme == .dark ? 0.14 : 0.10)
+            : DashboardPalette(colorScheme: colorScheme).pill.opacity(rowIndex.isMultiple(of: 2) ? 0.42 : 0.22)
         return Text(text)
             .font(font)
             .foregroundStyle(foreground)
@@ -5733,6 +5798,7 @@ private struct TencentSymbolSearchCard: View {
     @State private var isCollapsed = false
     @State private var selectedWatchlistItem: TrackedSecurity?
     @State private var regularSessionOnlySymbols: Set<String> = []
+    @Environment(\.colorScheme) private var colorScheme
 
     private let marketChoices: [TradingMarket] = [.chinaA, .hongKong, .us]
 
@@ -6043,6 +6109,7 @@ private struct TencentSymbolSearchCard: View {
 
     @ViewBuilder
     private func sessionModeButton(_ item: TrackedSecurity) -> some View {
+        let palette = DashboardPalette(colorScheme: colorScheme)
         let regularOnly = isRegularSessionOnly(item)
         let quote = watchlistQuote(item)
         let selectedQuote = viewModel.displayQuote(for: item.symbol)
@@ -6085,9 +6152,10 @@ private struct TencentSymbolSearchCard: View {
                             .font(.system(size: 7, weight: .semibold)).opacity(0.56)
                     }
                     .font(.caption2.weight(.semibold))
-                .foregroundStyle(regularOnly ? Color.secondary : Color.cyan)
+                    .foregroundStyle(regularOnly ? palette.muted : palette.extendedSession)
                     .padding(.horizontal, 7).padding(.vertical, 4)
-                    .background((regularOnly ? Color.secondary : Color.cyan).opacity(0.10), in: Capsule())
+                    .background(regularOnly ? palette.pill : palette.extendedSessionFill, in: Capsule())
+                    .overlay(Capsule().stroke(regularOnly ? palette.stroke : palette.extendedSessionStroke, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .help(regularOnly ? "切换到该自选的所选报价时段" : "仅该自选切换为常规交易时段")
@@ -6099,9 +6167,10 @@ private struct TencentSymbolSearchCard: View {
                     Text("常规时段").lineLimit(1)
                 }
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.muted)
                 .padding(.horizontal, 7).padding(.vertical, 4)
-                .background(Color.secondary.opacity(0.10), in: Capsule())
+                .background(palette.pill, in: Capsule())
+                .overlay(Capsule().stroke(palette.stroke, lineWidth: 1))
             }
         }
     }
@@ -6165,6 +6234,7 @@ private struct TencentSymbolSearchCard: View {
         let tint = changePct.map { movementColor($0, scheme: viewModel.marketColorScheme) } ?? .cyan
         let currentName = quote?.name ?? item.name
         let currentKind = quote?.instrumentKind == .unknown ? item.instrumentKind : (quote?.instrumentKind ?? item.instrumentKind)
+        let selectedColorScheme = colorScheme
 
         return HStack(alignment: .center, spacing: 14) {
             reorderHandle(item)
@@ -6276,12 +6346,16 @@ private struct TencentSymbolSearchCard: View {
         }
         .padding(11)
         .background(
-            item.isFavorite ? Color.yellow.opacity(0.045) : Color.white.opacity(0.035),
+            item.isFavorite
+                ? Color.yellow.opacity(selectedColorScheme == .dark ? 0.045 : 0.08)
+                : DashboardPalette(colorScheme: selectedColorScheme).pill.opacity(0.42),
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(item.isFavorite ? Color.yellow.opacity(0.16) : Color.white.opacity(0.055), lineWidth: 1)
+                .stroke(item.isFavorite
+                    ? Color.yellow.opacity(selectedColorScheme == .dark ? 0.16 : 0.26)
+                    : DashboardPalette(colorScheme: selectedColorScheme).stroke, lineWidth: 1)
         )
     }
 
@@ -6361,6 +6435,7 @@ private struct MarketScopeButton: View {
     let isSelected: Bool
     let action: () -> Void
     @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
@@ -6375,16 +6450,18 @@ private struct MarketScopeButton: View {
                     .opacity(isSelected ? 1 : 0)
                     .frame(width: 12)
             }
-            .foregroundStyle(isSelected ? Color.white : Color.white.opacity(isHovered ? 0.82 : 0.58))
+            .foregroundStyle(isSelected ? (colorScheme == .dark ? Color.white : Color.primary) : Color.secondary)
             .frame(maxWidth: .infinity, minHeight: 34)
             .padding(.horizontal, 8)
             .background(
-                isSelected ? Color.cyan.opacity(0.22) : Color.white.opacity(isHovered ? 0.09 : 0.045),
+                isSelected
+                    ? Color.cyan.opacity(colorScheme == .dark ? 0.22 : 0.12)
+                    : DashboardPalette(colorScheme: colorScheme).pill.opacity(isHovered ? 0.9 : 0.55),
                 in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(isSelected ? Color.cyan.opacity(0.58) : Color.white.opacity(isHovered ? 0.16 : 0.07), lineWidth: 1)
+                    .stroke(isSelected ? Color.cyan.opacity(colorScheme == .dark ? 0.58 : 0.42) : DashboardPalette(colorScheme: colorScheme).stroke, lineWidth: 1)
             )
         }
         .buttonStyle(CompactFeedbackButtonStyle())
@@ -6413,19 +6490,20 @@ private struct TrackedSecurityActionButton: View {
     let accessibilityLabel: String
     let action: () -> Void
     @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(isEnabled ? tint : Color.white.opacity(0.30))
+                .foregroundStyle(isEnabled ? tint : Color.secondary.opacity(0.55))
                 .frame(width: 32, height: 32)
                 .background(
-                    (isEnabled ? tint.opacity(isHovered ? 0.18 : 0.09) : Color.white.opacity(0.035)),
+                    (isEnabled ? tint.opacity(isHovered ? 0.18 : 0.09) : DashboardPalette(colorScheme: colorScheme).pill.opacity(0.5)),
                     in: Circle()
                 )
                 .overlay(
-                    Circle().stroke(isEnabled ? tint.opacity(isHovered ? 0.36 : 0.16) : Color.white.opacity(0.07), lineWidth: 1)
+                    Circle().stroke(isEnabled ? tint.opacity(isHovered ? 0.36 : 0.16) : DashboardPalette(colorScheme: colorScheme).stroke, lineWidth: 1)
                 )
         }
         .buttonStyle(CompactFeedbackButtonStyle())
@@ -6450,14 +6528,15 @@ private struct GreetingCard: View {
     var viewModel: PortfolioViewModel
     @State private var greetingTemplate = GreetingLibrary.pick(for: Date())
     @State private var displayedGreeting = ""
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack(alignment: .leading) {
             LinearGradient(
                 colors: [
-                    Color.white.opacity(0.07),
-                    Color.cyan.opacity(0.06),
-                    Color.white.opacity(0.035)
+                    colorScheme == .dark ? Color.white.opacity(0.07) : Color.cyan.opacity(0.075),
+                    colorScheme == .dark ? Color.cyan.opacity(0.06) : Color.clear,
+                    colorScheme == .dark ? Color.white.opacity(0.035) : DashboardPalette(colorScheme: .light).pill.opacity(0.28)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -6470,14 +6549,14 @@ private struct GreetingCard: View {
 
                 Text(displayedGreeting.isEmpty ? " " : displayedGreeting)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.82)
                     .frame(height: 54, alignment: .leading)
 
                 Text(viewModel.quoteDataSourceMode.detail)
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.68))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
                     .frame(height: 18, alignment: .leading)
@@ -6781,12 +6860,15 @@ private struct AttachedTokenQuoteBubble: View {
     let arrowOffset: CGFloat
     var viewModel: PortfolioViewModel
     let onClose: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: DashboardPalette { DashboardPalette(colorScheme: colorScheme) }
 
     var body: some View {
         VStack(spacing: 0) {
             if arrowEdge == .top {
                 TokenQuoteBubbleArrow()
-                    .fill(Color.black.opacity(0.92))
+                    .fill(palette.card)
                     .frame(width: 18, height: 10)
                     .offset(x: arrowOffset)
             }
@@ -6797,9 +6879,9 @@ private struct AttachedTokenQuoteBubble: View {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(.secondary)
                         .frame(width: 22, height: 22)
-                        .background(.white.opacity(0.08), in: Circle())
+                        .background(palette.pill.opacity(0.7), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .padding(8)
@@ -6808,12 +6890,12 @@ private struct AttachedTokenQuoteBubble: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(.white.opacity(0.14), lineWidth: 1)
+                    .stroke(palette.stroke, lineWidth: 1)
             )
 
             if arrowEdge == .bottom {
                 TokenQuoteBubbleArrow()
-                    .fill(Color.black.opacity(0.92))
+                    .fill(palette.card)
                     .frame(width: 18, height: 10)
                     .rotationEffect(.degrees(180))
                     .offset(x: arrowOffset)
@@ -6842,6 +6924,7 @@ private struct StockTokenArtwork: View {
     let symbol: String
     var isHovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
             ZStack {
@@ -6867,7 +6950,7 @@ private struct StockTokenArtwork: View {
         .clipShape(Circle())
         .overlay(
             Circle()
-                .stroke(isHovered ? Color.cyan.opacity(0.72) : .white.opacity(0.08), lineWidth: isHovered ? 2 : 1)
+                .stroke(isHovered ? Color.cyan.opacity(0.72) : DashboardPalette(colorScheme: colorScheme).stroke, lineWidth: isHovered ? 2 : 1)
         )
         .shadow(color: isHovered ? .cyan.opacity(0.20) : .black.opacity(0.30), radius: isHovered ? 12 : 10, x: 0, y: isHovered ? 4 : 7)
         .scaleEffect(isHovered && !reduceMotion ? 1.045 : 1)
@@ -6911,6 +6994,7 @@ private struct SpaceXTokenMark: View {
 private struct TokenQuotePopover: View {
     let symbol: String
     var viewModel: PortfolioViewModel
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let quote = viewModel.tokenQuote(for: symbol)
@@ -6919,10 +7003,10 @@ private struct TokenQuotePopover: View {
             HStack(spacing: 8) {
                 Text(symbol)
                     .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text(viewModel.tokenDisplayName(for: symbol))
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.68))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
 
@@ -6930,7 +7014,7 @@ private struct TokenQuotePopover: View {
                fullName != viewModel.tokenDisplayName(for: symbol) {
                 Text(fullName)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.54))
+                    .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
 
@@ -6938,20 +7022,20 @@ private struct TokenQuotePopover: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(viewModel.displayQuoteAmount(quote))
                         .font(.title3.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     Text(viewModel.displayQuoteChange(quote))
                         .font(.callout.monospacedDigit().weight(.semibold))
                         .foregroundStyle(quote.changeBasis == .unknown || quote.availability == .stale
-                            ? Color.white.opacity(0.58) : movementColor(quote.changePct, scheme: viewModel.marketColorScheme))
+                            ? Color.secondary : movementColor(quote.changePct, scheme: viewModel.marketColorScheme))
                 }
                 Text(quote.source)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.52))
+                    .foregroundStyle(.secondary)
                     .help(QuoteChangeMeasurementResolver.resolve(quote: quote, market: TradingMarket.inferred(from: symbol)).detail)
                 if let lookupMessage = viewModel.tokenQuoteLookupMessage(for: symbol) {
                     Text(lookupMessage)
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.48))
+                        .foregroundStyle(.secondary)
                 }
             } else {
                 HStack(spacing: 8) {
@@ -6961,14 +7045,14 @@ private struct TokenQuotePopover: View {
                     }
                     Text(viewModel.isFetchingTokenQuote(for: symbol) ? "正在查询" : "等待行情")
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundStyle(.primary)
                 }
                 Text(viewModel.tokenQuoteLookupMessage(for: symbol) ?? "当前统计信源尚未返回该代币报价")
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.56))
+                    .foregroundStyle(.secondary)
             }
 
-            Divider().overlay(.white.opacity(0.14))
+            Divider()
 
             Label(viewModel.tokenSector(for: symbol), systemImage: "building.2")
                 .font(.caption)
@@ -6976,7 +7060,7 @@ private struct TokenQuotePopover: View {
         }
         .padding(14)
         .frame(width: 260, alignment: .leading)
-        .background(Color.black.opacity(0.90))
+        .background(DashboardPalette(colorScheme: colorScheme).card)
     }
 }
 
@@ -14412,7 +14496,7 @@ private struct CardTitle: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: systemName)
-                .foregroundStyle(.cyan)
+                .foregroundStyle(DashboardPalette(colorScheme: colorScheme).accent)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.headline)
@@ -14423,6 +14507,8 @@ private struct CardTitle: View {
             }
         }
     }
+
+    @Environment(\.colorScheme) private var colorScheme
 }
 
 private struct MarketClosedBadge: View {

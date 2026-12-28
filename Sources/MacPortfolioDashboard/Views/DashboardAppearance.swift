@@ -30,9 +30,21 @@ struct DashboardPalette {
 
     var window: Color { dark ? rgb(18, 18, 20) : rgb(244, 245, 247) }
     var card: Color { dark ? rgb(28, 28, 30) : .white }
+    var cardTop: Color { dark ? rgb(36, 36, 39) : .white }
+    var cardBottom: Color { dark ? rgb(25, 25, 27) : rgb(250, 251, 252) }
     var stroke: Color { dark ? rgb(58, 58, 62) : rgb(225, 228, 232) }
     var pill: Color { dark ? rgb(42, 42, 45) : rgb(233, 236, 240) }
+    var ink: Color { dark ? rgb(245, 245, 247) : rgb(22, 24, 28) }
     var muted: Color { dark ? rgb(154, 156, 162) : rgb(106, 112, 122) }
+    var divider: Color { dark ? Color.white.opacity(0.10) : Color.black.opacity(0.10) }
+    var accent: Color { dark ? rgb(228, 230, 235) : rgb(31, 35, 40) }
+    var up: Color { dark ? rgb(125, 205, 158) : rgb(20, 142, 82) }
+    var down: Color { dark ? rgb(232, 128, 122) : rgb(206, 62, 56) }
+    var upFill: Color { dark ? rgb(31, 58, 46) : rgb(230, 244, 236) }
+    var downFill: Color { dark ? rgb(69, 40, 42) : rgb(251, 233, 232) }
+    var extendedSession: Color { dark ? rgb(139, 180, 255) : rgb(49, 94, 199) }
+    var extendedSessionFill: Color { dark ? rgb(35, 43, 61) : rgb(233, 239, 253) }
+    var extendedSessionStroke: Color { dark ? rgb(59, 77, 112) : rgb(200, 214, 247) }
 
     private func rgb(_ red: Double, _ green: Double, _ blue: Double) -> Color {
         Color(red: red / 255, green: green / 255, blue: blue / 255)
@@ -119,8 +131,11 @@ private struct DashboardCardStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         let palette = DashboardPalette(colorScheme: colorScheme)
-        let shape = RoundedRectangle(cornerRadius: 14)
-        return content.background(palette.card, in: shape)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return content.background(
+            LinearGradient(colors: [palette.cardTop, palette.cardBottom], startPoint: .top, endPoint: .bottom),
+            in: shape
+        )
             .overlay { shape.strokeBorder(palette.stroke).allowsHitTesting(false) }
     }
 }
