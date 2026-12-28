@@ -60,6 +60,11 @@
 - `c6caf38` 增加论坛公开网页检索回退，`7701c38` 将请求限制到验证过的公开站点。
 - `2ca7853` 增加可选的合成数据原生预览夹具，覆盖主题选择器、行情模式卡片和资讯分享图。
 - `5fc3167` 修复流水恢复前的保存校验，比较 JSON 时间戳实际保存精度，同时继续检测日期和备注编辑。
+
+## 打包尝试
+
+- 本地执行 `./script/package_release.sh`，脚本在 `script/build_and_run.sh` 第 30 行因 Linux 云端找不到 `swift` 而退出，状态码 127；环境同时没有 `xcodebuild`。`dist` 未创建，工作树无构建产物。此尝试没有推送代码或启动 GitHub workflow。
+- 这台机器是 Linux，无法通过下载 Swift 编译器补上 macOS SDK、AppKit/SwiftUI、codesign、`ditto`、`lipo` 与 `hdiutil` 等打包依赖；原生打包需 macOS runner。
 - `a0103cc` 增加 Graph PUT 协议 mock 覆盖，验证持仓快照文件上传请求。
 - `eb0e0fc` 删除资讯状态卡中重复的频道开关，筛选保留在主资讯工具栏。
 
