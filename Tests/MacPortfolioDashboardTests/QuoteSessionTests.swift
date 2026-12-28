@@ -678,7 +678,8 @@ struct AdvisorBubbleSegmentationTests {
         preciseValues: .init(shares: "0.9999995", price: "110", amount: "")
     ))
     let recorded = model.transactions.filter { $0.symbol == "TEST" }
-    #expect(recorded.map(\.kind) == [.buy, .sell])
+    let transactionDump = model.transactions.map { "\($0.kind.rawValue):\($0.symbol):seq\($0.sequence)" }.joined(separator: ", ")
+    #expect(recorded.map(\.kind) == [.buy, .sell], "Loaded ledger: \(transactionDump)")
     let sale = try #require(recorded.first { $0.kind == .sell })
     #expect(sale.preciseShares == PortfolioDecimal.parse("0.9999995"))
     #expect(sale.precisePrice == PortfolioDecimal.parse("110"))
