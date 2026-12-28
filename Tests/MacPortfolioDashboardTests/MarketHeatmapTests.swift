@@ -50,7 +50,13 @@ import Testing
         let catalog = installed.appendingPathComponent(filename)
         try Data("{}".utf8).write(to: catalog)
         try verify(expected: 1)
-        try Data(contentsOf: resources.appendingPathComponent(filename)).write(to: catalog)
+        let sourceCatalog = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/MacPortfolioDashboard/Resources")
+            .appendingPathComponent(filename)
+        try Data(contentsOf: sourceCatalog).write(to: catalog)
         try verify(expected: 0)
     }
 

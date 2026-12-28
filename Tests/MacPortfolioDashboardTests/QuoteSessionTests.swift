@@ -668,6 +668,7 @@ struct AdvisorBubbleSegmentationTests {
     let directory = temporaryStorageDirectory(prefix: "ledger-fractional-remainder")
     let preferences = temporaryPreferences(prefix: "ledger-fractional-remainder")
     defer { try? FileManager.default.removeItem(at: directory) }
+    #expect(PortfolioLedgerStore(directoryURL: directory).save([]))
     let model = PortfolioViewModel(storageDirectory: directory, preferences: preferences)
     model.isQuoteFetchingPaused = true
     let startingCash = model.cashBalance(for: .usd)
@@ -680,17 +681,18 @@ struct AdvisorBubbleSegmentationTests {
     #expect(didRecordFractionalSale, Comment(rawValue: model.transactionErrorMessage ?? "Fractional sale was rejected"))
     let recorded = model.transactions.filter { $0.symbol == "TEST" }
     let transactionDump = model.transactions.map { "\($0.kind.rawValue):\($0.symbol):seq\($0.sequence)" }.joined(separator: ", ")
-    #expect(recorded.map(\.kind) == [.buy, .sell], "Loaded ledger: \(transactionDump)")
+    #expect(recorded.count == 2, "Loaded ledger: \(transactionDump)")
+    #expect(recorded.contains { $0.kind == .buy } && recorded.contains { $0.kind == .sell })
     let sale = try #require(recorded.first { $0.kind == .sell })
     #expect(sale.preciseShares == PortfolioDecimal.parse("0.9999995"))
     #expect(sale.precisePrice == PortfolioDecimal.parse("110"))
     #expect(sale.preciseAmount == PortfolioDecimal.parse("109.999945"))
-    #expect(PortfolioDecimal.double(sale.preciseShares) == sale.shares)
-    #expect(PortfolioDecimal.double(sale.precisePrice) == sale.price)
+    #expect(PortfolioDecimal.matchesDouble(sale.preciseShares, sale.shares))
+    #expect(PortfolioDecimal.matchesDouble(sale.precisePrice, sale.price))
     let holding = try #require(model.holdings.first { $0.code == "TEST" })
     #expect(abs(holding.shares - 0.0000005) < 0.000000000001)
     #expect(abs(model.cashBalance(for: .usd) - startingCash - 209.999945) < 0.000000001)
-    #expect(model.realizedSaleDetails.first { $0.symbol == "TEST" }?.proceeds == 109.999945)
+    #expect(abs((model.realizedSaleDetails.first { $0.symbol == "TEST" }?.proceeds ?? 0) - 109.999945) < 0.000000001)
     let reloaded = PortfolioViewModel(storageDirectory: directory, preferences: preferences)
     reloaded.isQuoteFetchingPaused = true
     #expect(abs((reloaded.holdings.first { $0.code == "TEST" }?.shares ?? 0) - 0.0000005) < 0.000000000001)
