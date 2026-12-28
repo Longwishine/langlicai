@@ -75,7 +75,7 @@ struct RealizedReturnsCard: View {
         let displayFXAvailable = performance.amountCurrency == viewModel.currency
             || viewModel.confirmedUSDRate(for: viewModel.currency, at: Date()) != nil
         let amountsComplete = performance.unavailableCount == 0 && displayFXAvailable
-        VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("累计净盈亏 · \(viewModel.currency.rawValue)")
                     .font(.caption)

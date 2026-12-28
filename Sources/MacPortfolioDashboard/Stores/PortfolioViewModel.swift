@@ -939,7 +939,7 @@ final class PortfolioViewModel {
             guard let sales = source[currency] else { continue }
             let multiplier: Decimal
             if currency == self.currency {
-                multiplier = .one
+                multiplier = Decimal(1)
             } else {
                 guard let sourceRate = confirmedUSDRate(for: currency, at: now),
                       let displayRate = confirmedUSDRate(for: self.currency, at: now),

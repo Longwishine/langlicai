@@ -6041,6 +6041,7 @@ private struct TencentSymbolSearchCard: View {
         return quote.changePct
     }
 
+    @ViewBuilder
     private func sessionModeButton(_ item: TrackedSecurity) -> some View {
         let regularOnly = isRegularSessionOnly(item)
         let quote = watchlistQuote(item)
@@ -6063,46 +6064,44 @@ private struct TencentSymbolSearchCard: View {
             icon: .regular
         )
         let title = regularOnly ? "常规时段" : session.title
-        return Group {
-            if item.market == .us {
-                if quote?.sessionPhase == .manual {
-                    HStack(spacing: 4) {
-                        Image(systemName: "pencil.line")
-                        Text("手动报价").lineLimit(1)
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7).padding(.vertical, 4)
-                    .background(Color.secondary.opacity(0.10), in: Capsule())
-                } else if viewModel.quoteDataSourceMode == .automatic && hasSelectableExtendedQuote {
-                    Button {
-                        setRegularSessionOnly(!regularOnly, for: item)
-                    } label: {
-                        HStack(spacing: 4) {
-                            MarketSessionGlyph(kind: regularOnly ? .regular : session.icon, size: 13)
-                            Text(title).lineLimit(1)
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 7, weight: .semibold)).opacity(0.56)
-                        }
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(regularOnly ? .secondary : .cyan)
-                        .padding(.horizontal, 7).padding(.vertical, 4)
-                        .background((regularOnly ? Color.secondary : Color.cyan).opacity(0.10), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .help(regularOnly ? "切换到该自选的所选报价时段" : "仅该自选切换为常规交易时段")
-                    .accessibilityLabel("\(item.symbol) 报价时段：\(title)")
-                    .accessibilityHint(regularOnly ? "点击切换到所选报价时段" : "点击仅查看常规交易时段")
-                } else {
-                    HStack(spacing: 4) {
-                        MarketSessionGlyph(kind: .regular, size: 13)
-                        Text("常规时段").lineLimit(1)
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7).padding(.vertical, 4)
-                    .background(Color.secondary.opacity(0.10), in: Capsule())
+        if item.market == .us {
+            if quote?.sessionPhase == .manual {
+                HStack(spacing: 4) {
+                    Image(systemName: "pencil.line")
+                    Text("手动报价").lineLimit(1)
                 }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7).padding(.vertical, 4)
+                .background(Color.secondary.opacity(0.10), in: Capsule())
+            } else if viewModel.quoteDataSourceMode == .automatic && hasSelectableExtendedQuote {
+                Button {
+                    setRegularSessionOnly(!regularOnly, for: item)
+                } label: {
+                    HStack(spacing: 4) {
+                        MarketSessionGlyph(kind: regularOnly ? .regular : session.icon, size: 13)
+                        Text(title).lineLimit(1)
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 7, weight: .semibold)).opacity(0.56)
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(regularOnly ? .secondary : .cyan)
+                    .padding(.horizontal, 7).padding(.vertical, 4)
+                    .background((regularOnly ? Color.secondary : Color.cyan).opacity(0.10), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(regularOnly ? "切换到该自选的所选报价时段" : "仅该自选切换为常规交易时段")
+                .accessibilityLabel("\(item.symbol) 报价时段：\(title)")
+                .accessibilityHint(regularOnly ? "点击切换到所选报价时段" : "点击仅查看常规交易时段")
+            } else {
+                HStack(spacing: 4) {
+                    MarketSessionGlyph(kind: .regular, size: 13)
+                    Text("常规时段").lineLimit(1)
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7).padding(.vertical, 4)
+                .background(Color.secondary.opacity(0.10), in: Capsule())
             }
         }
     }
