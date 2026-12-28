@@ -285,11 +285,11 @@ struct PortfolioStatusBarTests {
         model.quoteRefreshNow = { Self.quoteTime }
         model.quotes["USDCNY"] = Quote(symbol: "USDCNY", name: "美元人民币", price: 7, change: 0,
                                         changePct: 0, changeBasis: .previousClose, sector: nil,
-                                        source: "腾讯行情", sourceTime: quoteTime, sessionPhase: .regular,
+                                        source: "腾讯行情", sourceTime: Self.quoteTime, sessionPhase: .regular,
                                         instrumentKind: .exchangeRate)
         model.quotes["USDHKD"] = Quote(symbol: "USDHKD", name: "美元港币", price: 7.8, change: 0,
                                         changePct: 0, changeBasis: .previousClose, sector: nil,
-                                        source: "腾讯行情", sourceTime: quoteTime, sessionPhase: .regular,
+                                        source: "腾讯行情", sourceTime: Self.quoteTime, sessionPhase: .regular,
                                         instrumentKind: .exchangeRate)
         return Fixture(model: model, directory: directory, suite: suite)
     }

@@ -51,7 +51,7 @@ struct MarketTradingStatusTests {
         #expect(MarketSessionPresentation.forQuote(market: .us, phase: .overnight, isWeekendReference: false, at: weekday)?.title == "夜盘")
         #expect(MarketSessionPresentation.forQuote(market: .us, phase: .premarket, isWeekendReference: false, at: weekday)?.icon == .premarket)
         #expect(MarketSessionPresentation.forQuote(market: .us, phase: .postmarket, isWeekendReference: false, at: weekday)?.title == "盘后")
-        #expect(MarketSessionPresentation.forQuote(market: .hk, phase: .regular, isWeekendReference: false, at: weekday) == nil)
+        #expect(MarketSessionPresentation.forQuote(market: .hongKong, phase: .regular, isWeekendReference: false, at: weekday) == nil)
 
         let saturday = date(2026, 6, 13, 12, 0, "America/New_York")
         #expect(MarketSessionPresentation.forQuote(market: .us, phase: .weekendPerp, isWeekendReference: false, at: saturday)?.title == "周末")

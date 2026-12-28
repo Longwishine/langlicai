@@ -125,13 +125,18 @@ struct PortfolioSessionPerformanceTests {
             let now = Self.at("2026-11-24", "11:30")
             model.quoteRefreshNow = { now }
             let tradeDate = now.addingTimeInterval(-30)
-            let transactions = (0..<1_000).flatMap { index in
-                [
-                    PortfolioTransaction(sequence: Int64(index * 2 + 1), kind: .buy, date: tradeDate,
-                                         symbol: "AAPL", name: "Apple", shares: 1, price: 0.01, amount: 0.01),
-                    PortfolioTransaction(sequence: Int64(index * 2 + 2), kind: .sell, date: tradeDate,
-                                         symbol: "AAPL", name: "Apple", shares: 1, price: 0.02, amount: 0.02)
-                ]
+            var transactions: [PortfolioTransaction] = []
+            transactions.reserveCapacity(2_000)
+            for index in 0..<1_000 {
+                let firstSequence = Int64(index * 2 + 1)
+                transactions.append(PortfolioTransaction(
+                    sequence: firstSequence, kind: .buy, date: tradeDate,
+                    symbol: "AAPL", name: "Apple", shares: 1, price: 0.01, amount: 0.01
+                ))
+                transactions.append(PortfolioTransaction(
+                    sequence: firstSequence + 1, kind: .sell, date: tradeDate,
+                    symbol: "AAPL", name: "Apple", shares: 1, price: 0.02, amount: 0.02
+                ))
             }
             try model.importLedgerCSV(transactions, mode: .replace)
             model.quotes["AAPL"] = Quote(
