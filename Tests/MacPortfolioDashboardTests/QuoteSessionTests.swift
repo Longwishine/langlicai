@@ -677,6 +677,14 @@ struct AdvisorBubbleSegmentationTests {
         kind: .sell, symbol: "TEST", name: "Sample", shares: 0.9999995, price: 110, amount: 0,
         preciseValues: .init(shares: "0.9999995", price: "110", amount: "")
     ))
+    let recorded = model.transactions.filter { $0.symbol == "TEST" }
+    #expect(recorded.map(\.kind) == [.buy, .sell])
+    let sale = try #require(recorded.first { $0.kind == .sell })
+    #expect(sale.preciseShares == PortfolioDecimal.parse("0.9999995"))
+    #expect(sale.precisePrice == PortfolioDecimal.parse("110"))
+    #expect(sale.preciseAmount == PortfolioDecimal.parse("109.999945"))
+    #expect(PortfolioDecimal.double(sale.preciseShares) == sale.shares)
+    #expect(PortfolioDecimal.double(sale.precisePrice) == sale.price)
     let holding = try #require(model.holdings.first { $0.code == "TEST" })
     #expect(abs(holding.shares - 0.0000005) < 0.000000000001)
     #expect(abs(model.cashBalance(for: .usd) - startingCash - 209.999945) < 0.000000001)
