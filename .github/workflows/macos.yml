@@ -22,7 +22,7 @@ on:
           - macos-15
           - macos-26
           - xcode-27
-        default: macos-15
+        default: xcode-27
       test_runner:
         description: Runner image for manual native test-only verification
         type: choice
@@ -30,14 +30,14 @@ on:
           - macos-15
           - macos-26
           - xcode-27
-        default: macos-15
+        default: xcode-27
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_only && 'macos-15-intel' || github.event_name == 'workflow_dispatch' && inputs.verify_package && (inputs.arm64_runner == 'macos-26' || inputs.arm64_runner == 'xcode-27') && inputs.arm64_runner || github.event_name == 'workflow_dispatch' && (inputs.test_runner == 'macos-26' || inputs.test_runner == 'xcode-27') && inputs.test_runner || 'macos-15' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_only && 'macos-15-intel' || github.event_name == 'workflow_dispatch' && inputs.verify_package && (inputs.arm64_runner == 'macos-26' || inputs.arm64_runner == 'xcode-27') && inputs.arm64_runner || github.event_name == 'workflow_dispatch' && (inputs.test_runner == 'macos-26' || inputs.test_runner == 'xcode-27') && inputs.test_runner || startsWith(github.ref, 'refs/tags/mac-v') && 'xcode-27' || 'macos-15' }}
     timeout-minutes: 120
     permissions:
       contents: write
@@ -52,7 +52,9 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || !inputs.compile_only
         env:
           LANGLICAI_PARITY_PREVIEW_DIR: ${{ inputs.verify_package && format('{0}/langlicai-parity-preview', runner.temp) || '' }}
-        run: swift test --no-parallel
+        run: |
+          DASHBOARD_EXECUTABLE="$(swift build --show-bin-path)/MacPortfolioDashboard"
+          LANGLICAI_DASHBOARD_EXECUTABLE="$DASHBOARD_EXECUTABLE" swift test --no-parallel
       - name: Retain candidate visual fixtures
         if: github.event_name == 'workflow_dispatch' && inputs.verify_package && !inputs.compile_only
         uses: actions/upload-artifact@v4

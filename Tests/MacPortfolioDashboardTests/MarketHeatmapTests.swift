@@ -9,14 +9,24 @@ import Testing
     func installedCatalogDoesNotFallBackToBuildDirectory() throws {
         // Run in a fresh process each time because the catalog is cached on first access.
         let files = FileManager.default
-        let resources = PortfolioResources.bundle.bundleURL
         let name = "MacPortfolioDashboard"
+        let configuredExecutable = ProcessInfo.processInfo.environment["LANGLICAI_DASHBOARD_EXECUTABLE"]
+            .map { URL(fileURLWithPath: $0) }
+        let resources = PortfolioResources.bundle.bundleURL
+        let executableCandidates = [
+            configuredExecutable,
+            resources.deletingLastPathComponent().appendingPathComponent(name)
+        ].compactMap { $0 }
+        let sourceExecutable = try #require(
+            executableCandidates.first { files.isExecutableFile(atPath: $0.path) },
+            "Could not locate the built MacPortfolioDashboard executable"
+        )
         let app = files.temporaryDirectory.appendingPathComponent("\(UUID()).app")
         let contents = app.appendingPathComponent("Contents")
-        let executable = contents.appendingPathComponent("MacOS/\(name)")
-        try files.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let installedExecutable = contents.appendingPathComponent("MacOS/\(name)")
+        try files.createDirectory(at: installedExecutable.deletingLastPathComponent(), withIntermediateDirectories: true)
         defer { try? files.removeItem(at: app) }
-        try files.copyItem(at: resources.deletingLastPathComponent().appendingPathComponent(name), to: executable)
+        try files.copyItem(at: sourceExecutable, to: installedExecutable)
         let plist = try PropertyListSerialization.data(
             fromPropertyList: ["CFBundleExecutable": name, "CFBundlePackageType": "APPL"],
             format: .xml, options: 0)
@@ -24,7 +34,7 @@ import Testing
 
         func verify(expected: Int32) throws {
             let process = Process()
-            process.executableURL = executable
+            process.executableURL = installedExecutable
             process.arguments = ["--verify-heatmap-resources"]
             process.standardOutput = FileHandle.nullDevice
             try process.run()
