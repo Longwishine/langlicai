@@ -673,10 +673,11 @@ struct AdvisorBubbleSegmentationTests {
     let startingCash = model.cashBalance(for: .usd)
     #expect(model.addTransaction(kind: .deposit, symbol: "", name: "", shares: 0, price: 0, amount: 200, currency: .usd))
     #expect(model.addTransaction(kind: .buy, symbol: "TEST", name: "Sample", shares: 1, price: 100, amount: 0))
-    #expect(model.addTransaction(
+    let didRecordFractionalSale = model.addTransaction(
         kind: .sell, symbol: "TEST", name: "Sample", shares: 0.9999995, price: 110, amount: 0,
         preciseValues: .init(shares: "0.9999995", price: "110", amount: "")
-    ))
+    )
+    #expect(didRecordFractionalSale, model.transactionErrorMessage ?? "Fractional sale was rejected")
     let recorded = model.transactions.filter { $0.symbol == "TEST" }
     let transactionDump = model.transactions.map { "\($0.kind.rawValue):\($0.symbol):seq\($0.sequence)" }.joined(separator: ", ")
     #expect(recorded.map(\.kind) == [.buy, .sell], "Loaded ledger: \(transactionDump)")
