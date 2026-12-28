@@ -6085,7 +6085,7 @@ private struct TencentSymbolSearchCard: View {
                             .font(.system(size: 7, weight: .semibold)).opacity(0.56)
                     }
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(regularOnly ? .secondary : .cyan)
+                .foregroundStyle(regularOnly ? Color.secondary : Color.cyan)
                     .padding(.horizontal, 7).padding(.vertical, 4)
                     .background((regularOnly ? Color.secondary : Color.cyan).opacity(0.10), in: Capsule())
                 }
