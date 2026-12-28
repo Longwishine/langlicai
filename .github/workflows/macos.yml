@@ -180,10 +180,10 @@ jobs:
             -in dist/release/manifest.json -sigfile dist/release/manifest.sig
       - name: Publish release and signed update channel
         env:
-          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test -n "$GH_TOKEN" || { echo "Missing GH_RELEASE_TOKEN with release asset upload permission" >&2; exit 1; }
+          test -n "$GH_TOKEN" || { echo "Missing GitHub Actions token" >&2; exit 1; }
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" dist/release/* --clobber
           else
