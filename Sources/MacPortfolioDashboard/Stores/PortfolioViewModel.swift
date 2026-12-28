@@ -1702,8 +1702,8 @@ final class PortfolioViewModel {
                   price.isFinite, price > 0,
                   let preciseShares, preciseShares > .zero, PortfolioDecimal.isFinite(preciseShares),
                   let precisePrice, precisePrice > .zero, PortfolioDecimal.isFinite(precisePrice),
-                  PortfolioDecimal.double(preciseShares) == shares,
-                  PortfolioDecimal.double(precisePrice) == price else {
+                  PortfolioDecimal.matchesDouble(preciseShares, shares),
+                  PortfolioDecimal.matchesDouble(precisePrice, price) else {
                 transactionErrorMessage = "请检查证券代码、股数和成交价。"
                 return false
             }
@@ -5091,8 +5091,8 @@ final class PortfolioViewModel {
                       transaction.price.isFinite, transaction.price > 0,
                       PortfolioDecimal.isFinite(transaction.preciseShares), transaction.preciseShares > .zero,
                       PortfolioDecimal.isFinite(transaction.precisePrice), transaction.precisePrice > .zero,
-                      PortfolioDecimal.double(transaction.preciseShares) == transaction.shares,
-                      PortfolioDecimal.double(transaction.precisePrice) == transaction.price,
+                      PortfolioDecimal.matchesDouble(transaction.preciseShares, transaction.shares),
+                      PortfolioDecimal.matchesDouble(transaction.precisePrice, transaction.price),
                       PortfolioDecimal.tradeAmountMatches(shares: transaction.preciseShares, price: transaction.precisePrice, amount: preciseAmount) else {
                     return "买入流水包含无效的代码、股数或成交价。"
                 }
@@ -5107,8 +5107,8 @@ final class PortfolioViewModel {
                       transaction.price.isFinite, transaction.price > 0,
                       PortfolioDecimal.isFinite(transaction.preciseShares), transaction.preciseShares > .zero,
                       PortfolioDecimal.isFinite(transaction.precisePrice), transaction.precisePrice > .zero,
-                      PortfolioDecimal.double(transaction.preciseShares) == transaction.shares,
-                      PortfolioDecimal.double(transaction.precisePrice) == transaction.price,
+                      PortfolioDecimal.matchesDouble(transaction.preciseShares, transaction.shares),
+                      PortfolioDecimal.matchesDouble(transaction.precisePrice, transaction.price),
                       PortfolioDecimal.tradeAmountMatches(shares: transaction.preciseShares, price: transaction.precisePrice, amount: preciseAmount) else {
                     return "卖出流水包含无效的代码、股数或成交价。"
                 }
@@ -5330,8 +5330,8 @@ final class PortfolioViewModel {
             if transaction.kind == .buy || transaction.kind == .sell {
                 guard PortfolioDecimal.tradeAmountMatches(
                     shares: transaction.preciseShares, price: transaction.precisePrice, amount: transaction.preciseAmount
-                ), PortfolioDecimal.double(transaction.preciseShares) == transaction.shares,
-                   PortfolioDecimal.double(transaction.precisePrice) == transaction.price else {
+                ), PortfolioDecimal.matchesDouble(transaction.preciseShares, transaction.shares),
+                   PortfolioDecimal.matchesDouble(transaction.precisePrice, transaction.price) else {
                     if transaction.kind == .sell { saleDetails.append(PortfolioRealizedSale(transaction: transaction)) }
                     continue
                 }

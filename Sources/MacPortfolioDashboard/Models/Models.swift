@@ -175,6 +175,14 @@ enum PortfolioDecimal {
         NSDecimalNumber(decimal: value).doubleValue
     }
 
+    static func matchesDouble(_ value: Decimal, _ candidate: Double) -> Bool {
+        guard isFinite(value), candidate.isFinite, let candidateDecimal = fromDouble(candidate) else { return false }
+        let difference = abs(value - candidateDecimal)
+        let relativeTolerance = abs(candidateDecimal) * Decimal(string: "0.000000000000001")!
+        let tolerance = max(relativeTolerance, Decimal(string: "0.000000000000001")!)
+        return difference <= tolerance
+    }
+
     static func isFinite(_ value: Decimal) -> Bool {
         double(value).isFinite
     }
