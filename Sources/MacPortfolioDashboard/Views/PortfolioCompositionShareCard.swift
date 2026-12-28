@@ -442,25 +442,15 @@ private struct CompositionShareCoin: View {
     var tilt: Double = -22
 
     var body: some View {
-        ZStack {
-            Ellipse().fill(Color.black.opacity(0.18)).frame(width: size * 1.04, height: size * 0.28)
-                .blur(radius: max(3, size * 0.045)).offset(y: size * 0.16)
-            Circle().fill(LinearGradient(colors: [Color(red: 0.50, green: 0.42, blue: 0.34), Color(red: 0.88, green: 0.80, blue: 0.70), Color(red: 0.48, green: 0.39, blue: 0.31)], startPoint: .leading, endPoint: .trailing))
-                .offset(y: size * 0.035)
-            Circle().fill(AngularGradient(colors: [Color(red: 0.70, green: 0.60, blue: 0.49), Color(red: 0.94, green: 0.87, blue: 0.78), Color(red: 0.60, green: 0.49, blue: 0.38), Color(red: 0.92, green: 0.84, blue: 0.74), Color(red: 0.70, green: 0.60, blue: 0.49)], center: .center))
-            Circle().stroke(Color(red: 0.36, green: 0.29, blue: 0.22).opacity(0.32), lineWidth: max(1, size * 0.012)).padding(size * 0.022)
-            Circle().fill(RadialGradient(colors: [.white, Color(red: 0.95, green: 0.93, blue: 0.89)], center: .topLeading, startRadius: 1, endRadius: size * 0.8)).padding(size * 0.075)
+        StockCoinArtwork(size: size, tilt: tilt, compact: size < 100) {
             if let artwork = HoldingShareLogoLibrary.artwork(for: symbol) {
-                Image(nsImage: artwork.image).resizable().interpolation(.high).scaledToFit().padding(size * 0.17).clipShape(Circle())
+                Image(nsImage: artwork.image).resizable().interpolation(.high).scaledToFit()
             } else {
-                HoldingShareFallbackLogo(symbol: symbol, showsOrnaments: false).scaleEffect(0.35).frame(width: size * 0.70, height: size * 0.70).clipShape(Circle())
+                Text(String(symbol.uppercased().prefix(3)))
+                    .font(.system(size: max(12, size * 0.18), weight: .bold, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.45)
+                    .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.15))
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .overlay(Circle().stroke(Color.white.opacity(0.65), lineWidth: max(1, size * 0.008)))
-        .shadow(color: .black.opacity(0.18), radius: max(3, size * 0.045), x: 0, y: max(2, size * 0.025))
-        .scaleEffect(x: 1, y: 0.88)
-        .rotationEffect(.degrees(tilt))
     }
 }

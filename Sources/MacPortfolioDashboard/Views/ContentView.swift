@@ -6601,6 +6601,7 @@ private struct StockTokenStage: View {
     var viewModel: PortfolioViewModel
     @State private var activeSelection: StockTokenStageSelection?
     @State private var rows = StockTokenCatalog.randomizedRows(for: .us)
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(spacing: 0) {
@@ -6611,6 +6612,7 @@ private struct StockTokenStage: View {
                     reverse: index % 2 == 1,
                     duration: rowDuration(symbolCount: rows[index].count),
                     viewModel: viewModel,
+                    isSceneActive: scenePhase == .active,
                     activePopoverTarget: activePopoverBinding(for: index)
                 )
                 .id("\(viewModel.trackedSecuritiesMarket.rawValue)-\(index)")
@@ -6653,6 +6655,7 @@ private struct StockTokenRow: View {
     let reverse: Bool
     let duration: TimeInterval
     var viewModel: PortfolioViewModel
+    var isSceneActive: Bool
     @Binding var activePopoverTarget: StockTokenHoverTarget?
     @State private var hoveredTargetID: String?
     @State private var hoverGeneration = 0
@@ -6665,8 +6668,8 @@ private struct StockTokenRow: View {
 
         ZStack {
             TimelineView(.animation(
-                minimumInterval: 1.0 / 60.0,
-                paused: reduceMotion
+                minimumInterval: 1.0 / 30.0,
+                paused: reduceMotion || !isSceneActive
             )) { context in
                 GeometryReader { proxy in
                     let liveAutoOffset = rawAutoOffset(at: context.date, contentWidth: contentWidth) + phaseCorrection
@@ -6937,32 +6940,29 @@ private struct StockTokenArtwork: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        StockCoinArtwork(size: 54, compact: true) {
             ZStack {
                 if symbol == "ANT" {
                     AntPoolArtwork()
                 } else if symbol == "SPACEX" || symbol == "SPCX" {
                     SpaceXTokenMark()
                 } else if let artwork = HoldingShareLogoLibrary.artwork(for: symbol) {
-                    Circle().fill(Color.white)
                     Image(nsImage: artwork.image)
                         .resizable()
                         .interpolation(.high)
                         .scaledToFit()
-                        .padding(11)
                 } else {
-                    Circle().fill(Color.white)
-                    Text(String(symbol.prefix(4)))
+                    Text(String(symbol.uppercased().prefix(3)))
                         .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.15))
                 }
             }
-        .frame(width: 54, height: 54)
-        .clipShape(Circle())
+        }
         .overlay(
             Circle()
                 .stroke(isHovered ? Color.cyan.opacity(0.72) : DashboardPalette(colorScheme: colorScheme).stroke, lineWidth: isHovered ? 2 : 1)
         )
-        .shadow(color: isHovered ? .cyan.opacity(0.20) : .black.opacity(0.30), radius: isHovered ? 12 : 10, x: 0, y: isHovered ? 4 : 7)
+        .shadow(color: .cyan.opacity(isHovered ? 0.20 : 0), radius: isHovered ? 8 : 0, x: 0, y: 4)
         .scaleEffect(isHovered && !reduceMotion ? 1.045 : 1)
         .frame(width: 74, height: 70)
     }

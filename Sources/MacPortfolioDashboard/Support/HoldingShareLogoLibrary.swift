@@ -9,6 +9,7 @@ enum HoldingShareLogoLibrary {
         let isVector: Bool
     }
     private static var cache: [String: Artwork] = [:]
+    private static var missingSymbols: Set<String> = []
     private static let aliases = [
         "NIO": "HK09866", "GOOGL": "GOOG",
         "BRKB": "BRK.B", "BRK-B": "BRK.B", "BRK.A": "BRK.B", "BRKA": "BRK.B", "BRK-A": "BRK.B",
@@ -31,6 +32,7 @@ enum HoldingShareLogoLibrary {
     static func artwork(for symbol: String) -> Artwork? {
         let normalized = TradingMarket.normalizedSymbol(symbol)
         if let cached = cache[normalized] { return cached }
+        if missingSymbols.contains(normalized) { return nil }
         let candidates = [normalized, aliases[normalized]].compactMap { $0 }
         for candidate in candidates {
             for directory in ["ShareLogos", "Logos"] {
@@ -67,6 +69,7 @@ enum HoldingShareLogoLibrary {
                 return artwork
             }
         }
+        missingSymbols.insert(normalized)
         return nil
     }
 

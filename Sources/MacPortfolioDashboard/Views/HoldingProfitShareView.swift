@@ -310,16 +310,8 @@ struct HoldingProfitShareCard: View {
     }
 
     private var medallion: some View {
-        ZStack {
-            Circle().fill(LinearGradient(colors: [warm.opacity(0.78), Color(red: 0.79, green: 0.68, blue: 0.53), warm.opacity(0.68)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(Circle().stroke(Color.white.opacity(isDark ? 0.42 : 0.74), lineWidth: 2))
-                .shadow(color: .black.opacity(isDark ? 0.35 : 0.13), radius: 20, y: 12)
-                .frame(width: 522, height: 522)
-            Circle().fill(RadialGradient(colors: [.white, Color(red: 0.98, green: 0.97, blue: 0.94), Color(red: 0.91, green: 0.89, blue: 0.85)], center: .topLeading, startRadius: 10, endRadius: 500))
-                .overlay(Circle().stroke(warm.opacity(0.22), lineWidth: 1.2))
-                .frame(width: 476, height: 476)
-            companyLogo.frame(width: 322, height: 322)
-                .clipShape(Circle())
+        StockCoinArtwork(size: 522, emblemScale: 0.62) {
+            companyLogo
         }
     }
 
@@ -342,7 +334,10 @@ struct HoldingProfitShareCard: View {
         } else if let artwork = HoldingShareLogoLibrary.artwork(for: payload.symbol) {
             Image(nsImage: artwork.image).resizable().interpolation(.high).scaledToFit()
         } else {
-            HoldingShareFallbackLogo(symbol: payload.symbol)
+            Text(String(payload.symbol.uppercased().prefix(3)))
+                .font(.system(size: 72, weight: .bold, design: .rounded))
+                .lineLimit(1).minimumScaleFactor(0.45)
+                .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.15))
         }
     }
 
