@@ -6946,8 +6946,8 @@ private struct StockTokenArtwork: View {
                     AntPoolArtwork()
                 } else if symbol == "SPACEX" || symbol == "SPCX" {
                     SpaceXTokenMark()
-                } else if let artwork = HoldingShareLogoLibrary.artwork(for: symbol) {
-                    Image(nsImage: artwork.image)
+                } else if let artwork = HoldingShareLogoLibrary.tokenArtwork(for: symbol) {
+                    Image(nsImage: artwork)
                         .resizable()
                         .interpolation(.high)
                         .scaledToFit()

@@ -10,6 +10,7 @@ enum HoldingShareLogoLibrary {
     }
     private static var cache: [String: Artwork] = [:]
     private static var missingSymbols: Set<String> = []
+    private static var tokenArtworkCache: [String: NSImage] = [:]
     private static let aliases = [
         "NIO": "HK09866", "GOOGL": "GOOG",
         "BRKB": "BRK.B", "BRK-B": "BRK.B", "BRK.A": "BRK.B", "BRKA": "BRK.B", "BRK-A": "BRK.B",
@@ -71,6 +72,27 @@ enum HoldingShareLogoLibrary {
         }
         missingSymbols.insert(normalized)
         return nil
+    }
+
+    /// Small raster variant for the many 54 pt overview tokens. Keeps the share
+    /// artwork at full resolution while avoiding large textures in the animated stage.
+    static func tokenArtwork(for symbol: String) -> NSImage? {
+        let normalized = TradingMarket.normalizedSymbol(symbol)
+        if let cached = tokenArtworkCache[normalized] { return cached }
+        guard let source = artwork(for: normalized)?.image,
+              let cgImage = source.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let scale = min(1, 144.0 / Double(max(cgImage.width, cgImage.height)))
+        let width = max(1, Int(Double(cgImage.width) * scale))
+        let height = max(1, Int(Double(cgImage.height) * scale))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return source }
+        context.interpolationQuality = .high
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let reduced = context.makeImage() else { return source }
+        let image = NSImage(cgImage: reduced, size: NSSize(width: width, height: height))
+        tokenArtworkCache[normalized] = image
+        return image
     }
 
     // The share medallion has a light face. White-only transparent brand variants
