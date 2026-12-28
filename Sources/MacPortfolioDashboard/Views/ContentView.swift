@@ -392,6 +392,7 @@ struct DashboardVisualFixtureView: View {
     let viewModel: PortfolioViewModel
     let size: CGSize
     @State private var section: DashboardSection
+    @State private var heatmapPresentation = HeatmapPresentation()
 
     init(route: DashboardVisualFixtureRoute, viewModel: PortfolioViewModel, size: CGSize = CGSize(width: 1280, height: 900)) {
         self.route = route
@@ -417,6 +418,7 @@ struct DashboardVisualFixtureView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .environment(heatmapPresentation)
         .frame(width: size.width, height: size.height)
     }
 
