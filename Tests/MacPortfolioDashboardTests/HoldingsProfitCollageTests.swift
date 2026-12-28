@@ -106,7 +106,9 @@ import Testing
         model.holdings = [ant, etf, Holding(code: "MISSING", name: "等待更新", shares: 3, cost: 10, price: 999, priceChange: 0, priceChangePct: 0, sector: "测试")]
         model.quotes = Dictionary(uniqueKeysWithValues: [ant, etf].map { h in (h.code, Quote(symbol: h.code, name: h.name, price: h.price, change: 0, changePct: 0, changeBasis: .unknown, sector: nil, source: "腾讯行情", sourceTime: date, sessionPhase: .regular)) })
         let off = model.holdingsProfitCollagePayload(generatedAt: date)
-        #expect(off.cards.filter { $0.symbol != "MISSING" }.allSatisfy { $0.pnlAmountText == nil && $0.metricTitle == "总收益率" })
+        #expect(off.cards.filter { $0.symbol != "MISSING" }.allSatisfy {
+            $0.pnlAmountText == nil && $0.costText == nil && $0.currentPriceText == nil && $0.metricTitle == "总收益率"
+        })
         model.shareCardsShowAmounts = true
         let on = model.holdingsProfitCollagePayload(generatedAt: date)
         let antCard = try #require(on.cards.first { $0.symbol == "ANT" })

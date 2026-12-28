@@ -89,8 +89,12 @@ extension PortfolioViewModel {
                 symbol: holding.code, name: name.isEmpty || name == holding.code ? tokenDisplayName(for: holding.code) : name,
                 unrealizedReturnPct: hasReturn ? (rate ?? .nan) : .nan,
                 generatedAt: generatedAt,
-                costText: referencePrice.map { displayHoldingAmount($0, for: holding) } ?? "—",
-                currentPriceText: hasPrice ? latestPrice.map { displayHoldingAmount($0, for: holding) } ?? "—" : "—",
+                costText: shareCardsShowAmounts
+                    ? (referencePrice.map { displayHoldingAmount($0, for: holding) } ?? "—")
+                    : nil,
+                currentPriceText: shareCardsShowAmounts
+                    ? (hasPrice ? latestPrice.map { displayHoldingAmount($0, for: holding) } ?? "—" : "—")
+                    : nil,
                 scope: effectiveScope,
                 subtitle: missing ?? quote.flatMap { collageQuoteNote($0, symbol: holding.code) },
                 pnlAmountText: shareCardsShowAmounts

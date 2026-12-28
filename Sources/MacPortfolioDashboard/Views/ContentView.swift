@@ -402,25 +402,33 @@ struct DashboardVisualFixtureView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        HStack(spacing: 0) {
             SidebarView(selection: $section, viewModel: viewModel)
-        } detail: {
-            if section == .global {
-                GlobalDashboardView(viewModel: viewModel, initialQuotes: Self.globalQuotes)
-            } else {
-                DashboardDetailView(
-                    section: section,
-                    viewModel: viewModel,
-                    pendingNewsSymbol: .constant(nil),
-                    pendingTradeSymbol: .constant(nil),
-                    onNavigate: { _, _ in }
-                )
+                .frame(width: 250, height: size.height)
+            Rectangle()
+                .fill(DashboardPalette(colorScheme: colorScheme).stroke)
+                .frame(width: 1)
+            Group {
+                if section == .global {
+                    GlobalDashboardView(viewModel: viewModel, initialQuotes: Self.globalQuotes)
+                } else {
+                    DashboardDetailView(
+                        section: section,
+                        viewModel: viewModel,
+                        pendingNewsSymbol: .constant(nil),
+                        pendingTradeSymbol: .constant(nil),
+                        onNavigate: { _, _ in }
+                    )
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationSplitViewStyle(.balanced)
         .environment(heatmapPresentation)
+        .background(SpaceBackground())
         .frame(width: size.width, height: size.height)
     }
+
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let globalQuotes: [GlobalIndexQuote] = [
         .init(region: "美洲", country: "美国", name: "标普 500", quoteCode: "SPX", location: "纽约", latitude: 40.7, longitude: -74.0, price: 7_430.93, change: 52.31, changePct: 0.71, updatedAt: "16:00", source: "腾讯环球指数", marketState: "close"),
