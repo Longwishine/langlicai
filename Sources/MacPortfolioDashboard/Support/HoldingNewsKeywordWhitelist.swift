@@ -55,7 +55,10 @@ enum HoldingNewsKeywordWhitelist {
     }
 
     static func matchingKeywords(for item: MarketNewsItem, keywords: [String]? = nil, limit: Int = 8) -> [String] {
-        let searchable = "\(item.title) \(item.summary ?? "")"
+        matchingKeywords(in: "\(item.title) \(item.summary ?? "")", keywords: keywords, limit: limit)
+    }
+
+    static func matchingKeywords(in searchable: String, keywords: [String]? = nil, limit: Int = 8) -> [String] {
         let searchableLower = searchable.localizedLowercase
         let asciiTokens = Set(
             searchable

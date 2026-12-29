@@ -324,6 +324,12 @@ struct AdvisorBubbleSegmentationTests {
     #expect(session(year: 2026, month: 11, day: 27, hour: 17, minute: 0) == .closed)
 }
 
+@Test func julyEarlyCloseDoesNotMoveToAnEarlierTradingDay() {
+    #expect(session(year: 2025, month: 7, day: 3, hour: 14, minute: 0) == .postmarket)
+    #expect(session(year: 2026, month: 7, day: 2, hour: 15, minute: 0) == .regular)
+    #expect(!USMarketCalendar.isTradingDay(nyDate(year: 2026, month: 7, day: 3, hour: 12, minute: 0)))
+}
+
 @Test func latestCloseKeepsPreviousTradingDayOnWeekend() {
     let date = nyDate(year: 2026, month: 6, day: 13, hour: 10, minute: 0)
     let regularClose = USMarketCalendar.latestRegularClose(at: date)
@@ -410,6 +416,26 @@ struct AdvisorBubbleSegmentationTests {
     #expect(candles.first?.close == 1_006)
     #expect(candles.first?.sampleCount == 2)
     #expect(candles.last?.close == 1_012)
+}
+
+@Test func assetTrendBuildsWeekCandlesAndLastFiveTradingSessions() {
+    let sundayNight = nyDate(year: 2026, month: 6, day: 7, hour: 22, minute: 0)
+    let dates = [8, 9, 10, 11, 12, 15, 16].map {
+        nyDate(year: 2026, month: 6, day: $0, hour: 10, minute: 0)
+    }
+    let samples = ([sundayNight] + dates).enumerated().map {
+        AssetTrendSample(timestamp: $0.element, totalAssets: 1_000 + Double($0.offset))
+    }
+    let series = PortfolioViewModel.assetTrendCandlesByInterval(from: samples, intervals: [.fullDay, .fiveDays, .week])
+    let daily = series[.fullDay, default: []]
+    let fiveDays = series[.fiveDays, default: []]
+    let weekly = series[.week, default: []]
+
+    #expect(AssetTrendInterval.fullDay.chartWindowCandles(from: daily, endingAt: 2, slotCount: 60).count == 2)
+    #expect(AssetTrendInterval.fiveDays.chartWindowCandles(from: fiveDays, endingAt: fiveDays.count, slotCount: 60).map(\.start) == Array(dates.suffix(5)))
+    #expect(weekly.map(\.sampleCount) == [6, 2])
+    #expect(weekly.first?.start == nyDate(year: 2026, month: 6, day: 8, hour: 0, minute: 0))
+    #expect(weekly.last?.close == 1_007)
 }
 
 @Test func assetTrendSessionScopeFollowsImportedMarkets() {
@@ -607,6 +633,26 @@ struct AdvisorBubbleSegmentationTests {
     #expect(model.transactionErrorMessage?.contains("卖出超过持仓") == true)
 }
 
+@Test @MainActor func portfolioRecordsLiteCompatibleFinancingWithoutRejectingValidSales() {
+    let directory = temporaryStorageDirectory(prefix: "ledger-financing")
+    let preferences = temporaryPreferences(prefix: "ledger-financing")
+    #expect(PortfolioLedgerStore(directoryURL: directory).save([]))
+    let model = PortfolioViewModel(storageDirectory: directory, preferences: preferences)
+    if !model.isQuoteFetchingPaused { model.toggleQuoteFetching() }
+
+    #expect(model.addTransaction(kind: .buy, symbol: "TEST", name: "Sample", shares: 2, price: 50, amount: 0))
+    #expect(model.cashBalance(for: .usd) == -100)
+    #expect(model.addTransaction(kind: .withdrawal, symbol: "", name: "", shares: 0, price: 0, amount: 25, currency: .usd))
+    #expect(model.cashBalance(for: .usd) == -125)
+    #expect(model.addTransaction(kind: .sell, symbol: "TEST", name: "Sample", shares: 1, price: 65, amount: 0))
+    #expect(model.cashBalance(for: .usd) == -60)
+    #expect(model.holdings.first { $0.code == "TEST" }?.shares == 1)
+    #expect(!model.addTransaction(kind: .sell, symbol: "TEST", name: "Sample", shares: 2, price: 65, amount: 0))
+
+    let reloaded = PortfolioViewModel(storageDirectory: directory, preferences: preferences)
+    #expect(reloaded.cashBalance(for: .usd) == -60)
+}
+
 @Test @MainActor func portfolioRejectsNonFiniteDeposit() {
     let directory = temporaryStorageDirectory(prefix: "ledger-nonfinite")
     let preferences = temporaryPreferences(prefix: "ledger-nonfinite")
@@ -618,6 +664,42 @@ struct AdvisorBubbleSegmentationTests {
     #expect(model.totalAssets.isFinite)
 }
 
+@Test @MainActor func portfolioKeepsFractionalRemainderAndBookedSaleAmount() throws {
+    let directory = temporaryStorageDirectory(prefix: "ledger-fractional-remainder")
+    let preferences = temporaryPreferences(prefix: "ledger-fractional-remainder")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    #expect(PortfolioLedgerStore(directoryURL: directory).save([]))
+    let model = PortfolioViewModel(storageDirectory: directory, preferences: preferences)
+    model.isQuoteFetchingPaused = true
+    let startingCash = model.cashBalance(for: .usd)
+    #expect(model.addTransaction(kind: .deposit, symbol: "", name: "", shares: 0, price: 0, amount: 200, currency: .usd))
+    #expect(model.addTransaction(kind: .buy, symbol: "TEST", name: "Sample", shares: 1, price: 100, amount: 0))
+    let didRecordFractionalSale = model.addTransaction(
+        kind: .sell, symbol: "TEST", name: "Sample", shares: 0.9999995, price: 110, amount: 0,
+        preciseValues: .init(shares: "0.9999995", price: "110", amount: "")
+    )
+    #expect(didRecordFractionalSale, Comment(rawValue: model.transactionErrorMessage ?? "Fractional sale was rejected"))
+    let recorded = model.transactions.filter { $0.symbol == "TEST" }
+    let transactionDump = model.transactions.map { "\($0.kind.rawValue):\($0.symbol):seq\($0.sequence)" }.joined(separator: ", ")
+    #expect(recorded.count == 2, "Loaded ledger: \(transactionDump)")
+    #expect(recorded.contains { $0.kind == .buy } && recorded.contains { $0.kind == .sell })
+    let sale = try #require(recorded.first { $0.kind == .sell })
+    #expect(sale.preciseShares == PortfolioDecimal.parse("0.9999995"))
+    #expect(sale.precisePrice == PortfolioDecimal.parse("110"))
+    #expect(sale.preciseAmount == PortfolioDecimal.parse("109.999945"))
+    #expect(PortfolioDecimal.matchesDouble(sale.preciseShares, sale.shares))
+    #expect(PortfolioDecimal.matchesDouble(sale.precisePrice, sale.price))
+    let holding = try #require(model.holdings.first { $0.code == "TEST" })
+    #expect(abs(holding.shares - 0.0000005) < 0.000000000001)
+    #expect(abs(model.cashBalance(for: .usd) - startingCash - 209.999945) < 0.000000001)
+    #expect(abs((model.realizedSaleDetails.first { $0.symbol == "TEST" }?.proceeds ?? 0) - 109.999945) < 0.000000001)
+    let reloaded = PortfolioViewModel(storageDirectory: directory, preferences: preferences)
+    reloaded.isQuoteFetchingPaused = true
+    #expect(abs((reloaded.holdings.first { $0.code == "TEST" }?.shares ?? 0) - 0.0000005) < 0.000000000001)
+    #expect(!model.addTransaction(kind: .sell, symbol: "ABSENT", name: "", shares: 0.0000001, price: 110, amount: 0))
+    #expect(!model.addTransaction(kind: .sell, symbol: "TEST", name: "", shares: 0.0000006, price: 110, amount: 0))
+}
+
 @Test @MainActor func portfolioRestoresLastKnownUsdCnyRate() {
     let directory = temporaryStorageDirectory(prefix: "exchange-rate")
     let preferences = temporaryPreferences(prefix: "exchange-rate")
@@ -625,6 +707,109 @@ struct AdvisorBubbleSegmentationTests {
 
     let model = PortfolioViewModel(storageDirectory: directory, preferences: preferences)
     #expect(abs(model.usdCnyRate - 7.2345) < 0.000001)
+}
+
+@Test @MainActor func exchangeRatesUpdateAsOneFreshPair() throws {
+    let directory = temporaryStorageDirectory(prefix: "exchange-rate-pair")
+    let preferences = temporaryPreferences(prefix: "exchange-rate-pair")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    preferences.set(7.1, forKey: "currentUsdCnyRate")
+    preferences.set(7.8, forKey: "currentUsdHkdRate")
+    let now = try #require(ISO8601DateFormatter().date(from: "2026-12-02T15:30:00Z"))
+    let model = PortfolioViewModel(storageDirectory: directory, preferences: preferences, initialQuoteDate: now)
+    model.quoteRefreshNow = { now }
+    #expect(model.confirmedUSDRate(for: .cny, at: now) == nil)
+    #expect(model.confirmedUSDRate(for: .hkd, at: now) == nil)
+
+    let partial = Quote(symbol: "USDCNY", name: "USD/CNY", price: 7.2, change: 0, changePct: 0,
+                        changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now)
+    model.applyExchangeRates([partial])
+    #expect(model.usdCnyRate == 7.1)
+    #expect(model.usdHkdRate == 7.8)
+    #expect(model.quotes["USDCNY"] == nil)
+
+    let cny = partial
+    let hkd = Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.9, change: 0, changePct: 0,
+                    changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now)
+    model.applyExchangeRates([cny, hkd])
+    #expect(model.usdCnyRate == 7.2)
+    #expect(model.usdHkdRate == 7.9)
+    #expect(model.confirmedUSDRate(for: .cny, at: now) == 7.2)
+    #expect(model.confirmedUSDRate(for: .hkd, at: now) == 7.9)
+
+    model.applyExchangeRates([
+        Quote(symbol: "USDCNY", name: "USD/CNY", price: 7.3, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now),
+        Quote(symbol: "USDHKD", name: "USD/HKD", price: 0, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now)
+    ])
+    #expect(model.usdCnyRate == 7.2)
+    #expect(model.usdHkdRate == 7.9)
+
+    let future = now.addingTimeInterval(121)
+    model.applyExchangeRates([
+        Quote(symbol: "USDCNY", name: "USD/CNY", price: 7.3, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: future),
+        Quote(symbol: "USDHKD", name: "USD/HKD", price: 8.0, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: future)
+    ])
+    #expect(model.usdCnyRate == 7.2)
+    #expect(model.usdHkdRate == 7.9)
+
+    let older = now.addingTimeInterval(-1)
+    model.applyExchangeRates([
+        Quote(symbol: "USDCNY", name: "USD/CNY", price: 6.8, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: older),
+        Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.6, change: 0, changePct: 0,
+              changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: older)
+    ])
+    #expect(model.usdCnyRate == 7.2)
+    #expect(model.usdHkdRate == 7.9)
+}
+
+@Test @MainActor func accountOverviewRequiresSpotQuotesAndKnownExchangeRates() throws {
+    let directory = temporaryStorageDirectory(prefix: "overview-valuation")
+    let preferences = temporaryPreferences(prefix: "overview-valuation")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let now = try #require(ISO8601DateFormatter().date(from: "2026-12-02T15:30:00Z"))
+    let snapshot = PortfolioSnapshot(cash: 0, holdings: [], historyDates: [], priceHistory: [:], indices: [],
+                                     etfExposures: [], usdCnyRate: 7, dataDate: "2026-12-02")
+    let ledger = [
+        PortfolioTransaction(sequence: 1, kind: .deposit, date: now, amount: 200, currency: .usd),
+        PortfolioTransaction(sequence: 2, kind: .buy, date: now, symbol: "TEST", shares: 1, price: 100, amount: 100)
+    ]
+    try #require(PortfolioLedgerStore(directoryURL: directory).save(ledger))
+    let model = PortfolioViewModel(snapshot: snapshot, storageDirectory: directory, preferences: preferences)
+    model.quoteRefreshNow = { now }
+    model.currency = .usd
+    #expect(!model.overviewValuation.isComplete)
+    #expect(model.overviewValuation.missingQuoteCount == 1)
+    #expect(model.portfolioReturnSharePayload(scope: .total) == nil)
+
+    model.quotes["TEST"] = Quote(symbol: "TEST", name: "Synthetic", price: 120, change: 10, changePct: 9.09,
+                                 changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now,
+                                 sessionPhase: .regular)
+    #expect(model.overviewValuation.isComplete)
+    #expect(model.overviewValuation.total == 220)
+    #expect(model.overviewValuation.pnlPercent == 10)
+
+    model.currency = .cny
+    #expect(!model.overviewValuation.isComplete)
+    #expect(model.overviewValuation.missingExchangeRate)
+    #expect(model.weightedTrendProjection == nil)
+    model.quotes["USDCNY"] = Quote(symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0, changePct: 0,
+                                   changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: now)
+    model.quotes["USDHKD"] = Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0, changePct: 0,
+                                   changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: now)
+    #expect(model.overviewValuation.isComplete)
+    #expect(model.overviewValuation.total == 1_540)
+    #expect(model.overviewValuation.pnl == 140)
+    #expect(model.weightedTrendProjection?.displayRate == 7)
+    #expect(model.weightedTrendProjection?.costBasis == 1_400)
+    let position = try #require(model.holdings.first)
+    let intraday = model.holdingShareValuation(for: position, intraday: true, at: now)
+    #expect(intraday.referencePrice == 110)
+    #expect(intraday.pnl == 10)
 }
 
 @Test @MainActor func holdingsSortByConvertedPositionSize() {

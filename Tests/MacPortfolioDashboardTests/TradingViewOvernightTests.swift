@@ -208,6 +208,12 @@ struct TradingViewOvernightTests {
             "NVDA": fallback(),
             "600000": Quote(symbol: "600000", name: "银行", price: 10, change: 0, changePct: 0, changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: now, sessionPhase: .regular)
         ]
+        model.applyExchangeRates([
+            Quote(symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0, changePct: 0,
+                  changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: now),
+            Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0, changePct: 0,
+                  changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: now)
+        ])
         model.assetTrend = []
         model.recordCurrentAssetTrendSnapshot(sampledAt: now)
         #expect(model.assetTrend.isEmpty)

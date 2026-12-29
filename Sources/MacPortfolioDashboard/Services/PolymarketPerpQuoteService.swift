@@ -1,16 +1,5 @@
 import Foundation
 
-struct PolymarketPerpMark: Equatable, Sendable {
-    let price: Double
-    let sourceTime: Date
-    let vendorSymbol: String
-
-    nonisolated func isFresh(at date: Date) -> Bool {
-        let age = date.timeIntervalSince(sourceTime)
-        return age >= -5 && age <= 60
-    }
-}
-
 actor PolymarketPerpQuoteService {
     private static let catalogURL = URL(string: "https://api.perpetuals.polymarket.com/v1/info/instruments?category=equity")!
     private static let tickerURL = URL(string: "https://api.perpetuals.polymarket.com/v1/info/tickers")!
@@ -25,7 +14,7 @@ actor PolymarketPerpQuoteService {
         self.clock = clock
     }
 
-    func fetch(symbols: [String]) async throws -> [String: PolymarketPerpMark] {
+    func fetch(symbols: [String]) async throws -> [String: WeekendPerpMark] {
         let requested = Set(symbols.map(TradingMarket.normalizedSymbol).filter { !$0.isEmpty })
         guard !requested.isEmpty else { return [:] }
 
@@ -40,7 +29,7 @@ actor PolymarketPerpQuoteService {
 
         let tickers: [Ticker] = try await get(Self.tickerURL)
         let now = clock()
-        var marks: [String: PolymarketPerpMark] = [:]
+        var marks: [String: WeekendPerpMark] = [:]
         for ticker in tickers {
             guard let symbol = selected[ticker.instrumentID],
                   ticker.symbol == instruments[ticker.instrumentID]?.symbol,
@@ -98,9 +87,9 @@ actor PolymarketPerpQuoteService {
 
         var stockSymbol: String? {
             // The displayed GOOGL contract tracks class A shares under the internal GOOG-USD identifier.
-            let quotedSymbol = displaySymbol ?? symbol
+            let quotedSymbol = displaySymbol.flatMap { $0.isEmpty ? nil : $0 } ?? symbol
             guard quotedSymbol.hasSuffix("-USD") else { return nil }
-            let stockSymbol = String(quotedSymbol.dropLast("-USD".count))
+            let stockSymbol = WeekendPerpQuoteService.canonicalSymbol(String(quotedSymbol.dropLast("-USD".count)))
             return stockSymbol.isEmpty ? nil : stockSymbol
         }
 
@@ -122,10 +111,10 @@ actor PolymarketPerpQuoteService {
             case markPrice = "mark_price"
         }
 
-        func mark(at now: Date) -> PolymarketPerpMark? {
+        func mark(at now: Date) -> WeekendPerpMark? {
             guard let markPrice, let price = Double(markPrice), price.isFinite, price > 0, let timestamp else { return nil }
             let sourceTime = Date(timeIntervalSince1970: Double(timestamp) / 1_000)
-            let mark = PolymarketPerpMark(price: price, sourceTime: sourceTime, vendorSymbol: symbol)
+            let mark = WeekendPerpMark(price: price, sourceTime: sourceTime, vendorSymbol: symbol)
             return mark.isFresh(at: now) ? mark : nil
         }
     }

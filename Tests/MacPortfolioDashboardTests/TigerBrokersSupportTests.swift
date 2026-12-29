@@ -21,8 +21,8 @@ import Testing
         }
         #expect(TencentQuoteService.lookupSymbol(from: "TIGR", market: .hongKong) == nil)
         #expect(USSecurityIdentity.primaryTicker(for: "TIGR") == "NASDAQ:TIGR")
-        #expect(!StockTokenCatalog.rows(for: .us).contains { $0.contains("TIGR") })
-        #expect(!StockTokenCatalog.mixedRows.contains { $0.contains("TIGR") })
+        #expect(StockTokenCatalog.rows(for: .us).flatMap { $0 }.filter { $0 == "TIGR" }.count == 1)
+        #expect(StockTokenCatalog.mixedRows.flatMap { $0 }.filter { $0 == "TIGR" }.count == 1)
 
         for input in ["老虎证券", "Tiger Brokers", "UP Fintech Holding Limited", "NASDAQ:TIGR"] {
             let draft = try VoiceLedgerParser.parse("买入\(input)三股，每股四美元", securities: [], defaultCurrency: .hkd)

@@ -11,7 +11,7 @@ enum Currency: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .usd: return "$"
         case .cny: return "¥"
-        case .hkd: return "HK$"
+        case .hkd: return "$"
         }
     }
 }
@@ -159,6 +159,49 @@ enum PortfolioTransactionKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum PortfolioDecimal {
+    static let locale = Locale(identifier: "en_US_POSIX")
+
+    static func parse(_ source: String) -> Decimal? {
+        Decimal(string: source.trimmingCharacters(in: .whitespacesAndNewlines), locale: locale)
+    }
+
+    static func fromDouble(_ value: Double) -> Decimal? {
+        guard value.isFinite else { return nil }
+        return parse(String(value))
+    }
+
+    static func double(_ value: Decimal) -> Double {
+        NSDecimalNumber(decimal: value).doubleValue
+    }
+
+    static func matchesDouble(_ value: Decimal, _ candidate: Double) -> Bool {
+        guard isFinite(value), candidate.isFinite, let candidateDecimal = fromDouble(candidate) else { return false }
+        let difference = abs(value - candidateDecimal)
+        let relativeTolerance = abs(candidateDecimal) * Decimal(string: "0.000000000000001")!
+        let tolerance = max(relativeTolerance, Decimal(string: "0.000000000000001")!)
+        return difference <= tolerance
+    }
+
+    static func isFinite(_ value: Decimal) -> Bool {
+        double(value).isFinite
+    }
+
+    static func tradeAmountMatches(shares: Decimal, price: Decimal, amount: Decimal) -> Bool {
+        guard isFinite(shares), shares > .zero,
+              isFinite(price), price > .zero,
+              isFinite(amount), amount > .zero else { return false }
+        let product = shares * price
+        guard isFinite(product) else { return false }
+        let tolerance = max(abs(product) * Decimal(string: "0.00000001")!, Decimal(string: "0.000001")!)
+        return abs(product - amount) <= tolerance
+    }
+
+    static func plainString(_ value: Decimal) -> String {
+        NSDecimalNumber(decimal: value).stringValue
+    }
+}
+
 struct PortfolioTransaction: Identifiable, Codable, Hashable {
     var id: UUID
     var sequence: Int64
@@ -174,7 +217,7 @@ struct PortfolioTransaction: Identifiable, Codable, Hashable {
     var market: TradingMarket
     var currency: Currency
     var marketVerified: Bool
-    // Android stores decimal values exactly. Keep its original values for subsequent exports.
+    // Keep exact decimal values across local JSON replay and CSV/OneDrive round trips.
     var csvDecimals: CSVDecimals?
 
     struct CSVDecimals: Codable, Hashable {
@@ -197,7 +240,8 @@ struct PortfolioTransaction: Identifiable, Codable, Hashable {
         isVoided: Bool = false,
         market: TradingMarket? = nil,
         currency: Currency? = nil,
-        marketVerified: Bool = true
+        marketVerified: Bool = true,
+        csvDecimals: CSVDecimals? = nil
     ) {
         self.id = id
         self.sequence = sequence
@@ -211,11 +255,24 @@ struct PortfolioTransaction: Identifiable, Codable, Hashable {
         self.note = note
         self.isVoided = isVoided
         self.marketVerified = marketVerified
+        self.csvDecimals = csvDecimals
         let inferredMarket = TradingMarket.inferred(from: self.symbol)
         let usesDeclaredMarket = self.symbol.isEmpty || kind == .deposit || kind == .withdrawal
         let resolvedMarket = usesDeclaredMarket ? (market ?? inferredMarket) : inferredMarket
         self.market = resolvedMarket
         self.currency = usesDeclaredMarket ? (currency ?? resolvedMarket.currency) : resolvedMarket.currency
+    }
+
+    var preciseShares: Decimal { PortfolioDecimal.parse(csvDecimals?.shares ?? "") ?? PortfolioDecimal.fromDouble(shares) ?? .zero }
+    var precisePrice: Decimal { PortfolioDecimal.parse(csvDecimals?.price ?? "") ?? PortfolioDecimal.fromDouble(price) ?? .zero }
+    var preciseAmount: Decimal {
+        if let stored = PortfolioDecimal.parse(csvDecimals?.amount ?? "") { return stored }
+        // Legacy JSON did not carry the decimal CSV fields and may contain a binary
+        // Double product. Reconstruct only those older trade amounts from decimal inputs.
+        if kind == .buy || kind == .sell {
+            return preciseShares * precisePrice
+        }
+        return PortfolioDecimal.fromDouble(amount) ?? .zero
     }
 
     enum CodingKeys: String, CodingKey {
@@ -287,19 +344,30 @@ struct PortfolioRealizedSale: Identifiable, Equatable {
     let currency: Currency
     let soldShares: Double
     let salePrice: Double
+    let preciseSalePrice: Decimal
     let averageBuyPrice: Double?
     let releasedCost: Double?
     let proceeds: Double?
+    let preciseAverageBuyPrice: Decimal?
+    let preciseReleasedCost: Decimal?
+    let preciseProceeds: Decimal?
+
+    var precisePnl: Decimal? {
+        guard let preciseProceeds, let preciseReleasedCost else { return nil }
+        return preciseProceeds - preciseReleasedCost
+    }
+
+    var preciseUnitSpread: Decimal? {
+        guard let preciseAverageBuyPrice else { return nil }
+        return preciseSalePrice - preciseAverageBuyPrice
+    }
 
     var unitSpread: Double? { averageBuyPrice.map { salePrice - $0 } }
 
     var pnl: Double? {
-        guard let proceeds, let releasedCost else { return nil }
-        let result = proceeds - releasedCost
-        guard result.isFinite else { return nil }
-        // Suppress floating-point residue when a sale breaks even.
-        let roundingTolerance = max(proceeds.ulp, releasedCost.ulp) * 8
-        return abs(result) <= roundingTolerance ? 0 : result
+        guard let precisePnl else { return nil }
+        let result = PortfolioDecimal.double(precisePnl)
+        return result.isFinite ? result : nil
     }
 
     init(
@@ -308,7 +376,10 @@ struct PortfolioRealizedSale: Identifiable, Equatable {
         soldShares: Double? = nil,
         averageBuyPrice: Double? = nil,
         releasedCost: Double? = nil,
-        proceeds: Double? = nil
+        proceeds: Double? = nil,
+        preciseAverageBuyPrice: Decimal? = nil,
+        preciseReleasedCost: Decimal? = nil,
+        preciseProceeds: Decimal? = nil
     ) {
         id = transaction.id
         date = transaction.date
@@ -317,9 +388,14 @@ struct PortfolioRealizedSale: Identifiable, Equatable {
         currency = transaction.currency
         self.soldShares = soldShares ?? transaction.shares
         salePrice = transaction.price
+        preciseSalePrice = transaction.precisePrice
         self.averageBuyPrice = averageBuyPrice.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.releasedCost = releasedCost.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.proceeds = proceeds ?? (transaction.amount.isFinite && transaction.amount > 0 ? transaction.amount : nil)
+        self.preciseAverageBuyPrice = preciseAverageBuyPrice ?? averageBuyPrice.flatMap(PortfolioDecimal.fromDouble)
+        self.preciseReleasedCost = preciseReleasedCost ?? releasedCost.flatMap(PortfolioDecimal.fromDouble)
+        let resolvedProceeds = proceeds ?? (transaction.amount.isFinite && transaction.amount > 0 ? transaction.amount : nil)
+        self.preciseProceeds = preciseProceeds ?? resolvedProceeds.flatMap(PortfolioDecimal.fromDouble)
     }
 }
 
@@ -336,6 +412,9 @@ struct PortfolioRealizedSaleGroup: Identifiable {
     let proceeds: Double?
     let releasedCost: Double?
     let pnl: Double?
+    let preciseProceeds: Decimal?
+    let preciseReleasedCost: Decimal?
+    let precisePnl: Decimal?
 
     private init(id: Key, sales: [PortfolioRealizedSale]) {
         self.id = id
@@ -344,7 +423,10 @@ struct PortfolioRealizedSaleGroup: Identifiable {
         soldShares = sales.reduce(0) { $0 + $1.soldShares }
         proceeds = Self.total(sales, value: \.proceeds)
         releasedCost = Self.total(sales, value: \.releasedCost)
-        pnl = Self.total(sales, value: \.pnl)
+        preciseProceeds = Self.preciseTotal(sales, value: \.preciseProceeds)
+        preciseReleasedCost = Self.preciseTotal(sales, value: \.preciseReleasedCost)
+        precisePnl = Self.preciseTotal(sales, value: \.precisePnl)
+        pnl = precisePnl.map(PortfolioDecimal.double)
     }
 
     static func group(_ sales: [PortfolioRealizedSale]) -> [Self] {
@@ -363,21 +445,128 @@ struct PortfolioRealizedSaleGroup: Identifiable {
         }
         return result.isFinite ? result : nil
     }
+
+    private static func preciseTotal(_ sales: [PortfolioRealizedSale], value: KeyPath<PortfolioRealizedSale, Decimal?>) -> Decimal? {
+        var result = Decimal.zero
+        for sale in sales {
+            guard let amount = sale[keyPath: value] else { return nil }
+            result += amount
+        }
+        return result
+    }
+}
+
+struct PortfolioOverviewValuation {
+    let hasLedger: Bool
+    var cash: Double = 0
+    var marketValue: Double = 0
+    var costBasis: Double = 0
+    var marketValuesBySymbol: [String: Double] = [:]
+    var missingQuoteCount = 0
+    var missingExchangeRate = false
+    var includesManualPrice = false
+    var includesHistoricalPrice = false
+
+    var isComplete: Bool {
+        hasLedger && missingQuoteCount == 0 && !missingExchangeRate
+            && (marketValue + cash).isFinite && pnl.isFinite && (cash + costBasis).isFinite
+    }
+
+    var total: Double { marketValue + cash }
+    var pnl: Double { marketValue - costBasis }
+    var pnlPercent: Double? {
+        let basis = cash + costBasis
+        guard isComplete, basis > 0 else { return nil }
+        let percent = pnl / basis * 100
+        return percent.isFinite ? percent : nil
+    }
+
+    private var allocationBase: Double { max(0, cash) + marketValue }
+    var cashWeight: Double? { allocationBase > 0 ? max(0, cash) / allocationBase * 100 : nil }
+    var positionWeight: Double? { allocationBase > 0 ? marketValue / allocationBase * 100 : nil }
+
+    func positionWeight(for symbol: String) -> Double? {
+        guard isComplete, allocationBase > 0, let marketValue = marketValuesBySymbol[symbol] else { return nil }
+        return marketValue / allocationBase * 100
+    }
+}
+
+struct PortfolioHoldingShareValuation {
+    let quote: Quote?
+    let referencePrice: Double?
+    let marketValue: Double?
+    let costBasis: Double?
+    let pnl: Double?
+
+    var latestPrice: Double? { quote?.price }
+    var returnPercent: Double? {
+        guard let latestPrice, let referencePrice, referencePrice > 0 else { return nil }
+        let percent = (latestPrice - referencePrice) / referencePrice * 100
+        return percent.isFinite ? percent : nil
+    }
 }
 
 struct PortfolioRealizedPerformance: Equatable {
+    // Realized amount fields are normalized to this currency at calculation time.
+    var amountCurrency: Currency = .usd
     var gainAmount: Double = 0
     var lossAmount: Double = 0
+    var preciseGainAmount: Decimal = .zero
+    var preciseLossAmount: Decimal = .zero
     var profitableCount: Int = 0
     var losingCount: Int = 0
     var flatCount: Int = 0
     var unavailableCount: Int = 0
 
+    init(
+        gainAmount: Double = 0,
+        lossAmount: Double = 0,
+        profitableCount: Int = 0,
+        losingCount: Int = 0,
+        flatCount: Int = 0,
+        unavailableCount: Int = 0,
+        preciseGainAmount: Decimal? = nil,
+        preciseLossAmount: Decimal? = nil,
+        amountCurrency: Currency = .usd
+    ) {
+        self.amountCurrency = amountCurrency
+        self.preciseGainAmount = preciseGainAmount ?? PortfolioDecimal.fromDouble(gainAmount) ?? .zero
+        self.preciseLossAmount = preciseLossAmount ?? PortfolioDecimal.fromDouble(lossAmount) ?? .zero
+        self.gainAmount = PortfolioDecimal.double(self.preciseGainAmount)
+        self.lossAmount = PortfolioDecimal.double(self.preciseLossAmount)
+        self.profitableCount = profitableCount
+        self.losingCount = losingCount
+        self.flatCount = flatCount
+        self.unavailableCount = unavailableCount
+    }
+
     var netAmount: Double { gainAmount - lossAmount }
-    var saleCount: Int { profitableCount + losingCount + flatCount + unavailableCount }
+    var preciseNetAmount: Decimal { preciseGainAmount - preciseLossAmount }
+    var calculatedSaleCount: Int { profitableCount + losingCount + flatCount }
+    var saleCount: Int { calculatedSaleCount + unavailableCount }
+
+    var winRate: Double? {
+        let decided = profitableCount + losingCount
+        guard decided > 0 else { return nil }
+        return Double(profitableCount) / Double(decided)
+    }
+
+    var profitAmountShare: Double? {
+        let total = gainAmount + lossAmount
+        guard total.isFinite, total > 0 else { return nil }
+        return gainAmount / total
+    }
 
     mutating func recordSale(_ sale: PortfolioRealizedSale) {
-        guard let result = sale.pnl else {
+        recordPreciseResult(sale.precisePnl)
+    }
+
+    mutating func recordResult(_ result: Double?) {
+        recordPreciseResult(result.flatMap(PortfolioDecimal.fromDouble))
+    }
+
+    mutating func recordPreciseResult(_ result: Decimal?) {
+        guard let result else {
             unavailableCount += 1
             return
         }
@@ -385,10 +574,12 @@ struct PortfolioRealizedPerformance: Equatable {
         if result == 0 {
             flatCount += 1
         } else if result > 0 {
-            gainAmount += result
+            preciseGainAmount += result
+            gainAmount = PortfolioDecimal.double(preciseGainAmount)
             profitableCount += 1
         } else {
-            lossAmount -= result
+            preciseLossAmount -= result
+            lossAmount = PortfolioDecimal.double(preciseLossAmount)
             losingCount += 1
         }
     }
@@ -502,7 +693,10 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
     case fiveMinutes
     case thirtyMinutes
     case oneHour
+    case fullDay
+    case fiveDays
     case day
+    case week
     case month
 
     var id: String { rawValue }
@@ -514,7 +708,10 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         case .fiveMinutes: return "5小时"
         case .thirtyMinutes: return "30分钟"
         case .oneHour: return "1小时"
+        case .fullDay: return "全天"
+        case .fiveDays: return "5日"
         case .day: return "日K"
+        case .week: return "周K"
         case .month: return "月K"
         }
     }
@@ -526,7 +723,10 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         case .fiveMinutes: return "每5分钟K，显示最近5小时"
         case .thirtyMinutes: return "30分钟K"
         case .oneHour: return "1小时K"
+        case .fullDay: return "最近一个交易日分时"
+        case .fiveDays: return "最近五个交易日分时"
         case .day: return "交易日K，跳过非交易日"
+        case .week: return "按周一至周日聚合"
         case .month: return "自然月聚合"
         }
     }
@@ -538,7 +738,10 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         case .fiveMinutes: return "60根5分钟K"
         case .thirtyMinutes: return "60根30分钟K"
         case .oneHour: return "60根1小时K"
+        case .fullDay: return "5 分钟采样"
+        case .fiveDays: return "30 分钟采样"
         case .day: return "60个交易日槽，日K左对齐"
+        case .week: return "60个交易周槽，周K左对齐"
         case .month: return "60个月槽，月K左对齐"
         }
     }
@@ -550,7 +753,9 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         case .fiveMinutes: return 300
         case .thirtyMinutes: return 1_800
         case .oneHour: return 3_600
-        case .day, .month: return nil
+        case .fullDay: return 300
+        case .fiveDays: return 1_800
+        case .day, .week, .month: return nil
         }
     }
 
@@ -561,7 +766,10 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         case .fiveMinutes: return 60
         case .thirtyMinutes: return 160
         case .oneHour: return 160
+        case .fullDay: return 300
+        case .fiveDays: return 480
         case .day: return 180
+        case .week: return 120
         case .month: return 120
         }
     }
@@ -570,11 +778,37 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         if let seconds = componentValue {
             return TimeInterval(seconds)
         }
-        return self == .month ? 30 * 86_400 : 86_400
+        if self == .month { return 30 * 86_400 }
+        if self == .week { return 7 * 86_400 }
+        return 86_400
     }
 
-    func chartWindowCandles(from sourceCandles: [AssetTrendCandle], endingAt end: Int, slotCount: Int) -> [AssetTrendCandle] {
+    var usesSessionWindow: Bool { self == .fullDay || self == .fiveDays }
+    var usesCalendarWindow: Bool { self == .day || self == .week || self == .month }
+
+    func chartWindowCandles(
+        from sourceCandles: [AssetTrendCandle], endingAt end: Int, slotCount: Int,
+        sessionScope: AssetTrendSessionScope = .usOnly
+    ) -> [AssetTrendCandle] {
         guard end > 0, sourceCandles.indices.contains(end - 1), slotCount > 0 else { return [] }
+        if usesSessionWindow {
+            let maxDays = self == .fullDay ? 1 : 5
+            let calendar = sessionScope.calendar
+            var days = Set<Date>()
+            var start = end
+            for candle in sourceCandles[..<end].reversed() {
+                let dayDate: Date
+                if sessionScope.markets == Set([.us]), let overnight = USMarketCalendar.overnightInterval(containing: candle.start) {
+                    dayDate = overnight.end
+                } else {
+                    dayDate = candle.start
+                }
+                days.insert(calendar.startOfDay(for: dayDate))
+                if days.count > maxDays { break }
+                start -= 1
+            }
+            return Array(sourceCandles[start..<end])
+        }
         let start = max(0, end - slotCount)
         return Array(sourceCandles[start..<end])
     }
@@ -589,15 +823,25 @@ enum AssetTrendInterval: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .day:
             return Self.tradingDaySlotStarts(startingAt: first, count: count, sessionScope: sessionScope)
+        case .week:
+            let calendar = sessionScope.calendar
+            let week = Self.weekStart(for: first, calendar: calendar)
+            return (0..<count).compactMap { calendar.date(byAdding: .weekOfYear, value: $0, to: week) }
         case .month:
             return Self.monthSlotStarts(startingAt: first, count: count, calendar: sessionScope.calendar)
-        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour:
+        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour, .fullDay, .fiveDays:
             guard let seconds = componentValue else { return [end] }
             let duration = TimeInterval(seconds)
             return (0..<count).map { offset in
                 end.addingTimeInterval(-duration * Double(count - 1 - offset))
             }
         }
+    }
+
+    static func weekStart(for date: Date, calendar: Calendar) -> Date {
+        var iso = Calendar(identifier: .iso8601)
+        iso.timeZone = calendar.timeZone
+        return iso.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
     }
 
     private static func tradingDaySlotStarts(
@@ -693,6 +937,8 @@ struct MarketIndexSelectionOption: Identifiable, Hashable {
         .init(quoteCode: "gzMXX", name: "墨西哥BOLSA", symbol: "MXX", region: "美洲", country: "墨西哥", legacySymbol: nil),
         .init(quoteCode: "gzPSI20", name: "葡萄牙PSI", symbol: "PSI20", region: "欧洲", country: "葡萄牙", legacySymbol: nil)
     ]
+
+    static let weatherSelectable: [MarketIndexSelectionOption] = all.filter { $0.quoteCode != "ftXIN9" }
 }
 
 struct MarketIndexDisplayItem: Identifiable, Hashable {
@@ -859,6 +1105,31 @@ struct GlobalIndexQuote: Identifiable, Hashable, Codable {
 
     var isUp: Bool { changePct > 0 }
     var isDown: Bool { changePct < 0 }
+
+    static func fromWeatherOnlyRankItem(_ item: GlobalIndexRankItem, category: String) -> GlobalIndexQuote? {
+        let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !item.qtcode.isEmpty, item.qtcode != "ftXIN9", !name.isEmpty,
+              let price = Double(item.zxj), price.isFinite, price > 0,
+              let changePct = Double(item.zdf), changePct.isFinite, changePct > -100 else { return nil }
+        let change = Double(item.zde ?? "").flatMap { $0.isFinite ? $0 : nil } ?? price * changePct / (100 + changePct)
+        guard change.isFinite else { return nil }
+        let region: String
+        switch category {
+        case "america": region = "美洲"
+        case "europe": region = "欧洲"
+        case "asia": region = "亚洲"
+        case "other": region = "其他"
+        default: region = "其他"
+        }
+        return GlobalIndexQuote(
+            region: region, country: "地区未标注",
+            name: name, quoteCode: item.qtcode,
+            location: item.location.isEmpty ? "未知" : item.location,
+            latitude: 0, longitude: 0, price: price, change: change, changePct: changePct,
+            updatedAt: item.time.flatMap { $0.isEmpty ? nil : $0 } ?? "供应商未提供时刻",
+            source: "腾讯环球指数", marketState: item.state
+        )
+    }
 
     var mapX: Double {
         min(max((longitude + 180) / 360, 0), 1)

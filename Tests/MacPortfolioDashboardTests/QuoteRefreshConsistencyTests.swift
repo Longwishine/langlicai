@@ -19,7 +19,8 @@ struct QuoteRefreshConsistencyTests {
         }
         model.quoteRefreshExtendedFetcher = { _, _ in [] }
         model.quoteRefreshExchangeRateFetcher = { _ in
-            [Self.quote(symbol: "USDCNY", price: 10, source: "腾讯行情", instrumentKind: .exchangeRate)]
+            [Self.quote(symbol: "USDCNY", price: 10, source: "腾讯行情", instrumentKind: .exchangeRate),
+             Self.quote(symbol: "USDHKD", price: 7.8, source: "腾讯行情", instrumentKind: .exchangeRate)]
         }
         await model.fetchLatestQuotes()
         #expect(abs(model.totalAssets - 190) < 0.000001)
@@ -107,7 +108,8 @@ struct QuoteRefreshConsistencyTests {
             let request = await requestCounter.fxRequest()
             if request == 1 { await firstFX.arriveAndWait() }
             else { await secondFX.arriveAndWait() }
-            return [Self.quote(symbol: "USDCNY", price: request == 1 ? 8 : 10, source: "腾讯行情", instrumentKind: .exchangeRate)]
+            return [Self.quote(symbol: "USDCNY", price: request == 1 ? 8 : 10, source: "腾讯行情", instrumentKind: .exchangeRate),
+                    Self.quote(symbol: "USDHKD", price: request == 1 ? 7.7 : 7.8, source: "腾讯行情", instrumentKind: .exchangeRate)]
         }
 
         let firstTask = Task { await model.fetchLatestQuotes() }
@@ -128,6 +130,30 @@ struct QuoteRefreshConsistencyTests {
         #expect(model.currentUsdCnyRate == 10)
         #expect(model.quoteValuationLabel == nil)
         #expect(abs(model.totalAssets - 190) < 0.000001)
+    }
+
+    @Test("可以在暂停自动刷新时手动更新，停用状态继续保存")
+    func manualRefreshWhileAutoRefreshIsPaused() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let model = fixture.model
+        model.quoteDataSourceMode = .tencentOnly
+        model.quoteRefreshNow = { Self.fixedNow }
+        model.isQuoteFetchingPaused = true
+        var requests = 0
+        model.quoteRefreshTencentFetcher = { _ in
+            requests += 1
+            return [Self.quote(symbol: "600000", price: 110, source: "腾讯行情")]
+        }
+        model.quoteRefreshExchangeRateFetcher = { _ in [] }
+
+        await model.fetchLatestQuotes()
+        #expect(requests == 0)
+        await model.fetchLatestQuotes(manual: true)
+        #expect(requests == 1)
+        #expect(model.quotes["600000"]?.price == 110)
+        #expect(model.isQuoteFetchingPaused)
+        #expect(UserDefaults(suiteName: fixture.suiteName)?.bool(forKey: "autoQuoteRefreshPaused") == true)
     }
 
     private struct Fixture {

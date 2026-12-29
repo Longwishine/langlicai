@@ -7,12 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var backgroundActivity: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if Bundle.main.bundleURL.pathExtension == "app" {
-            Task { @MainActor in
-                await AppUpdateService.shared.checkAndPresent(automatic: true)
-            }
-        }
-        if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+        if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
+            ?? PortfolioResources.bundle.url(forResource: "AppIcon-Dark", withExtension: "icns"),
            let icon = NSImage(contentsOf: iconURL) {
             NSApp.applicationIconImage = icon
         }
@@ -59,11 +55,11 @@ struct MacPortfolioDashboardApp: App {
     init() {
         if CommandLine.arguments.contains("--verify-heatmap-resources") {
             let catalog = MarketHeatmapStore().catalog
-            guard !catalog.stocks.isEmpty, !catalog.one.isEmpty, !catalog.two.isEmpty else {
+            guard !catalog.stocks.isEmpty, !catalog.one.isEmpty, !catalog.two.isEmpty, !catalog.three.isEmpty else {
                 print("FAIL 无法加载热力图行业和股票目录")
                 exit(1)
             }
-            print("PASS 热力图 \(catalog.stocks.count) 只股票，\(catalog.one.count) 个一级行业，\(catalog.two.count) 个二级行业")
+            print("PASS 热力图 \(catalog.stocks.count) 只股票，\(catalog.one.count) 个一级行业，\(catalog.two.count) 个二级行业，\(catalog.three.count) 个三级行业")
             exit(0)
         }
         if let flag = CommandLine.arguments.firstIndex(of: "--verify-speech-audio"),
@@ -411,6 +407,9 @@ struct MacPortfolioDashboardApp: App {
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(after: .appInfo) {
+                Button("版本亮点…") {
+                    NotificationCenter.default.post(name: MacVersionHighlights.openNotification, object: nil)
+                }
                 Button("检查更新…") {
                     Task { await AppUpdateService.shared.checkAndPresent() }
                 }

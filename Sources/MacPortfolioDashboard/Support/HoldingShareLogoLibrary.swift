@@ -9,16 +9,39 @@ enum HoldingShareLogoLibrary {
         let isVector: Bool
     }
     private static var cache: [String: Artwork] = [:]
-    private static let aliases = ["GOOGL": "GOOG", "NIO": "HK09866"]
+    private static var missingSymbols: Set<String> = []
+    private static var tokenArtworkCache: [String: NSImage] = [:]
+    private static let aliases = [
+        "NIO": "HK09866", "GOOGL": "GOOG",
+        "BRKB": "BRK.B", "BRK-B": "BRK.B", "BRK.A": "BRK.B", "BRKA": "BRK.B", "BRK-A": "BRK.B",
+        "BFB": "BF.B", "BF-B": "BF.B", "BF.A": "BF.B", "BFA": "BF.B", "BF-A": "BF.B",
+        "HONA": "HON", "VYLR": "CTVA", "BK": "BNY", "MMC": "MRSH", "FI": "FISV",
+        "SQ": "XYZ", "PARA": "SKYD", "PSTG": "P", "EQR": "VMRK", "FB": "META"
+    ]
+    private static let etfIssuers: [String: String] = {
+        guard let url = resourceURL(name: "etf-issuers", ext: "json", directory: "Logos"),
+              let data = try? Data(contentsOf: url),
+              let map = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        return map
+    }()
+
+    static func resolvedSymbol(for symbol: String) -> String {
+        let normalized = TradingMarket.normalizedSymbol(symbol)
+        return aliases[normalized] ?? normalized
+    }
 
     static func artwork(for symbol: String) -> Artwork? {
         let normalized = TradingMarket.normalizedSymbol(symbol)
         if let cached = cache[normalized] { return cached }
+        if missingSymbols.contains(normalized) { return nil }
         let candidates = [normalized, aliases[normalized]].compactMap { $0 }
         for candidate in candidates {
             for directory in ["ShareLogos", "Logos"] {
                 for ext in ["svg", "pdf", "png", "jpg", "jpeg", "webp", "ico"] {
-                    guard let url = resourceURL(name: "\(directory == "ShareLogos" ? "share-logo" : "logo")-\(candidate.lowercased())", ext: ext, directory: directory),
+                    let symbolKey = candidate.lowercased()
+                        .replacingOccurrences(of: ".", with: "_")
+                        .replacingOccurrences(of: "-", with: "_")
+                    guard let url = resourceURL(name: "\(directory == "ShareLogos" ? "share-logo" : "logo")-\(symbolKey)", ext: ext, directory: directory),
                           let source = NSImage(contentsOf: url) else { continue }
                     let vector = ext == "svg" || ext == "pdf"
                     if vector {
@@ -35,11 +58,45 @@ enum HoldingShareLogoLibrary {
                 }
             }
         }
+        if let issuer = etfIssuers[normalized] ?? aliases[normalized].flatMap({ etfIssuers[$0] }) {
+            let key = "issuer_\(issuer)"
+            for ext in ["png", "svg", "pdf"] {
+                guard let url = resourceURL(name: "logo-\(key)", ext: ext, directory: "Logos"),
+                      let source = NSImage(contentsOf: url) else { continue }
+                let raster = transparentRaster(source) ?? source
+                let image = shareReadyImage(raster) ?? raster
+                let artwork = Artwork(image: image, isVector: ext == "svg" || ext == "pdf")
+                cache[normalized] = artwork
+                return artwork
+            }
+        }
+        missingSymbols.insert(normalized)
         return nil
     }
 
-    // Share cards have a light canvas. White-only transparent brand variants
-    // need dark ink, while multicolor marks and enclosed white details keep
+    /// Small raster variant for the many 54 pt overview tokens. Keeps the share
+    /// artwork at full resolution while avoiding large textures in the animated stage.
+    static func tokenArtwork(for symbol: String) -> NSImage? {
+        let normalized = TradingMarket.normalizedSymbol(symbol)
+        if let cached = tokenArtworkCache[normalized] { return cached }
+        guard let source = artwork(for: normalized)?.image,
+              let cgImage = source.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let scale = min(1, 144.0 / Double(max(cgImage.width, cgImage.height)))
+        let width = max(1, Int(Double(cgImage.width) * scale))
+        let height = max(1, Int(Double(cgImage.height) * scale))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return source }
+        context.interpolationQuality = .high
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let reduced = context.makeImage() else { return source }
+        let image = NSImage(cgImage: reduced, size: NSSize(width: width, height: height))
+        tokenArtworkCache[normalized] = image
+        return image
+    }
+
+    // The share medallion has a light face. White-only transparent brand variants
+    // need dark ink there, while multicolor marks and enclosed white details keep
     // their original colors. Trim empty margins rather than scaling whitespace.
     static func shareReadyImage(_ source: NSImage) -> NSImage? {
         guard let original = source.cgImage(forProposedRect: nil, context: nil, hints: nil),

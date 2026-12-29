@@ -123,7 +123,13 @@ struct PortfolioLedgerStore {
         guard let persisted = Self.decodeTransactions(from: fileURL) else {
             return transactions.isEmpty && !FileManager.default.fileExists(atPath: fileURL.path)
         }
-        return Self.normalizedSequences(persisted) == transactions
+        return Self.normalizedSequences(persisted).elementsEqual(transactions) { saved, current in
+            // Compare at the precision of the JSON timestamp, which uses the Unix epoch.
+            guard saved.date.timeIntervalSince1970 == current.date.timeIntervalSince1970 else { return false }
+            var current = current
+            current.date = saved.date
+            return saved == current
+        }
     }
 
     private static func decodeTransactions(from url: URL) -> [PortfolioTransaction]? {
@@ -155,9 +161,9 @@ struct PortfolioLedgerStore {
                 guard next.isFinite else { return false }
                 cashByCurrency[transaction.currency] = next
             case .withdrawal:
-                let available = cashByCurrency[transaction.currency, default: 0]
-                guard transaction.amount <= available + 0.000_001 else { return false }
-                cashByCurrency[transaction.currency] = available - transaction.amount
+                let next = cashByCurrency[transaction.currency, default: 0] - transaction.amount
+                guard next.isFinite else { return false }
+                cashByCurrency[transaction.currency] = next
             case .buy, .sell:
                 let normalizedSymbol = TradingMarket.normalizedSymbol(transaction.symbol)
                 guard !normalizedSymbol.isEmpty,
@@ -175,10 +181,11 @@ struct PortfolioLedgerStore {
                 }
 
                 if transaction.kind == .buy {
-                    let available = cashByCurrency[transaction.currency, default: 0]
-                    guard transaction.amount <= available + 0.000_001 else { return false }
-                    cashByCurrency[transaction.currency] = available - transaction.amount
-                    sharesBySymbol[normalizedSymbol, default: 0] += transaction.shares
+                    let nextCash = cashByCurrency[transaction.currency, default: 0] - transaction.amount
+                    let nextShares = sharesBySymbol[normalizedSymbol, default: 0] + transaction.shares
+                    guard nextCash.isFinite, nextShares.isFinite else { return false }
+                    cashByCurrency[transaction.currency] = nextCash
+                    sharesBySymbol[normalizedSymbol] = nextShares
                 } else {
                     let available = sharesBySymbol[normalizedSymbol, default: 0]
                     guard transaction.shares <= available + 0.000_001 else { return false }

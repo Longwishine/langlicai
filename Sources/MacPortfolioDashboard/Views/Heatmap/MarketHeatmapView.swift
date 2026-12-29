@@ -6,7 +6,7 @@ struct MarketHeatmapView: View {
     @State private var store = MarketHeatmapStore()
     @AppStorage("marketHeatmap.smartExplanationShown.v1") private var seenSmartExplanation = false
     @State private var scope: HeatmapScope = .all
-    @State private var grouping: HeatmapGrouping = .major
+    @State private var grouping: HeatmapGrouping = .minor
     @State private var weight: HeatmapWeight = .capitalization
     @State private var period: HeatmapPeriod = .day
     @State private var precise = true
@@ -18,7 +18,16 @@ struct MarketHeatmapView: View {
     @State private var hovered: String?
     @State private var hoverTask: Task<Void, Never>?
     @State private var pendingHover: String?
+    @State private var isSearching = false
+    @State private var searchText = ""
+    @State private var shareCopied = false
+    @State private var shareError: String?
+    @State private var mapMagnification: CGFloat = 1
+    @State private var magnificationStart: CGFloat = 1
+    @State private var mapPanOffset: CGSize = .zero
+    @State private var panStart: CGSize?
     @Environment(\.openURL) private var openURL
+    @Environment(\.colorScheme) private var colorScheme
 
     private let panelWidth: CGFloat = 312
     private let panelGap: CGFloat = 12
@@ -27,7 +36,15 @@ struct MarketHeatmapView: View {
     private var scheme: MarketColorScheme { portfolio?.marketColorScheme ?? .american }
     private var pauseQuotes: Bool { portfolio?.isQuoteFetchingPaused == true }
     private var personal: Bool { scope == .holdings }
-    private var smartEnabled: Bool { (personal || precise || leaf) && period == .day }
+    private var overview: Bool { !personal && route == nil }
+    private var mapCanZoom: Bool {
+        guard !filteredSymbols.isEmpty else { return false }
+        if personal { return !positionValues.isEmpty }
+        return filteredSymbols.contains {
+            store.mark($0, smartMode: useSmart) != nil || store.percent($0, period: period, smartMode: useSmart) != nil
+        }
+    }
+    private var smartEnabled: Bool { (personal || precise || grouping == .flat || leaf) && period == .day }
     private var positions: [Holding] { portfolio?.holdings.filter { $0.shares > 0 } ?? [] }
     private var positionValues: [String: Double] {
         guard personal, let portfolio else { return [:] }
@@ -38,11 +55,17 @@ struct MarketHeatmapView: View {
     }
     private var useSmart: Bool { smart && smartEnabled }
     private var industry: HeatmapCatalog.Industry? { personal ? nil : route.flatMap(store.catalog.industry) }
-    private var leaf: Bool { industry?.code.count == 4 }
+    private var leaf: Bool { (industry?.code.count ?? 0) > 4 }
     private var scopeSymbols: Set<String> { store.catalog.symbols(in: scope, holdings: positions) }
     private var filteredSymbols: [String] {
         if let industry { return industry.tickers.filter { scopeSymbols.contains($0) } }
-        return scopeSymbols.sorted()
+        return personal ? scopeSymbols.sorted() : store.catalog.orderedSymbols
+    }
+
+    private var regularSymbols: [String] {
+        guard industry != nil else { return filteredSymbols }
+        let focused = Set(filteredSymbols)
+        return filteredSymbols + store.catalog.orderedSymbols.filter { !focused.contains($0) }
     }
 
     @Environment(HeatmapPresentation.self) private var presentation
@@ -106,7 +129,7 @@ struct MarketHeatmapView: View {
             }
         }
         .environment(presentation)
-        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, colorScheme)
     }
 
     var body: some View {
@@ -129,6 +152,17 @@ struct MarketHeatmapView: View {
                                 }
                                 .disabled(pauseQuotes)
                                 .help("刷新热力图行情")
+                                Button {
+                                    searchText = ""
+                                    isSearching = true
+                                } label: {
+                                    Label("搜索成分股", systemImage: "list.bullet.rectangle")
+                                }
+                                .help("搜索当前范围内的成分股")
+                                Button(action: copyShareCard) {
+                                    Label("分享热力图", systemImage: "square.and.arrow.up")
+                                }
+                                .disabled(filteredSymbols.isEmpty || personal && positionValues.isEmpty)
                                 Button {
                                     presentation.expand(in: NSApp.mainWindow, mode: .window)
                                 } label: {
@@ -158,24 +192,35 @@ struct MarketHeatmapView: View {
                 HeatmapEscapeHandler { escape() }
             }
         }
-        .task(id: RefreshKey(symbols: scopeSymbols.sorted(), enabled: !pauseQuotes, revision: refreshID)) {
+        .task(id: RefreshKey(symbols: regularSymbols, enabled: !pauseQuotes, revision: refreshID)) {
             guard !pauseQuotes else { return }
+            var cycle = 0
             while !Task.isCancelled {
-                await store.refreshRegular(symbols: scopeSymbols.sorted())
-                do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                let symbols: [String]
+                if personal || cycle.isMultiple(of: 3) {
+                    symbols = regularSymbols
+                } else if overview {
+                    symbols = Array(store.prioritizedSymbols(filteredSymbols, overview: true, starred: watchlist).prefix(180))
+                } else {
+                    symbols = filteredSymbols
+                }
+                await store.refreshRegular(symbols: symbols)
+                cycle += 1
+                do { try await Task.sleep(for: .seconds(20)) } catch { return }
             }
         }
         .task(id: RefreshKey(symbols: filteredSymbols, enabled: useSmart && !pauseQuotes, revision: refreshID)) {
             guard useSmart && !pauseQuotes else { return }
             while !Task.isCancelled {
-                await store.refreshSmart(for: filteredSymbols)
+                await store.refreshSmart(for: store.prioritizedSymbols(filteredSymbols, overview: overview, starred: watchlist))
                 do { try await Task.sleep(for: .seconds(24)) } catch { return }
             }
         }
         .task(id: HistoryKey(period: period, symbols: filteredSymbols, paused: pauseQuotes, revision: refreshID)) {
             guard !pauseQuotes else { return }
             while !Task.isCancelled {
-                await store.refreshHistory(period, symbols: filteredSymbols)
+                let symbols = store.prioritizedSymbols(filteredSymbols, overview: overview, starred: watchlist)
+                await store.refreshHistory(period, symbols: symbols)
                 guard period != .day else { return }
                 do { try await Task.sleep(for: .seconds(period == .fiveMinutes ? 45 : 120)) } catch { return }
             }
@@ -190,12 +235,28 @@ struct MarketHeatmapView: View {
             closePanel()
         }
         .onChange(of: period) { clearHover() }
+        .onChange(of: portfolio?.marketNetworkRegion) { _, region in
+            if region?.prefersRegularQuotes == true {
+                smart = false
+                clearHover()
+            }
+        }
         .onChange(of: weight) { clearHover() }
         .onDisappear { clearHover() }
+        .sheet(isPresented: $isSearching) { stockSearch }
+        .popover(isPresented: $shareCopied) { ShareCopyConfirmationPopover() }
+        .alert("热力图分享未完成", isPresented: Binding(
+            get: { shareError != nil },
+            set: { if !$0 { shareError = nil } }
+        )) {
+            Button("好", role: .cancel) { shareError = nil }
+        } message: {
+            Text(shareError ?? "")
+        }
         .alert("智能时段", isPresented: $showSmartExplanation) {
             Button("知道了", role: .cancel) {}
         } message: {
-            Text("盘前、盘后及夜盘优先使用百度股市通，缺价时使用腾讯自选股。周末优先显示可用的 Polymarket PERP，涨跌相对最近常规收盘。悬停可核对来源和时间。")
+            Text("盘前、盘后及夜盘优先使用百度股市通，缺价时使用腾讯自选股。周末按 Trade.xyz、Binance TradFi、Polymarket 的顺序采用有效标记价，涨跌相对最近常规收盘。")
         }
         .accessibilityIdentifier("marketHeatmap")
     }
@@ -210,8 +271,7 @@ struct MarketHeatmapView: View {
                     .padding(.bottom, 9)
             }
             GeometryReader { proxy in
-                map(size: proxy.size)
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                mapViewport(size: proxy.size)
             }
             .overlayPreferenceValue(HeatmapHoverAnchor.self) { anchor in
                 if let anchor, let hovered, selection.current == nil {
@@ -230,6 +290,7 @@ struct MarketHeatmapView: View {
                 }
             }
             .accessibilityIdentifier("marketHeatmap.map")
+            .help("双指捏合放大热力图；放大后拖动平移，复位在显示设置中")
             if !presentation.expanded { footer.padding(.top, 9) }
         }
         .padding(presentation.expanded ? 0 : 10)
@@ -263,6 +324,10 @@ struct MarketHeatmapView: View {
 
     private var mapSettings: some View {
         Menu {
+            if mapMagnification > 1.01 {
+                Button("复位热力图缩放", systemImage: "arrow.up.left.and.arrow.down.right", action: resetMapViewport)
+                Divider()
+            }
             if !personal {
                 Picker("面积", selection: $weight) {
                     ForEach(HeatmapWeight.allCases) { Text($0.rawValue).tag($0) }
@@ -363,7 +428,7 @@ struct MarketHeatmapView: View {
         HStack(spacing: 8) {
             Button("全部") { navigate(nil) }.buttonStyle(.link)
             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-            if current.code.count == 4, let parent = store.catalog.industry(String(current.code.prefix(2))), parent.title != current.title {
+            ForEach(store.catalog.path(to: current).dropLast()) { parent in
                 Button(parent.title) { navigate(parent.code) }.buttonStyle(.link)
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }
@@ -382,8 +447,8 @@ struct MarketHeatmapView: View {
     }
 
     @ViewBuilder
-    private func map(size: CGSize) -> some View {
-        let fullWidth = size.width + (selection.current == nil ? 0 : panelWidth + panelGap)
+    private func map(size: CGSize, snapshot: Bool = false) -> some View {
+        let fullWidth = size.width + (snapshot || selection.current == nil ? 0 : panelWidth + panelGap)
         let bounds = CGRect(x: 0, y: 0, width: fullWidth, height: size.height)
         let scale = size.width / max(1, fullWidth)
         if !personal && store.catalog.stocks.isEmpty {
@@ -416,25 +481,135 @@ struct MarketHeatmapView: View {
         }
     }
 
+    private var stockSearch: some View {
+        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = filteredSymbols.filter {
+            term.isEmpty || $0.localizedCaseInsensitiveContains(term) || stockName($0).localizedCaseInsensitiveContains(term)
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("搜索成分股").font(.headline)
+                Spacer()
+                Button("关闭") { isSearching = false }.keyboardShortcut(.cancelAction)
+            }
+            TextField("输入证券代码或名称", text: $searchText)
+                .textFieldStyle(.roundedBorder)
+            if matches.isEmpty {
+                ContentUnavailableView.search(text: term)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(matches, id: \.self) { symbol in
+                            Button {
+                                isSearching = false
+                                openPanel(.stock(symbol))
+                            } label: {
+                                HStack {
+                                    HeatmapLogo(symbol: symbol).frame(width: 22, height: 22)
+                                    Text(stockName(symbol)).lineLimit(1)
+                                    Text(symbol).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                    if watchlist.contains(symbol) {
+                                        Image(systemName: "star.fill").foregroundStyle(.yellow)
+                                    }
+                                    Spacer()
+                                    Text(heatmapPercent(store.percent(symbol, period: period, smartMode: useSmart)))
+                                        .monospacedDigit()
+                                }
+                                .padding(7)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 430, height: 490)
+    }
+
+    private func copyShareCard() {
+        let symbols = personal ? positionValues.keys.sorted() : filteredSymbols
+        let moves = symbols.compactMap { store.percent($0, period: period, smartMode: useSmart) }
+        let up = moves.filter { $0 > 0 }.count
+        let flat = moves.filter { $0 == 0 }.count
+        let down = moves.filter { $0 < 0 }.count
+        let palette = DashboardPalette(colorScheme: colorScheme)
+        let time = store.refreshedAt ?? Date()
+        let path = industry.map { store.catalog.path(to: $0).map(\.title) } ?? []
+        let caption = ([scope.rawValue, period.rawValue, useSmart ? "智能时段" : "盘中"] + path + ["\(symbols.count) 只"])
+            .joined(separator: " · ")
+        let mapSize = CGSize(width: 492, height: 788)
+        let card = VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                if let brand = HoldingShareBrandArtwork.image {
+                    Image(decorative: brand, scale: 1).resizable().frame(width: 32, height: 32)
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                Text("市场热力图").font(.title2.bold())
+                Spacer()
+                Text(time.formatted(.dateTime.month().day().hour().minute())).font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack {
+                Text("上涨 \(up)").foregroundStyle(scheme == .american ? Color.green : Color.red)
+                Text("持平 \(flat)").foregroundStyle(.secondary)
+                Text("下跌 \(down)").foregroundStyle(scheme == .american ? Color.red : Color.green)
+                if symbols.count > moves.count {
+                    Text("待报价 \(symbols.count - moves.count)").foregroundStyle(.secondary)
+                }
+            }
+            .font(.caption.monospacedDigit())
+            map(size: mapSize, snapshot: true)
+                .frame(width: mapSize.width, height: mapSize.height, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+            HStack {
+                Text("浪理财 Langlicai").font(.caption.weight(.semibold))
+                Spacer()
+                Text(personal ? "面积按持仓市值" : weight.rawValue).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(24)
+        .frame(width: 540, height: 960, alignment: .top)
+        .background(palette.window)
+        .environment(\.colorScheme, colorScheme)
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = 2
+        do {
+            guard let image = renderer.cgImage,
+                  let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+                throw ShareClipboard.CopyError.invalidImage
+            }
+            try ShareClipboard.copyPNG(data)
+            shareCopied = true
+        } catch {
+            shareError = error.localizedDescription
+        }
+    }
+
     private var displayedGroups: [HeatmapCatalog.Industry] {
-        if let industry { return store.catalog.two.filter { $0.code.hasPrefix(industry.code) } }
+        if let industry { return store.catalog.children(of: industry) }
         return grouping == .major ? store.catalog.one : store.catalog.two
     }
 
     @ViewBuilder
     private func groupCell(_ group: HeatmapCatalog.Industry, tile: HeatmapRect, values: [String: Double], scale: CGFloat) -> some View {
         let rect = tile.projected(widthScale: scale).frame
-        let gap: CGFloat = presentation.expanded ? 1 : 1.5
-        if rect.width > gap * 2, rect.height > gap * 2 {
+        let gap = min(presentation.expanded ? 1 : 1.5, min(rect.width, rect.height) * 0.15)
+        if rect.width > 0, rect.height > 0 {
             let box = rect.insetBy(dx: gap, dy: gap)
             let percent = industryReturn(group.tickers)
             let selected = selection.highlights(.industry(group.code))
-            let detailed = precise && box.height >= 36 && tile.frame.width >= 35
-            let header = detailed ? min(24, box.height * 0.38) : box.height
+            let detailed = precise
+            let header = detailed ? min(22, box.height * 0.27) : box.height
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    Button { pick(.industry(group.code)) } label: {
-                        if detailed {
+                    Button { navigate(group.code) } label: {
+                        if box.width < 16 || header < 10 {
+                            Color.clear
+                        } else if detailed {
                             HStack(spacing: 4) {
                                 if grouping == .minor, route == nil, let parent = group.parentTitle,
                                    parent != group.title, box.width > 240 {
@@ -462,9 +637,10 @@ struct MarketHeatmapView: View {
                         }
                     }
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    .help("\(group.title) · \(group.tickers.count) 只 · 查看行业行情")
+                    .accessibilityLabel("\(group.title)，\(group.tickers.count) 只成分股，点按下钻")
+                    .help("\(group.title) · \(group.tickers.count) 只 · 查看成分股")
                     .accessibilityIdentifier("marketHeatmap.industry.\(group.code)")
-                    if detailed && box.width >= 90 {
+                    if detailed && box.width >= 90 && header >= 12 {
                         Button { navigate(group.code) } label: {
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
                                 .font(.system(size: 10, weight: .medium))
@@ -484,7 +660,7 @@ struct MarketHeatmapView: View {
                     mapCommands
                 }
                 if detailed {
-                    let canvas = CGRect(x: 0, y: 0, width: tile.frame.width - gap * 2, height: box.height - header)
+                    let canvas = CGRect(x: 0, y: 0, width: box.width / scale, height: box.height - header)
                     stocks(in: canvas, symbols: group.tickers, values: values, scale: box.width / canvas.width)
                         .frame(width: box.width, height: canvas.height, alignment: .topLeading)
                 }
@@ -510,14 +686,14 @@ struct MarketHeatmapView: View {
 
     @ViewBuilder
     private func stock(_ tile: HeatmapRect) -> some View {
-        let gap: CGFloat = presentation.expanded ? 0.35 : 0.65
+        let gap = min(presentation.expanded ? 0.35 : 0.65, min(tile.frame.width, tile.frame.height) * 0.16)
         let bounds = tile.frame.insetBy(dx: gap, dy: gap)
         let symbol = tile.id
         let name = stockName(symbol)
         let selected = selection.highlights(.stock(symbol))
         let percent = store.percent(symbol, period: period, smartMode: useSmart)
         let marked = highlightWatch && watchlist.contains(symbol)
-        if tile.frame.width > gap * 2, tile.frame.height > gap * 2 {
+        if tile.frame.width > 0, tile.frame.height > 0 {
             Button { pick(.stock(symbol)) } label: {
                 VStack(spacing: 4) {
                     if bounds.width > 65 && bounds.height > 82 {
@@ -578,6 +754,9 @@ struct MarketHeatmapView: View {
     @ViewBuilder
     private var mapCommands: some View {
         Divider()
+        if !filteredSymbols.isEmpty, !personal || !positionValues.isEmpty {
+            Button("分享热力图", systemImage: "square.and.arrow.up", action: copyShareCard)
+        }
         if route != nil {
             Button("返回上一级", systemImage: "chevron.left", action: navigateToParent)
         }
@@ -604,14 +783,7 @@ struct MarketHeatmapView: View {
     }
 
     private func navigateToParent() {
-        if leaf, let route, grouping == .major {
-            let parent = String(route.prefix(2))
-            if store.catalog.two.filter({ $0.code.hasPrefix(parent) }).count > 1 {
-                navigate(parent)
-                return
-            }
-        }
-        navigate(nil)
+        navigate(industry.flatMap { store.catalog.path(to: $0).dropLast().last?.code })
     }
 
     private func hoverCard(_ symbol: String, name: String) -> some View {
@@ -631,8 +803,8 @@ struct MarketHeatmapView: View {
         }
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(red: 0.08, green: 0.09, blue: 0.14), in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.18)) }
+        .background(DashboardPalette(colorScheme: colorScheme).card, in: RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(DashboardPalette(colorScheme: colorScheme).stroke) }
         .shadow(color: .black.opacity(0.45), radius: 12, y: 4)
     }
 
@@ -650,6 +822,68 @@ struct MarketHeatmapView: View {
         }
     }
 
+    private func mapViewport(size: CGSize) -> some View {
+        map(size: size)
+            .scaleEffect(mapCanZoom ? mapMagnification : 1, anchor: .center)
+            .offset(mapCanZoom ? mapPanOffset : .zero)
+            .frame(width: size.width, height: size.height, alignment: .center)
+            .clipped()
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                MagnificationGesture()
+                    .onChanged { amount in
+                        guard mapCanZoom else { return }
+                        mapMagnification = min(4, max(1, magnificationStart * amount))
+                        if mapMagnification <= 1.01 {
+                            mapPanOffset = .zero
+                        } else {
+                            mapPanOffset = boundedMapPan(mapPanOffset, size: size, magnification: mapMagnification)
+                        }
+                    }
+                    .onEnded { _ in
+                        magnificationStart = mapMagnification
+                        if mapMagnification <= 1.01 {
+                            resetMapViewport()
+                        }
+                    }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        guard mapCanZoom, mapMagnification > 1.01 else { return }
+                        if panStart == nil { panStart = mapPanOffset }
+                        let origin = panStart ?? .zero
+                        mapPanOffset = boundedMapPan(
+                            CGSize(width: origin.width + value.translation.width,
+                                   height: origin.height + value.translation.height),
+                            size: size,
+                            magnification: mapMagnification
+                        )
+                    }
+                    .onEnded { _ in panStart = nil }
+            )
+            .onChange(of: size) { _, newSize in
+                mapPanOffset = boundedMapPan(mapPanOffset, size: newSize, magnification: mapMagnification)
+            }
+            .onChange(of: mapCanZoom) { _, canZoom in
+                if !canZoom { resetMapViewport() }
+            }
+    }
+
+    private func boundedMapPan(_ offset: CGSize, size: CGSize, magnification: CGFloat) -> CGSize {
+        let limitX = max(0, size.width * (magnification - 1) / 2)
+        let limitY = max(0, size.height * (magnification - 1) / 2)
+        return CGSize(width: min(limitX, max(-limitX, offset.width)),
+                      height: min(limitY, max(-limitY, offset.height)))
+    }
+
+    private func resetMapViewport() {
+        mapMagnification = 1
+        magnificationStart = 1
+        mapPanOffset = .zero
+        panStart = nil
+    }
+
     private func clearHover() {
         hoverTask?.cancel()
         hoverTask = nil
@@ -662,19 +896,15 @@ struct MarketHeatmapView: View {
     private func closePanel() { clearHover(); selection.close() }
     private func navigate(_ code: String?) {
         closePanel()
-        // A sector with just one industry has no intermediate choice to make.
-        if let code, code.count == 2 {
-            let children = store.catalog.two.filter { $0.code.hasPrefix(code) }
-            route = children.count == 1 ? children.first?.code : code
-        } else {
-            route = code
-        }
+        resetMapViewport()
+        route = code
     }
 
     private func escape() {
         if hovered != nil { clearHover() }
         else if selection.current != nil { closePanel() }
         else if presentation.expanded { exitMap() }
+        else if mapMagnification > 1.01 { resetMapViewport() }
         else { navigateToParent() }
     }
 

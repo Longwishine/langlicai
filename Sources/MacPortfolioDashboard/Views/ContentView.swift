@@ -5,16 +5,33 @@ import SwiftUI
 struct ContentView: View {
     @State private var viewModel = PortfolioViewModel()
     @State private var showsSplash = true
+    @State private var networkNotice: String?
+    @State private var showsVersionHighlights = false
+    @State private var checkUpdateAfterHighlights = false
     @State private var heatmapPresentation = HeatmapPresentation()
+    @State private var pendingNewsSymbol: String?
+    @State private var pendingTradeSymbol: String?
+    @AppStorage(DashboardAppearanceMode.preferenceKey) private var appearance = DashboardAppearanceMode.system
     @SceneStorage("selectedDashboardSection") private var selectedSection = DashboardSection.overview
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
             NavigationSplitView(columnVisibility: $heatmapPresentation.columns) {
                 SidebarView(selection: stableSectionSelection, viewModel: viewModel)
             } detail: {
-                DashboardDetailView(section: selectedSection, viewModel: viewModel)
+                DashboardDetailView(
+                    section: selectedSection,
+                    viewModel: viewModel,
+                    pendingNewsSymbol: $pendingNewsSymbol,
+                    pendingTradeSymbol: $pendingTradeSymbol,
+                    onNavigate: { section, symbol in
+                        if section == .news { pendingNewsSymbol = symbol }
+                        if section == .data { pendingTradeSymbol = symbol }
+                        selectedSection = section
+                    }
+                )
             }
             .navigationSplitViewStyle(.balanced)
             .environment(heatmapPresentation)
@@ -25,8 +42,7 @@ struct ContentView: View {
             .onChange(of: selectedSection) {
                 if selectedSection != .heatmap { heatmapPresentation.restore() }
             }
-            .tint(.cyan)
-            .preferredColorScheme(.dark)
+            .tint(DashboardPalette(colorScheme: appearance.colorScheme ?? colorScheme).accent)
             .task {
                 await viewModel.autoRefreshLoop()
             }
@@ -63,11 +79,60 @@ struct ContentView: View {
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             }
         }
+        .overlay(alignment: .top) {
+            if let networkNotice {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "network").foregroundStyle(.cyan)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("网络与行情").font(.subheadline.weight(.semibold))
+                        Text(networkNotice).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button { self.networkNotice = nil } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("关闭网络提示")
+                }
+                .padding(12)
+                .glassCard()
+                .frame(maxWidth: 470)
+                .padding(14)
+            }
+        }
+        .preferredColorScheme(appearance.colorScheme)
+        .task {
+            guard !viewModel.isQuoteFetchingPaused,
+                  let region = await ColdStartMarketNetworkProbe.shared.runOnce() else { return }
+            let switched = viewModel.applyColdStartNetworkRegion(region)
+            guard region.prefersRegularQuotes else { return }
+            if switched {
+                networkNotice = "当前网络优先使用国内行情，已切换为「只看盘中」。可在「数据」切回高级行情。"
+            } else {
+                networkNotice = "当前网络已使用「只看盘中」。部分外媒和非盘中数据可能暂时无法更新。"
+            }
+            try? await Task.sleep(for: .seconds(6))
+            networkNotice = nil
+        }
         .task {
             try? await Task.sleep(for: .milliseconds(1150))
             withAnimation(.easeInOut(duration: 0.42)) {
                 showsSplash = false
             }
+        }
+        .task(id: showsSplash || viewModel.shouldAskCustomerName) {
+            guard !showsSplash, !viewModel.shouldAskCustomerName, MacVersionHighlights.claimLaunchPresentation() else { return }
+            checkUpdateAfterHighlights = true
+            showsVersionHighlights = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: MacVersionHighlights.openNotification)) { _ in
+            guard !viewModel.shouldAskCustomerName else { return }
+            showsVersionHighlights = true
+        }
+        .sheet(isPresented: $showsVersionHighlights, onDismiss: {
+            guard checkUpdateAfterHighlights else { return }
+            checkUpdateAfterHighlights = false
+            Task { await AppUpdateService.shared.checkAndPresent(automatic: true) }
+        }) {
+            MacVersionHighlights()
         }
         .onAppear {
             PortfolioStatusBarController.shared.start(viewModel: viewModel)
@@ -141,7 +206,7 @@ private struct CustomerNameSheet: View {
     }
 }
 
-private enum DashboardSection: String, CaseIterable, Identifiable {
+enum DashboardSection: String, CaseIterable, Identifiable {
     case overview
     case detail
     case market
@@ -193,7 +258,7 @@ private enum DashboardSection: String, CaseIterable, Identifiable {
     }
 }
 
-private struct SidebarView: View {
+struct SidebarView: View {
     @Binding var selection: DashboardSection
     var viewModel: PortfolioViewModel
 
@@ -235,30 +300,31 @@ private struct SidebarAccountFooter: View {
 
     var body: some View {
         let performance = viewModel.sessionPerformance()
+        let valuation = viewModel.overviewValuation
+        let profit = valuation.isComplete ? viewModel.displayRawAmount(valuation.pnl) : "—"
+        let rate = valuation.pnlPercent.map { " \(viewModel.displayPercent($0))" } ?? ""
         VStack(alignment: .leading, spacing: 6) {
             Text("股市账户总资产")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(viewModel.displayAmount(viewModel.totalAssets))
+            Text(valuation.isComplete ? viewModel.displayRawAmount(valuation.total) : "—")
                 .font(.title2.monospacedDigit().weight(.bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
-            if let label = viewModel.quoteValuationLabel {
-                Text(label)
-                    .help(viewModel.quoteValuationDetail)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.cyan.opacity(0.78))
-            }
+            Text(viewModel.overviewValuationStatus(valuation))
+                .help(viewModel.quoteValuationDetail)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             Text(performance.hasData
                  ? "\(viewModel.displayAmount(performance.amount)) \(viewModel.displayPercent(performance.percent)) \(viewModel.todayPnlTitle)"
-                 : "\(viewModel.todayPnlTitle) · 等待行情")
+                 : "\(viewModel.todayPnlTitle) · \(performance.missingExchangeRate ? "汇率待更新" : "等待行情")")
                 .font(.caption.monospacedDigit().weight(.semibold))
                 .foregroundStyle(performance.hasData ? movementColor(performance.amount, scheme: viewModel.marketColorScheme) : .secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-            Text("\(viewModel.displayAmount(viewModel.totalPnl)) \(viewModel.displayPercent(viewModel.totalPnlPct)) 浮动盈亏")
+            Text("\(profit)\(rate) 浮动盈亏")
                 .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(movementColor(viewModel.totalPnl, scheme: viewModel.marketColorScheme))
+                .foregroundStyle(valuation.isComplete ? movementColor(valuation.pnl, scheme: viewModel.marketColorScheme) : .secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
@@ -269,15 +335,23 @@ private struct SidebarAccountFooter: View {
     }
 }
 
-private struct DashboardDetailView: View {
+struct DashboardDetailView: View {
     let section: DashboardSection
     var viewModel: PortfolioViewModel
+    @Binding var pendingNewsSymbol: String?
+    @Binding var pendingTradeSymbol: String?
+    var onNavigate: (DashboardSection, String?) -> Void
 
     var body: some View {
         Group {
             switch section {
             case .overview:
-                OverviewDashboardView(viewModel: viewModel)
+                OverviewDashboardView(
+                    viewModel: viewModel,
+                    onRecordTrade: { onNavigate(.data, $0) },
+                    onRelatedNews: { onNavigate(.news, $0) },
+                    onOpenHeatmap: { onNavigate(.heatmap, nil) }
+                )
             case .detail:
                 DetailDashboardView(viewModel: viewModel)
             case .market:
@@ -287,19 +361,90 @@ private struct DashboardDetailView: View {
             case .heatmap:
                 MarketHeatmapView(portfolio: viewModel)
             case .news:
-                NewsDashboardView(viewModel: viewModel)
+                NewsDashboardView(
+                    viewModel: viewModel,
+                    pendingNewsSymbol: $pendingNewsSymbol,
+                    onRecordTrade: { onNavigate(.data, $0) },
+                    onOpenHeatmap: { onNavigate(.heatmap, nil) }
+                )
             case .analysis:
                 AnalysisDashboardView(viewModel: viewModel)
             case .data:
-                DataDashboardView(viewModel: viewModel)
+                DataDashboardView(
+                    viewModel: viewModel,
+                    initialTradeSymbol: pendingTradeSymbol,
+                    onInitialTradeSymbolConsumed: { pendingTradeSymbol = nil }
+                )
             }
         }
         .id(section)
     }
 }
 
+enum DashboardVisualFixtureRoute: String, CaseIterable {
+    case overview, detail, market, global, heatmap, news, analysis, data
+}
+
+/// Stable page fixtures rendered by the cloud macOS workflow. Kept beside the
+/// private page views so screenshots exercise the production screen composition.
+struct DashboardVisualFixtureView: View {
+    let route: DashboardVisualFixtureRoute
+    let viewModel: PortfolioViewModel
+    let size: CGSize
+    @State private var section: DashboardSection
+    @State private var heatmapPresentation = HeatmapPresentation()
+
+    init(route: DashboardVisualFixtureRoute, viewModel: PortfolioViewModel, size: CGSize = CGSize(width: 1280, height: 900)) {
+        self.route = route
+        self.viewModel = viewModel
+        self.size = size
+        _section = State(initialValue: DashboardSection(rawValue: route.rawValue) ?? .overview)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            SidebarView(selection: $section, viewModel: viewModel)
+                .frame(width: 250, height: size.height)
+            Rectangle()
+                .fill(DashboardPalette(colorScheme: colorScheme).stroke)
+                .frame(width: 1)
+            Group {
+                if section == .global {
+                    GlobalDashboardView(viewModel: viewModel, initialQuotes: Self.globalQuotes)
+                } else {
+                    DashboardDetailView(
+                        section: section,
+                        viewModel: viewModel,
+                        pendingNewsSymbol: .constant(nil),
+                        pendingTradeSymbol: .constant(nil),
+                        onNavigate: { _, _ in }
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .environment(heatmapPresentation)
+        .background(SpaceBackground())
+        .frame(width: size.width, height: size.height)
+    }
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static let globalQuotes: [GlobalIndexQuote] = [
+        .init(region: "美洲", country: "美国", name: "标普 500", quoteCode: "SPX", location: "纽约", latitude: 40.7, longitude: -74.0, price: 7_430.93, change: 52.31, changePct: 0.71, updatedAt: "16:00", source: "腾讯环球指数", marketState: "close"),
+        .init(region: "美洲", country: "美国", name: "纳斯达克", quoteCode: "IXIC", location: "纽约", latitude: 40.7, longitude: -74.0, price: 25_187.15, change: 158.10, changePct: 0.63, updatedAt: "16:00", source: "腾讯环球指数", marketState: "close"),
+        .init(region: "亚洲", country: "中国香港", name: "恒生科技指数", quoteCode: "HSTECH", location: "香港", latitude: 22.3, longitude: 114.2, price: 3_527.98, change: -76.28, changePct: -2.12, updatedAt: "16:10", source: "腾讯环球指数", marketState: "close"),
+        .init(region: "亚洲", country: "中国", name: "上证指数", quoteCode: "000001.SH", location: "上海", latitude: 31.2, longitude: 121.5, price: 3_552.92, change: -4.98, changePct: -0.14, updatedAt: "15:00", source: "腾讯环球指数", marketState: "close"),
+        .init(region: "亚洲", country: "日本", name: "日经 225", quoteCode: "N225", location: "东京", latitude: 35.7, longitude: 139.7, price: 59_881.78, change: -361.29, changePct: -0.60, updatedAt: "15:30", source: "腾讯环球指数", marketState: "close")
+    ]
+}
+
 private struct OverviewDashboardView: View {
     var viewModel: PortfolioViewModel
+    var onRecordTrade: (String) -> Void
+    var onRelatedNews: (String) -> Void
+    var onOpenHeatmap: () -> Void
+    @AppStorage("portfolioTrendBasis") private var trendBasis = PortfolioTrendSelector.Basis.current
 
     var body: some View {
         NavigationStack {
@@ -312,9 +457,22 @@ private struct OverviewDashboardView: View {
                         GreetingCard(viewModel: viewModel)
                         HeaderView(viewModel: viewModel)
                             .padding(.horizontal, 16)
-                        TrendCard(viewModel: viewModel)
-                            .padding(.horizontal, 16)
-                        TencentSymbolSearchCard(viewModel: viewModel)
+                        Group {
+                            if trendBasis == .current {
+                                PortfolioWeightedTrendView(viewModel: viewModel, basis: $trendBasis)
+                            } else {
+                                TrendCard(viewModel: viewModel, basis: $trendBasis)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        TencentSymbolSearchCard(
+                            viewModel: viewModel,
+                            tickerActions: TickerDetailActions(
+                                recordTrade: onRecordTrade,
+                                relatedNews: onRelatedNews,
+                                openHeatmap: { _ in onOpenHeatmap() }
+                            )
+                        )
                     }
                     .padding(.top, 12)
                     .padding(.bottom, 28)
@@ -341,10 +499,6 @@ private struct DetailDashboardView: View {
 
                 ScrollView {
                     VStack(spacing: 16) {
-                        HoldingsWeatherCard(viewModel: viewModel)
-
-                        HoldingsCard(viewModel: viewModel)
-
                         PieChartCard(
                             title: "总资产穿透视图",
                             subtitle: "现金 / ETF / 个股",
@@ -352,6 +506,10 @@ private struct DetailDashboardView: View {
                             progress: chartProgress,
                             showsAllSlices: true
                         )
+
+                        HoldingsWeatherCard(viewModel: viewModel)
+
+                        HoldingsCard(viewModel: viewModel)
 
                         PenetratedHoldingSummaryCard(viewModel: viewModel)
 
@@ -387,16 +545,21 @@ private struct DetailDashboardView: View {
     }
 
     private var allocationSlices: [PieSlice] {
-        var slices = viewModel.holdingsByPositionSize.map { holding in
+        let valuation = viewModel.overviewValuation
+        guard valuation.isComplete else { return [] }
+        var slices = viewModel.holdingsByPositionSize.compactMap { holding -> PieSlice? in
+            guard let weight = valuation.positionWeight(for: holding.code) else { return nil }
             let title = viewModel.detailTitle(for: holding.code, fallbackName: holding.name)
             return PieSlice(
                 id: .security(holding.code),
                 label: title == holding.code ? title : "\(title) · \(holding.code)",
-                value: viewModel.weight(for: holding),
+                value: weight,
                 tint: portfolioTint(for: holding.code, sector: holding.sector)
             )
         }
-        slices.append(PieSlice(id: .cash, label: "现金", value: viewModel.cashWeight, tint: .gray))
+        if let cashWeight = valuation.cashWeight, cashWeight > 0 {
+            slices.append(PieSlice(id: .cash, label: "可用现金", value: cashWeight, tint: .gray))
+        }
         return slices
     }
 
@@ -520,10 +683,17 @@ private struct GlobalDashboardView: View {
     @State private var lastRefresh: Date?
     @State private var loadedCache = false
     @State private var favoriteQuoteCodes: Set<String> = []
+    @State private var detailedIndex: GlobalIndexQuote?
+    @AppStorage("marketIndexWatchlistCompact") private var indexWatchlistCompact = true
     @AppStorage("global.weather.basis.v1") private var globalWeatherBasisRaw = GlobalWeatherBasis.tradingDay.rawValue
     private let favoritesKey = "global.index.favoriteQuoteCodes.v1"
     private let regions = ["全部", "美洲", "欧洲", "亚洲", "大洋洲", "表现"]
     private let globalIndexTileColumns = [GridItem(.adaptive(minimum: 200), spacing: 12)]
+
+    init(viewModel: PortfolioViewModel, initialQuotes: [GlobalIndexQuote] = []) {
+        self.viewModel = viewModel
+        _quotes = State(initialValue: initialQuotes)
+    }
 
     private var displayedQuotes: [GlobalIndexQuote] {
         let basisQuotes = globalWeatherBasis.visibleQuotes(from: quotes)
@@ -606,21 +776,7 @@ private struct GlobalDashboardView: View {
                             showsCopyConfirmation: $showsSnapshotCopyConfirmation
                         )
 
-                        LazyVGrid(columns: globalIndexTileColumns, spacing: 12) {
-                            ForEach(displayedQuotes) { quote in
-                                GlobalIndexTile(
-                                    quote: quote,
-                                    colorScheme: viewModel.marketColorScheme,
-                                    isFavorite: favoriteQuoteCodes.contains(quote.quoteCode),
-                                    onToggleFavorite: {
-                                        toggleFavorite(quote)
-                                    }
-                                )
-                                    .onTapGesture {
-                                        selectedQuoteCode = quote.quoteCode
-                                    }
-                            }
-                        }
+                        indexWatchlist
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
@@ -641,6 +797,95 @@ private struct GlobalDashboardView: View {
             loadCachedQuotesIfNeeded()
             await refreshLoop()
         }
+        .sheet(item: $detailedIndex) { quote in
+            let latest = quotes.first { $0.quoteCode == quote.quoteCode } ?? quote
+            IndexWatchlistChart(quote: latest, color: globalMovementColor(latest, scheme: viewModel.marketColorScheme),
+                                paused: viewModel.isQuoteFetchingPaused, colorScheme: viewModel.marketColorScheme)
+        }
+    }
+
+    private var indexWatchlist: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Label("MarketIndex Watchlist", systemImage: "chart.line.uptrend.xyaxis").font(.headline.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { indexWatchlistCompact.toggle() } label: {
+                    Image(systemName: indexWatchlistCompact ? "rectangle.grid.1x2" : "list.bullet")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(indexWatchlistCompact ? "切换指数详情卡片" : "切换指数紧凑表格")
+            }
+            if indexWatchlistCompact {
+                HStack {
+                    Text("指数")
+                    Spacer()
+                    Text("分时走势")
+                    Spacer()
+                    Text("点位 / 涨跌")
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                LazyVStack(spacing: 0) {
+                    ForEach(displayedQuotes) { quote in compactIndexRow(quote) }
+                }
+            } else {
+                LazyVGrid(columns: globalIndexTileColumns, spacing: 12) {
+                    ForEach(displayedQuotes) { quote in
+                        GlobalIndexTile(quote: quote, colorScheme: viewModel.marketColorScheme,
+                                        paused: viewModel.isQuoteFetchingPaused,
+                                        isFavorite: favoriteQuoteCodes.contains(quote.quoteCode),
+                                        onToggleFavorite: { toggleFavorite(quote) })
+                            .onTapGesture { openIndex(quote) }
+                            .accessibilityAction(named: Text("查看指数分时")) { openIndex(quote) }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .glassCard()
+    }
+
+    private func compactIndexRow(_ quote: GlobalIndexQuote) -> some View {
+        let favorited = favoriteQuoteCodes.contains(quote.quoteCode)
+        let color = globalMovementColor(quote, scheme: viewModel.marketColorScheme)
+        return HStack(spacing: 8) {
+            Button { toggleFavorite(quote) } label: {
+                Image(systemName: favorited ? "star.fill" : "star").foregroundStyle(favorited ? Color.accentColor : .secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(favorited ? "取消星标\(quote.name)" : "星标\(quote.name)")
+            Button { openIndex(quote) } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(quote.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(quote.country).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .frame(minWidth: 109, alignment: .leading)
+                    Spacer(minLength: 4)
+                    IndexWatchlistSparkline(code: quote.quoteCode, color: color, paused: viewModel.isQuoteFetchingPaused)
+                        .frame(minWidth: 45, idealWidth: 120, maxWidth: 180)
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(formatNumber(quote.price)).font(.subheadline.monospacedDigit().weight(.semibold))
+                        Text(formatPercent(quote.changePct))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(color)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(color.opacity(0.12), in: Capsule())
+                    }
+                    .frame(minWidth: 100, alignment: .trailing)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 7)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func openIndex(_ quote: GlobalIndexQuote) {
+        selectedQuoteCode = quote.quoteCode
+        detailedIndex = quote
     }
 
     private var subtitle: String {
@@ -792,6 +1037,7 @@ private enum GlobalSnapshotExportFeedback {
 private struct GlobalSnapshotExportFeedbackBanner: View {
     let feedback: GlobalSnapshotExportFeedback
     let onDismiss: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 10) {
@@ -800,7 +1046,7 @@ private struct GlobalSnapshotExportFeedbackBanner: View {
 
             Text(message)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.84))
+                .foregroundStyle(.primary)
                 .lineLimit(2)
 
             Spacer(minLength: 12)
@@ -809,12 +1055,15 @@ private struct GlobalSnapshotExportFeedbackBanner: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.white.opacity(0.54))
+            .foregroundStyle(.secondary)
             .accessibilityLabel("关闭提示")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
+        .background(
+            tint.opacity(colorScheme == .dark ? 0.09 : 0.07),
+            in: RoundedRectangle(cornerRadius: 8)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 8)
                 .stroke(tint.opacity(0.24), lineWidth: 1)
@@ -1387,10 +1636,10 @@ private struct GlobalWeatherHeaderView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Text("全球天气")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.48))
+                        .foregroundStyle(Color.primary.opacity(0.48))
                     Text(temperatureText)
                         .font(.title3.monospacedDigit().weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .contentTransition(.numericText())
                     Text(weatherTitle)
                         .font(.caption.weight(.bold))
@@ -1399,7 +1648,7 @@ private struct GlobalWeatherHeaderView: View {
 
                 Text("\(basis.title) · \(weather.score.title)")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(Color.primary.opacity(0.72))
                     .lineLimit(1)
             }
 
@@ -1412,8 +1661,8 @@ private struct GlobalWeatherHeaderView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(.white.opacity(0.045), in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.08), lineWidth: 1))
+        .background(Color.primary.opacity(0.045), in: Capsule())
+        .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1))
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("全球\(basis.title)天气，\(weatherTitle)，\(temperatureText)")
@@ -1441,6 +1690,7 @@ private struct GlobalRegionWeatherCapsule: View {
     let weather: GlobalRegionWeather
     let basis: GlobalWeatherBasis
     let colorScheme: MarketColorScheme
+    @Environment(\.colorScheme) private var appearanceScheme
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1452,12 +1702,15 @@ private struct GlobalRegionWeatherCapsule: View {
             .accessibilityHidden(true)
             Text(label)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.black.opacity(0.72), in: Capsule())
+        .background(
+            appearanceScheme == .dark ? Color.black.opacity(0.72) : DashboardPalette(colorScheme: .light).pill,
+            in: Capsule()
+        )
         .overlay(
             Capsule()
                 .stroke(weather.tint(for: colorScheme).opacity(0.46), lineWidth: 1)
@@ -1496,6 +1749,7 @@ private struct GlobalRegionWeatherToggleCapsule: View {
 private struct GlobalIndexTile: View {
     let quote: GlobalIndexQuote
     let colorScheme: MarketColorScheme
+    let paused: Bool
     var isFavorite = false
     var onToggleFavorite: () -> Void = {}
 
@@ -1522,12 +1776,21 @@ private struct GlobalIndexTile: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .padding(.trailing, 30)
+                Text("分时走势")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                IndexWatchlistSparkline(
+                    code: quote.quoteCode,
+                    color: globalMovementColor(quote, scheme: colorScheme),
+                    paused: paused,
+                    height: 52
+                )
             }
 
             Button(action: onToggleFavorite) {
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(isFavorite ? globalAccentSkyBlue : Color.white.opacity(0.42))
+                    .foregroundStyle(isFavorite ? globalAccentSkyBlue : Color.secondary)
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
@@ -1606,33 +1869,46 @@ private func marketWeatherTintColor(_ tintName: String, scheme: MarketColorSchem
 
 private struct DataDashboardView: View {
     var viewModel: PortfolioViewModel
+    var initialTradeSymbol: String?
+    var onInitialTradeSymbolConsumed: () -> Void
 
     var body: some View {
         NavigationStack {
             ZStack {
                 SpaceBackground()
 
-                ScrollView {
-                    VStack(spacing: 16) {
-                        FetchStatusCard(viewModel: viewModel)
-                        RealizedReturnsCard(viewModel: viewModel)
-                        TransactionEntryCard(viewModel: viewModel)
-                        DataLogCard(viewModel: viewModel)
-                        TencentDataEnhancementCard(viewModel: viewModel)
-                        OverviewTokenPoolCard(viewModel: viewModel)
-                        ManualPriceCard(viewModel: viewModel)
-                        TransactionHistoryCard(viewModel: viewModel)
-                        LedgerTransferCard(viewModel: viewModel)
-                        MarketColorSettingsCard(viewModel: viewModel)
-                        ShareAmountSettingsCard(viewModel: viewModel)
-                        CustomerNameSettingsCard(viewModel: viewModel)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            DashboardAppearanceCard()
+                            FetchStatusCard(viewModel: viewModel)
+                            RealizedReturnsCard(viewModel: viewModel)
+                            TransactionEntryCard(
+                                viewModel: viewModel,
+                                initialSymbol: initialTradeSymbol,
+                                onInitialSymbolWillDisplay: {
+                                    withAnimation(.snappy) { proxy.scrollTo("transaction-entry", anchor: .top) }
+                                },
+                                onInitialSymbolConsumed: onInitialTradeSymbolConsumed
+                            )
+                            .id("transaction-entry")
+                            DataLogCard(viewModel: viewModel)
+                            TencentDataEnhancementCard(viewModel: viewModel)
+                            OverviewTokenPoolCard(viewModel: viewModel)
+                            ManualPriceCard(viewModel: viewModel)
+                            TransactionHistoryCard(viewModel: viewModel)
+                            LedgerTransferCard(viewModel: viewModel)
+                            MarketColorSettingsCard(viewModel: viewModel)
+                            ShareAmountSettingsCard(viewModel: viewModel)
+                            CustomerNameSettingsCard(viewModel: viewModel)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 28)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 28)
-                }
-                .refreshable {
-                    await viewModel.fetchLatestQuotes()
+                    .refreshable {
+                        await viewModel.fetchLatestQuotes()
+                    }
                 }
             }
             .navigationTitle("数据")
@@ -1643,44 +1919,58 @@ private struct DataDashboardView: View {
 
 private struct NewsDashboardView: View {
     var viewModel: PortfolioViewModel
+    @Binding var pendingNewsSymbol: String?
+    var onRecordTrade: (String) -> Void
+    var onOpenHeatmap: () -> Void
 
     var body: some View {
         NavigationStack {
             ZStack {
                 SpaceBackground()
 
-	                ScrollView {
-	                    VStack(alignment: .leading, spacing: 16) {
-	                        NewsStatusCard(viewModel: viewModel)
-		                        NewsImpactScoreSection(viewModel: viewModel, showsAlgorithmEntry: true)
-	                        AINewsGuideCard(viewModel: viewModel)
-	                        NewsListCard(viewModel: viewModel)
-                        NewsHistoryEntryCard(viewModel: viewModel)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            NewsStatusCard(viewModel: viewModel)
+                            NewsImpactScoreSection(viewModel: viewModel, showsAlgorithmEntry: true)
+                            AINewsGuideCard(viewModel: viewModel)
+                            FinanceNewsDesk(
+                                viewModel: viewModel,
+                                pendingNewsSymbol: $pendingNewsSymbol,
+                                onRecordTrade: onRecordTrade,
+                                onOpenHeatmap: onOpenHeatmap,
+                                onPendingNewsSymbolOpened: {
+                                    withAnimation(.snappy) { proxy.scrollTo("finance-news-desk", anchor: .top) }
+                                }
+                            )
+                            .id("finance-news-desk")
+                            NewsHistoryEntryCard(viewModel: viewModel)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 28)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 28)
-	                }
-	                .simultaneousGesture(
-	                    DragGesture(minimumDistance: 1)
-	                        .onChanged { _ in
-	                            viewModel.markNewsUIInteractionActive()
-	                        }
-	                        .onEnded { _ in
-	                            viewModel.scheduleNewsUIInteractionSettle(after: 320_000_000)
-	                        }
-	                )
-	                .overlay {
-	                    NewsInteractionMonitor {
-	                        viewModel.markNewsUIInteractionActive()
-	                    }
-	                    .allowsHitTesting(false)
-	                }
-	                .refreshable {
-	                    await viewModel.fetchLatestNews()
-	                }
-                .task {
-                    await viewModel.fetchLatestNewsIfNeeded()
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 1)
+                            .onChanged { _ in
+                                viewModel.markNewsUIInteractionActive()
+                            }
+                            .onEnded { _ in
+                                viewModel.scheduleNewsUIInteractionSettle(after: 320_000_000)
+                            }
+                    )
+                    .overlay {
+                        NewsInteractionMonitor {
+                            viewModel.markNewsUIInteractionActive()
+                        }
+                        .allowsHitTesting(false)
+                    }
+                    .refreshable {
+                        await viewModel.fetchLatestNews()
+                    }
+                    .task {
+                        await viewModel.fetchLatestNewsIfNeeded()
+                    }
                 }
             }
             .navigationTitle("新闻")
@@ -1779,10 +2069,10 @@ private struct AnalysisDashboardView: View {
                                         .shadow(color: .green.opacity(0.55), radius: 4)
                                     Text("今日对话")
                                         .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.white.opacity(0.72))
+                                        .foregroundStyle(Color.primary.opacity(0.72))
                                     Text("理财师在线")
                                         .font(.caption2)
-                                        .foregroundStyle(.white.opacity(0.38))
+                                        .foregroundStyle(Color.primary.opacity(0.38))
 
                                     Spacer()
 
@@ -1879,7 +2169,7 @@ private struct AnalysisDashboardView: View {
                         }
                     }
 
-                    Divider().overlay(.white.opacity(0.08))
+                    Divider().overlay(Color.primary.opacity(0.08))
 
                     VStack(alignment: .leading, spacing: 8) {
                         if speechRecognizer.isRecording {
@@ -1891,10 +2181,10 @@ private struct AnalysisDashboardView: View {
                                 Text("正在聆听… 再点一次麦克风结束")
                                 Spacer()
                                 Text("识别结果会先留在输入框")
-                                    .foregroundStyle(.white.opacity(0.38))
+                                    .foregroundStyle(Color.primary.opacity(0.38))
                             }
                             .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.7))
+                            .foregroundStyle(Color.primary.opacity(0.7))
                             .padding(.horizontal, 6)
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                         } else if let errorMessage = speechRecognizer.errorMessage {
@@ -1916,7 +2206,7 @@ private struct AnalysisDashboardView: View {
                             } label: {
                                 Image(systemName: speechRecognizer.isRecording ? "stop.fill" : "mic.fill")
                                     .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(speechRecognizer.isRecording ? .white : .cyan)
+                                    .foregroundStyle(speechRecognizer.isRecording ? Color.primary : .cyan)
                                     .frame(width: 32, height: 32)
                                     .background(speechRecognizer.isRecording ? Color.red : Color.white.opacity(0.06), in: Circle())
                             }
@@ -2194,11 +2484,11 @@ private struct AnalysisHistoryCard: View {
                         HStack {
                             Text(group.title)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.86))
+                                .foregroundStyle(Color.primary.opacity(0.86))
                             Spacer()
                             Text("\(group.messages.count) 条")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.58))
+                                .foregroundStyle(Color.primary.opacity(0.58))
                             Button(role: .destructive) {
                                 withAnimation(.snappy) {
                                     viewModel.deleteAnalysisHistoryGroup(group)
@@ -2213,10 +2503,10 @@ private struct AnalysisHistoryCard: View {
                     }
                     .tint(.cyan)
                     .padding(10)
-                    .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .stroke(.white.opacity(0.06), lineWidth: 1)
+                            .stroke(Color.primary.opacity(0.06), lineWidth: 1)
                     )
                 }
             }
@@ -2276,10 +2566,10 @@ private struct AnalysisHistoryRow: View {
             HStack(spacing: 8) {
                 Text(message.role == .user ? userName : "我的理财师Bot")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(message.role == .user ? .white.opacity(0.7) : .cyan)
+                    .foregroundStyle(message.role == .user ? Color.primary.opacity(0.7) : .cyan)
                 Text(message.time.formatted(date: .omitted, time: .shortened))
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.42))
+                    .foregroundStyle(Color.primary.opacity(0.42))
                 Spacer(minLength: 8)
                 if showsSpeechButton {
                     Button {
@@ -2294,7 +2584,7 @@ private struct AnalysisHistoryRow: View {
                         } else {
                             Image(systemName: speechPlayer.playingMessageID == speechID ? "speaker.wave.2.fill" : "speaker.wave.2")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(speechPlayer.playingMessageID == speechID ? .cyan : .white.opacity(0.62))
+                                .foregroundStyle(speechPlayer.playingMessageID == speechID ? .cyan : Color.primary.opacity(0.62))
                         }
                     }
                     .buttonStyle(.borderless)
@@ -2322,7 +2612,7 @@ private struct AnalysisHistoryRow: View {
             } else {
                 Text(message.text)
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.84))
+                    .foregroundStyle(Color.primary.opacity(0.84))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -2488,16 +2778,7 @@ private struct AdvisorLiveSearchControl: View {
                 .accessibilityHint("开启后，理财师 Bot 会按问题查询东方财富股吧、站内资讯和实时行情")
                 .help("让理财师 Bot 去逛逛股吧，顺手刷刷东方财富站内资讯和行情")
                 .onChange(of: isEnabled) { _, newValue in
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
-                        isTransitioning = true
-                    }
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(900))
-                        guard isEnabled == newValue else { return }
-                        withAnimation(.easeOut(duration: 0.24)) {
-                            isTransitioning = false
-                        }
-                    }
+                    animateTransition(to: newValue)
                 }
         }
         .padding(.horizontal, 10)
@@ -2511,6 +2792,19 @@ private struct AdvisorLiveSearchControl: View {
                 .stroke(isEnabled ? Color.green.opacity(0.24) : .white.opacity(0.085), lineWidth: 1)
         )
         .animation(.easeInOut(duration: 0.32), value: isEnabled)
+    }
+
+    private func animateTransition(to newValue: Bool) {
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
+            isTransitioning = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(900))
+            guard isEnabled == newValue else { return }
+            withAnimation(.easeOut(duration: 0.24)) {
+                isTransitioning = false
+            }
+        }
     }
 }
 
@@ -4600,7 +4894,7 @@ private struct AnalysisModelOptionRow: View {
         Button(action: onSelect) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isSelected ? .cyan : .white.opacity(0.42))
+                    .foregroundStyle(isSelected ? .cyan : Color.primary.opacity(0.42))
                     .font(.system(size: 13, weight: .semibold))
                     .frame(width: 15)
                     .padding(.top, 1)
@@ -4609,7 +4903,7 @@ private struct AnalysisModelOptionRow: View {
                     HStack(spacing: 6) {
                         Text(model.displayName)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.9))
+                            .foregroundStyle(Color.primary.opacity(0.9))
                             .lineLimit(1)
 
                         Text(model.modeBadge)
@@ -4623,13 +4917,13 @@ private struct AnalysisModelOptionRow: View {
 
                     Text(model.detail)
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.62))
+                        .foregroundStyle(Color.primary.opacity(0.62))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(model.strength)
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.primary.opacity(0.5))
                         .lineLimit(1)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -4665,7 +4959,7 @@ private struct AdvisorSkillPopover: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("预设模板")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(Color.primary.opacity(0.62))
 
                 LazyVGrid(columns: presetColumns, alignment: .leading, spacing: 8) {
                     ForEach(viewModel.advisorSkillPresets) { preset in
@@ -4694,7 +4988,7 @@ private struct AdvisorSkillPopover: View {
                 HStack(spacing: 8) {
                     Text("基于")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.62))
+                        .foregroundStyle(Color.primary.opacity(0.62))
                     Picker("", selection: $selectedCustomBaseID) {
                         ForEach(viewModel.fixedAdvisorSkillPresets) { preset in
                             Text(preset.title).tag(preset.id)
@@ -4707,7 +5001,7 @@ private struct AdvisorSkillPopover: View {
                     }
                     Text("选择基底后可继续自由改写")
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.primary.opacity(0.5))
                     Spacer()
                 }
 
@@ -4719,13 +5013,13 @@ private struct AdvisorSkillPopover: View {
                     .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 8))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .stroke(.white.opacity(0.08), lineWidth: 1)
+                            .stroke(Color.primary.opacity(0.08), lineWidth: 1)
                     )
             } else {
                 ScrollView {
                     Text(draft)
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.84))
+                        .foregroundStyle(Color.primary.opacity(0.84))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
@@ -4734,7 +5028,7 @@ private struct AdvisorSkillPopover: View {
                 .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
-                        .stroke(.white.opacity(0.08), lineWidth: 1)
+                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
                 )
             }
 
@@ -4783,7 +5077,7 @@ private struct AdvisorSkillPopover: View {
 
             Text(isCustomSelected ? "定制模式下可以写你的投资信仰、仓位纪律、加减仓触发条件、风险底线和回答口吻。留空会使用所选基底模板。" : "内置模板不可编辑；需要改写时请选择“定制我自己的Skill”，再选择一个基底模板继续修改。")
                 .font(.caption2)
-                .foregroundStyle(.white.opacity(0.58))
+                .foregroundStyle(Color.primary.opacity(0.58))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
@@ -5044,7 +5338,7 @@ private struct SearchSourcesView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("来源")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(Color.primary.opacity(0.62))
 
                 ForEach(Array(displaySources.enumerated()), id: \.element.id) { index, source in
                     Button {
@@ -5059,18 +5353,18 @@ private struct SearchSourcesView: View {
                                     .foregroundStyle(.cyan)
                                 Text(source.title)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.86))
+                                    .foregroundStyle(Color.primary.opacity(0.86))
                                     .lineLimit(2)
                             }
 
                             Text(source.source ?? source.url.domainDisplayName)
                                 .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.5))
+                                .foregroundStyle(Color.primary.opacity(0.5))
 
                             if !source.snippet.isEmpty {
                                 Text(source.snippet)
                                     .font(.caption2)
-                                    .foregroundStyle(.white.opacity(0.58))
+                                    .foregroundStyle(Color.primary.opacity(0.58))
                                     .lineLimit(showsFullSnippets ? nil : 3)
                             }
                         }
@@ -5079,7 +5373,7 @@ private struct SearchSourcesView: View {
                         .background(.black.opacity(0.16), in: RoundedRectangle(cornerRadius: 8))
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
-                                .stroke(.white.opacity(0.06), lineWidth: 1)
+                                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
                         )
                     }
                     .buttonStyle(.plain)
@@ -5105,7 +5399,7 @@ private struct FormattedMessageText: View {
                 case .heading:
                     Text(block.text)
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .padding(.top, 3)
 
                 case .bullet:
@@ -5150,13 +5444,13 @@ private struct FormattedMessageText: View {
                             }
                             Text(block.text)
                                 .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.82))
+                                .foregroundStyle(Color.primary.opacity(0.82))
                                 .textSelection(.enabled)
                         }
                         .padding(11)
                     }
                     .background(.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.07), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.07), lineWidth: 1))
                 }
             }
         }
@@ -5207,20 +5501,11 @@ private struct MarkdownTableView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
                         GridRow {
                             ForEach(0..<columnCount, id: \.self) { columnIndex in
-                                Text(cellText(row, columnIndex))
-                                    .font(rowIndex == 0 ? .caption.weight(.semibold) : .caption)
-                                    .foregroundStyle(rowIndex == 0 ? .white : .white.opacity(0.82))
-                                    .lineLimit(rowIndex == 0 ? 3 : nil)
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(width: widths[columnIndex], alignment: .topLeading)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 7)
-                                    .background(rowIndex == 0 ? Color.cyan.opacity(0.14) : Color.white.opacity(rowIndex.isMultiple(of: 2) ? 0.045 : 0.025))
-                                    .overlay(
-                                        Rectangle()
-                                            .stroke(.white.opacity(0.07), lineWidth: 1)
-                                    )
+                                MarkdownTableCell(
+                                    text: cellText(row, columnIndex),
+                                    width: widths[columnIndex],
+                                    rowIndex: rowIndex
+                                )
                             }
                         }
                     }
@@ -5228,7 +5513,7 @@ private struct MarkdownTableView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
-                        .stroke(.white.opacity(0.09), lineWidth: 1)
+                        .stroke(Color.primary.opacity(0.09), lineWidth: 1)
                 )
             }
             .padding(.vertical, 2)
@@ -5277,6 +5562,33 @@ private struct MarkdownTableView: View {
         guard !trimmed.isEmpty else { return true }
         return trimmed.range(of: #"^[\d\s,.$¥%+\-−—/:()A-Za-z]+$"#, options: .regularExpression) != nil
             && readabilityScore(trimmed) <= 18
+    }
+}
+
+private struct MarkdownTableCell: View {
+    let text: String
+    let width: CGFloat
+    let rowIndex: Int
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isHeader = rowIndex == 0
+        let font: Font = isHeader ? .caption.weight(.semibold) : .caption
+        let foreground = Color.primary.opacity(isHeader ? 1 : 0.82)
+        let background = isHeader
+            ? Color.cyan.opacity(colorScheme == .dark ? 0.14 : 0.10)
+            : DashboardPalette(colorScheme: colorScheme).pill.opacity(rowIndex.isMultiple(of: 2) ? 0.42 : 0.22)
+        return Text(text)
+            .font(font)
+            .foregroundStyle(foreground)
+            .lineLimit(isHeader ? 3 : nil)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: width, alignment: .topLeading)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(background)
+            .overlay { Rectangle().strokeBorder(Color.primary.opacity(0.07), lineWidth: 1) }
     }
 }
 
@@ -5487,42 +5799,93 @@ private struct WelcomeTokenCard: View {
 
 private struct TencentSymbolSearchCard: View {
     var viewModel: PortfolioViewModel
+    var tickerActions: TickerDetailActions
+    @AppStorage("myPicksCompact") private var compact = true
     @State private var symbolInput = ""
+    @State private var searchMatches: [TencentWatchlistSearch.Match] = []
+    @State private var holdingFilter = WatchlistHoldingFilter.all
+    @State private var listMarket: TradingMarket?
+    @State private var isCollapsed = false
+    @State private var selectedWatchlistItem: TrackedSecurity?
+    @State private var regularSessionOnlySymbols: Set<String> = []
+    @Environment(\.colorScheme) private var colorScheme
 
     private let marketChoices: [TradingMarket] = [.chinaA, .hongKong, .us]
 
     var body: some View {
-        let displayedItems = viewModel.displayedTrackedSecurities(for: selectedMarket)
+        let heldSymbols = Set(viewModel.holdings.filter { $0.shares > 0 }.map(\.code))
+        let marketItems = viewModel.displayedTrackedSecurities.filter { listMarket == nil || $0.market == listMarket }
+        let displayedItems = marketItems.filter { holdingFilter.includes(isHeld: heldSymbols.contains($0.symbol)) }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass.circle.fill")
-                    .font(.title2)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.cyan)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("腾讯行情自选")
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text("\(selectedMarket.title) \(displayedItems.count) 个 · 全部 \(viewModel.trackedSecurities.count) 个 · 每 5 秒刷新")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.58))
+                Button {
+                    isCollapsed.toggle()
+                } label: {
+                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                 }
-
-                Spacer(minLength: 12)
-
-                Label("上下市场同步", systemImage: "arrow.up.arrow.down.circle.fill")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.cyan.opacity(0.86))
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(.cyan.opacity(0.08), in: Capsule())
+                .buttonStyle(.plain)
+                .accessibilityLabel(isCollapsed ? "展开自选" : "折叠自选")
+                Label("MyPicks Watchlist", systemImage: "star.square")
+                    .font(.headline.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Picker("自选市场", selection: $listMarket) {
+                    Text("全部市场").tag(nil as TradingMarket?)
+                    ForEach(marketChoices) { market in Text(market.title).tag(Optional(market)) }
+                }
+                .fixedSize()
+                Button {
+                    compact.toggle()
+                } label: {
+                    Image(systemName: compact ? "rectangle.grid.1x2" : "list.bullet")
+                }
+                .buttonStyle(.bordered)
+                .help(compact ? "切换至详情卡片" : "切换至紧凑列表")
+                .accessibilityLabel(compact ? "切换至详情卡片" : "切换至紧凑列表")
+                WatchlistShareMenu(items: displayedItems, scope: holdingFilter.rawValue, viewModel: viewModel,
+                                   regularSessionOnlySymbols: regularSessionOnlySymbols)
             }
 
+            if !isCollapsed {
+                watchlistContents(marketItems: marketItems, displayedItems: displayedItems, heldSymbols: heldSymbols)
+            }
+        }
+        .padding(16)
+        .glassCard()
+        .padding(.horizontal, 16)
+        .task(id: viewModel.trackedSecuritySymbols) {
+            while !Task.isCancelled {
+                await viewModel.refreshWatchlistAddedBases()
+                do { try await Task.sleep(for: .seconds(300)) } catch { return }
+            }
+        }
+        .task(id: symbolInput) { await updateSearchMatches(symbolInput) }
+        .sheet(item: $selectedWatchlistItem) { item in
+            WatchlistSecurityDetail(
+                item: item, viewModel: viewModel, actions: tickerActions,
+                regularSessionOnly: isRegularSessionOnly(item),
+                onRegularSessionOnlyChange: { setRegularSessionOnly($0, for: item) }
+            )
+        }
+        .onChange(of: viewModel.trackedSecuritiesMarket) { _, _ in
+            symbolInput = ""
+            viewModel.clearTencentSymbolSearch()
+        }
+        .onChange(of: viewModel.quoteDataSourceMode) { _, _ in
+            regularSessionOnlySymbols.removeAll()
+        }
+        .onChange(of: viewModel.tencentSymbolSearchResult) { _, quote in
+            if quote != nil { symbolInput = "" }
+        }
+    }
+
+    @ViewBuilder
+    private func watchlistContents(marketItems: [TrackedSecurity], displayedItems: [TrackedSecurity], heldSymbols: Set<String>) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Text("行情市场")
+                Text("添加自选")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(Color.primary.opacity(0.62))
 
                 HStack(spacing: 6) {
                     ForEach(marketChoices) { market in
@@ -5568,54 +5931,323 @@ private struct TencentSymbolSearchCard: View {
             if let message = viewModel.tencentSymbolSearchMessage {
                 Label(message, systemImage: viewModel.isTencentSymbolSearchFetching ? "arrow.triangle.2.circlepath" : "info.circle")
                     .font(.caption)
-                    .foregroundStyle(viewModel.isTencentSymbolSearchFetching ? .cyan : .white.opacity(0.62))
+                    .foregroundStyle(viewModel.isTencentSymbolSearchFetching ? .cyan : Color.primary.opacity(0.62))
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Divider().overlay(.white.opacity(0.10))
+            Picker("持仓筛选", selection: $holdingFilter) {
+                ForEach(WatchlistHoldingFilter.allCases) { filter in
+                    let count = marketItems.filter { filter.includes(isHeld: heldSymbols.contains($0.symbol)) }.count
+                    Text("\(filter.rawValue) \(count)").tag(filter)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            if !searchMatches.isEmpty && !symbolInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(searchMatches) { match in
+                        let added = viewModel.trackedSecurities.contains { $0.symbol == match.symbol }
+                        Button {
+                            viewModel.addWatchlistSearchMatch(match)
+                            symbolInput = ""
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(match.name).lineLimit(1)
+                                Text(match.symbol).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                Spacer()
+                                Text(match.market.title).font(.caption2).foregroundStyle(.secondary)
+                                Image(systemName: added ? "checkmark" : "plus.circle")
+                            }
+                            .padding(7)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(added)
+                        .accessibilityLabel(added ? "\(match.name) 已在自选" : "添加 \(match.name) \(match.symbol)")
+                    }
+                }
+                .padding(4)
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+            }
+
+            Divider().overlay(Color.primary.opacity(0.10))
 
             if displayedItems.isEmpty {
                 ContentUnavailableView(
-                    "暂无\(selectedMarket.title)自选",
-                    systemImage: "star.square.on.square",
-                    description: Text("其他市场的自选已暂时隐藏；切换市场即可查看，现有标的不会被删除。")
+                    marketItems.isEmpty ? "暂无自选" : "当前筛选无标的",
+                    systemImage: "star.square.on.square"
                 )
                 .frame(maxWidth: .infinity, minHeight: 112)
             } else {
-                VStack(spacing: 9) {
+                let visible = displayedItems.map(\.symbol)
+                LazyVStack(spacing: compact ? 0 : 9) {
                     ForEach(displayedItems) { item in
-                        trackedSecurityRow(item)
+                        Group {
+                            if compact {
+                                compactRow(item, held: heldSymbols.contains(item.symbol))
+                            } else {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    trackedSecurityRow(item)
+                                    MarketSecurityHistoryChart(
+                                        subject: .stock(item.symbol, vendor: watchlistQuote(item)?.vendorSymbol),
+                                        color: .cyan,
+                                        paused: viewModel.isQuoteFetchingPaused,
+                                        cost: viewModel.watchlistBasis(for: item)?.price,
+                                        height: 144,
+                                        colorScheme: viewModel.marketColorScheme,
+                                        referenceQuote: viewModel.quote(for: item.symbol)
+                                    )
+                                    .padding(.horizontal, 11)
+                                    watchlistPerformance(item, held: heldSymbols.contains(item.symbol))
+                                        .padding(.horizontal, 11).padding(.bottom, 8)
+                                }
+                            }
+                        }
+                        .dropDestination(for: String.self) { items, _ in
+                            guard items.count == 1, let symbol = items.first else { return false }
+                            return viewModel.moveTrackedSecurity(symbol, to: item.symbol, visible: visible)
+                        }
                     }
                 }
-                .transition(.opacity)
-            }
-        }
-        .padding(16)
-        .glassCard()
-        .padding(.horizontal, 16)
-        .onChange(of: viewModel.trackedSecuritiesMarket) { _, _ in
-            symbolInput = ""
-            viewModel.clearTencentSymbolSearch()
-        }
-        .onChange(of: viewModel.tencentSymbolSearchResult) { _, quote in
-            if quote != nil {
-                symbolInput = ""
             }
         }
     }
 
+    private func updateSearchMatches(_ input: String) async {
+        let query = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { searchMatches = []; return }
+        let catalog = HeatmapCatalog.bundled
+        let local = catalog.orderedSymbols.compactMap { symbol -> TencentWatchlistSearch.Match? in
+            guard let stock = catalog.stocks[symbol],
+                  symbol.localizedCaseInsensitiveContains(query) || stock.name.localizedCaseInsensitiveContains(query) else { return nil }
+            return TencentWatchlistSearch.Match(symbol: symbol, name: stock.name, market: .us, kind: .stock)
+        }
+        searchMatches = Array(local.prefix(6))
+        guard !viewModel.isQuoteFetchingPaused else { return }
+        do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        let remote = (try? await TencentWatchlistSearch.fetch(query)) ?? []
+        guard !Task.isCancelled, symbolInput == input, !viewModel.isQuoteFetchingPaused else { return }
+        var seen = Set<String>()
+        searchMatches = Array((local + remote).filter { seen.insert($0.symbol).inserted }.prefix(8))
+    }
+
+    private func compactRow(_ item: TrackedSecurity, held: Bool) -> some View {
+        let quote = watchlistQuote(item)
+        let reference = viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
+        let change = watchlistChangePct(quote, item: item, isWeekendReference: reference)
+        let color = change.map { movementColor($0, scheme: viewModel.marketColorScheme) } ?? .secondary
+        return HStack(spacing: 9) {
+            reorderHandle(item)
+            HeatmapLogo(symbol: item.symbol).frame(width: 26, height: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(quote?.name ?? item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if held { Image(systemName: "briefcase").font(.caption2).accessibilityLabel("持仓") }
+                }
+                Text(displaySymbol(item.symbol)).font(.caption2.monospaced()).foregroundStyle(.secondary)
+            }
+            sessionModeButton(item)
+            Spacer(minLength: 8)
+            sparkline(for: item).frame(minWidth: 45, idealWidth: 100, maxWidth: 145)
+            watchlistPerformance(item, held: held)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(quote.map(viewModel.displayQuoteAmount) ?? "—").font(.subheadline.monospacedDigit().weight(.semibold))
+                Text(change.map(viewModel.displayPercent) ?? "—")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(color.opacity(0.12), in: Capsule())
+            }
+            .frame(minWidth: 88, alignment: .trailing)
+            Button { selectWatchlistItem(item) } label: {
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                    .frame(width: 22, height: 24)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("查看 \(item.symbol) 走势图")
+        }
+        .padding(.horizontal, 7).padding(.vertical, 8)
+        .overlay(alignment: .bottom) { Divider() }
+        .contextMenu {
+            Button("查看个股走势") { selectWatchlistItem(item) }
+            Button(item.isFavorite ? "取消星标" : "星标收藏") { viewModel.toggleTrackedSecurityFavorite(item.symbol) }
+            Button("从自选中删除", role: .destructive) { _ = viewModel.removeTrackedSecurity(item.symbol) }
+                .disabled(item.isFavorite)
+            WatchlistShareMenu(items: [item], scope: held ? "持仓" : "未持仓", viewModel: viewModel,
+                               regularSessionOnlySymbols: regularSessionOnlySymbols)
+        }
+    }
+
+    private func sparkline(for item: TrackedSecurity) -> some View {
+        let cost = viewModel.holdings.first { $0.code == item.symbol && $0.shares > 0 }?.cost
+        return WatchlistSparkline(
+            symbol: item.symbol, cost: cost,
+            referenceQuote: viewModel.quote(for: item.symbol),
+            paused: viewModel.isQuoteFetchingPaused
+        )
+    }
+
+    private func isRegularSessionOnly(_ item: TrackedSecurity) -> Bool {
+        PortfolioViewModel.effectiveWatchlistRegularSessionOnly(
+            regularSessionOnlySymbols.contains(item.symbol),
+            selectedQuote: viewModel.displayQuote(for: item.symbol),
+            market: item.market
+        )
+    }
+
+    private func watchlistQuote(_ item: TrackedSecurity) -> Quote? {
+        viewModel.watchlistQuote(for: item.symbol, regularSessionOnly: isRegularSessionOnly(item))
+    }
+
+    private func regularSessionChangePct(_ quote: Quote?) -> Double? {
+        guard let quote, quote.availability != .stale, quote.changeBasis != .unknown, quote.changeBasis != .manual,
+              quote.changePct.isFinite else { return nil }
+        return quote.changePct
+    }
+
+    private func watchlistChangePct(_ quote: Quote?, item: TrackedSecurity, isWeekendReference: Bool) -> Double? {
+        if isRegularSessionOnly(item) { return regularSessionChangePct(quote) }
+        if quote?.sessionPhase == .weekendPerp || isWeekendReference {
+            return QuoteChangeMeasurementResolver.weekendChangePct(for: quote, isReference: isWeekendReference)
+        }
+        guard let quote, quote.availability != .stale, quote.changeBasis != .unknown,
+              quote.changeBasis != .manual, quote.changePct.isFinite else { return nil }
+        return quote.changePct
+    }
+
+    @ViewBuilder
+    private func sessionModeButton(_ item: TrackedSecurity) -> some View {
+        let palette = DashboardPalette(colorScheme: colorScheme)
+        let regularOnly = isRegularSessionOnly(item)
+        let quote = watchlistQuote(item)
+        let selectedQuote = viewModel.displayQuote(for: item.symbol)
+        let hasSelectableExtendedQuote = selectedQuote.map {
+            [.premarket, .postmarket, .postmarketClose, .overnight, .overnightClose, .weekendPerp].contains($0.sessionPhase)
+                || viewModel.isWeekendReferenceQuote($0, for: item.symbol)
+        } ?? false
+        let measurement = QuoteChangeMeasurementResolver.resolve(
+            quote: quote, market: item.market,
+            mode: regularOnly ? .regularSessionOnly : .selectedQuote,
+            isWeekendReference: viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
+        )
+        let isWeekendReference = viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
+        let session = MarketSessionPresentation.forQuote(
+            market: item.market, phase: measurement.phase,
+            isWeekendReference: isWeekendReference, at: Date()
+        ) ?? MarketSessionPresentation(
+            title: quote == nil ? "等待行情" : (measurement.phase == .unknown ? "口径待确认" : "常规时段"),
+            icon: .regular
+        )
+        let title = regularOnly ? "常规时段" : session.title
+        if item.market == .us {
+            if quote?.sessionPhase == .manual {
+                HStack(spacing: 4) {
+                    Image(systemName: "pencil.line")
+                    Text("手动报价").lineLimit(1)
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7).padding(.vertical, 4)
+                .background(Color.secondary.opacity(0.10), in: Capsule())
+            } else if viewModel.quoteDataSourceMode == .automatic && hasSelectableExtendedQuote {
+                Button {
+                    setRegularSessionOnly(!regularOnly, for: item)
+                } label: {
+                    HStack(spacing: 4) {
+                        MarketSessionGlyph(kind: regularOnly ? .regular : session.icon, size: 13)
+                        Text(title).lineLimit(1)
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 7, weight: .semibold)).opacity(0.56)
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(regularOnly ? palette.muted : palette.extendedSession)
+                    .padding(.horizontal, 7).padding(.vertical, 4)
+                    .background(regularOnly ? palette.pill : palette.extendedSessionFill, in: Capsule())
+                    .overlay(Capsule().stroke(regularOnly ? palette.stroke : palette.extendedSessionStroke, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help(regularOnly ? "切换到该自选的所选报价时段" : "仅该自选切换为常规交易时段")
+                .accessibilityLabel("\(item.symbol) 报价时段：\(title)")
+                .accessibilityHint(regularOnly ? "点击切换到所选报价时段" : "点击仅查看常规交易时段")
+            } else {
+                HStack(spacing: 4) {
+                    MarketSessionGlyph(kind: .regular, size: 13)
+                    Text("常规时段").lineLimit(1)
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(palette.muted)
+                .padding(.horizontal, 7).padding(.vertical, 4)
+                .background(palette.pill, in: Capsule())
+                .overlay(Capsule().stroke(palette.stroke, lineWidth: 1))
+            }
+        }
+    }
+
+    private func setRegularSessionOnly(_ enabled: Bool, for item: TrackedSecurity) {
+        guard item.market == .us, viewModel.quoteDataSourceMode == .automatic else { return }
+        if enabled { regularSessionOnlySymbols.insert(item.symbol) }
+        else { regularSessionOnlySymbols.remove(item.symbol) }
+    }
+
+    private func selectWatchlistItem(_ item: TrackedSecurity) {
+        selectedWatchlistItem = item
+    }
+
+    private func watchlistPerformance(_ item: TrackedSecurity, held: Bool) -> some View {
+        let basis = viewModel.watchlistBasis(for: item)
+        let since = held ? basis?.date : item.addedAt
+        let current = watchlistQuote(item)?.price
+        let change = current.flatMap { basis?.returnPercent(currentPrice: $0) }
+        let days = viewModel.watchlistElapsedDays(since: since)
+        let duration = days.map { " · \($0)d" } ?? ""
+        return VStack(alignment: .leading, spacing: 3) {
+            Text("\(held ? "开仓至今" : "加入至今")\(duration)")
+                .font(.caption2).foregroundStyle(.secondary)
+                .lineLimit(1)
+            Text(change.map(viewModel.displayPercent) ?? "—")
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .foregroundStyle(change.map { movementColor($0, scheme: viewModel.marketColorScheme) } ?? .secondary)
+            if !compact, let basis {
+                Text("\(held ? "开仓均价" : "加入时价") \(viewModel.displayNativeAmount(basis.price, currency: item.market.currency))")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .help(basis.map { basis in
+            let price = viewModel.displayNativeAmount(basis.price, currency: item.market.currency)
+            return "\(held ? "开仓均价" : basis.isDailyLow ? "加入交易日最低价" : "加入参考报价") \(price) · \(basis.date.formatted(date: .abbreviated, time: .omitted))"
+        } ?? "等待基准行情")
+    }
+
+    private func reorderHandle(_ item: TrackedSecurity) -> some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 4)
+            .draggable(item.symbol)
+            .help("拖动 \(item.symbol) 调整自选顺序")
+    }
+
     private func trackedSecurityRow(_ item: TrackedSecurity) -> some View {
-        let quote = viewModel.displayQuote(for: item.symbol)
+        let quote = watchlistQuote(item)
         let market = item.market
+        let regularOnly = isRegularSessionOnly(item)
         let isWeekendReference = viewModel.isWeekendReferenceQuote(quote, for: item.symbol)
         let isWeekendQuote = isWeekendReference || quote?.sessionPhase == .weekendPerp
-        let weekendChangePct = QuoteChangeMeasurementResolver.weekendChangePct(for: quote, isReference: isWeekendReference)
-        let changePct = isWeekendQuote ? weekendChangePct : quote?.changePct
+        let changePct = watchlistChangePct(quote, item: item, isWeekendReference: isWeekendReference)
+        let displayedChange = quote.map { quote in
+            if !regularOnly && isWeekendQuote { return changePct.map(viewModel.displayPercent) ?? "—" }
+            guard changePct != nil else { return "—" }
+            return changeText(quote)
+        } ?? "—"
         let tint = changePct.map { movementColor($0, scheme: viewModel.marketColorScheme) } ?? .cyan
         let currentName = quote?.name ?? item.name
         let currentKind = quote?.instrumentKind == .unknown ? item.instrumentKind : (quote?.instrumentKind ?? item.instrumentKind)
+        let selectedColorScheme = colorScheme
 
         return HStack(alignment: .center, spacing: 14) {
+            reorderHandle(item)
             ZStack {
                 Circle().fill(tint.opacity(0.12))
                 Image(systemName: changePct.map { $0 >= 0 ? "chart.line.uptrend.xyaxis" : "chart.line.downtrend.xyaxis" } ?? "clock.arrow.circlepath")
@@ -5627,11 +6259,12 @@ private struct TencentSymbolSearchCard: View {
                 HStack(spacing: 8) {
                     Text(currentName)
                         .font(.headline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text(displaySymbol(item.symbol))
                         .font(.caption.monospaced().weight(.semibold))
                         .foregroundStyle(.cyan.opacity(0.82))
+                    sessionModeButton(item)
                     if item.isSystemRecommended == true {
                         Label("系统推荐", systemImage: "sparkles")
                             .font(.system(size: 10, weight: .semibold))
@@ -5648,7 +6281,7 @@ private struct TencentSymbolSearchCard: View {
                 }
                 Text("\(market.title) · \(instrumentTitle(currentKind)) · 每 5 秒刷新")
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.52))
+                    .foregroundStyle(Color.primary.opacity(0.52))
             }
 
             Spacer(minLength: 12)
@@ -5657,40 +6290,46 @@ private struct TencentSymbolSearchCard: View {
                 if let quote {
                     Text(viewModel.displayQuoteAmount(quote))
                         .font(.title3.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text(isWeekendQuote ? weekendChangePct.map(viewModel.displayPercent) ?? "—" : changeText(quote))
+                        .foregroundStyle(.primary)
+                    Text(displayedChange)
                         .font(.caption.monospacedDigit().weight(.semibold))
                         .foregroundStyle(tint)
                 } else {
                     Text("等待行情")
                         .font(.callout.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.66))
+                        .foregroundStyle(Color.primary.opacity(0.66))
                 }
             }
 
             Divider()
                 .frame(height: 36)
-                .overlay(.white.opacity(0.10))
+                .overlay(Color.primary.opacity(0.10))
 
             VStack(alignment: .trailing, spacing: 3) {
                 if let quote {
                     Text(marketTimeText(quote))
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.72))
-                    Text(isWeekendQuote ? QuoteChangeMeasurementResolver.resolve(
+                        .foregroundStyle(Color.primary.opacity(0.72))
+                    Text(regularOnly ? "常规时段" : (isWeekendQuote ? QuoteChangeMeasurementResolver.resolve(
                         quote: quote, market: market, isWeekendReference: isWeekendReference
-                    ).badgeTitle : quote.source)
+                    ).badgeTitle : quote.source))
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.48))
+                        .foregroundStyle(Color.primary.opacity(0.48))
                         .help(quote.source)
                 } else {
                     Text("加入于 \(item.addedAt.formatted(.dateTime.month().day().hour().minute()))")
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.48))
+                        .foregroundStyle(Color.primary.opacity(0.48))
                 }
             }
 
             HStack(spacing: 10) {
+                TrackedSecurityActionButton(
+                    systemName: "chart.xyaxis.line", tint: .cyan,
+                    helpText: "查看个股走势", accessibilityLabel: "查看 \(item.symbol) 走势图"
+                ) {
+                    selectedWatchlistItem = item
+                }
                 TrackedSecurityActionButton(
                     systemName: item.isFavorite ? "star.fill" : "star",
                     tint: item.isFavorite ? .yellow : .cyan,
@@ -5717,12 +6356,16 @@ private struct TencentSymbolSearchCard: View {
         }
         .padding(11)
         .background(
-            item.isFavorite ? Color.yellow.opacity(0.045) : Color.white.opacity(0.035),
+            item.isFavorite
+                ? Color.yellow.opacity(selectedColorScheme == .dark ? 0.045 : 0.08)
+                : DashboardPalette(colorScheme: selectedColorScheme).pill.opacity(0.42),
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(item.isFavorite ? Color.yellow.opacity(0.16) : Color.white.opacity(0.055), lineWidth: 1)
+                .stroke(item.isFavorite
+                    ? Color.yellow.opacity(selectedColorScheme == .dark ? 0.16 : 0.26)
+                    : DashboardPalette(colorScheme: selectedColorScheme).stroke, lineWidth: 1)
         )
     }
 
@@ -5802,6 +6445,7 @@ private struct MarketScopeButton: View {
     let isSelected: Bool
     let action: () -> Void
     @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
@@ -5816,16 +6460,18 @@ private struct MarketScopeButton: View {
                     .opacity(isSelected ? 1 : 0)
                     .frame(width: 12)
             }
-            .foregroundStyle(isSelected ? Color.white : Color.white.opacity(isHovered ? 0.82 : 0.58))
+            .foregroundStyle(isSelected ? (colorScheme == .dark ? Color.white : Color.primary) : Color.secondary)
             .frame(maxWidth: .infinity, minHeight: 34)
             .padding(.horizontal, 8)
             .background(
-                isSelected ? Color.cyan.opacity(0.22) : Color.white.opacity(isHovered ? 0.09 : 0.045),
+                isSelected
+                    ? Color.cyan.opacity(colorScheme == .dark ? 0.22 : 0.12)
+                    : DashboardPalette(colorScheme: colorScheme).pill.opacity(isHovered ? 0.9 : 0.55),
                 in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(isSelected ? Color.cyan.opacity(0.58) : Color.white.opacity(isHovered ? 0.16 : 0.07), lineWidth: 1)
+                    .stroke(isSelected ? Color.cyan.opacity(colorScheme == .dark ? 0.58 : 0.42) : DashboardPalette(colorScheme: colorScheme).stroke, lineWidth: 1)
             )
         }
         .buttonStyle(CompactFeedbackButtonStyle())
@@ -5854,19 +6500,20 @@ private struct TrackedSecurityActionButton: View {
     let accessibilityLabel: String
     let action: () -> Void
     @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(isEnabled ? tint : Color.white.opacity(0.30))
+                .foregroundStyle(isEnabled ? tint : Color.secondary.opacity(0.55))
                 .frame(width: 32, height: 32)
                 .background(
-                    (isEnabled ? tint.opacity(isHovered ? 0.18 : 0.09) : Color.white.opacity(0.035)),
+                    (isEnabled ? tint.opacity(isHovered ? 0.18 : 0.09) : DashboardPalette(colorScheme: colorScheme).pill.opacity(0.5)),
                     in: Circle()
                 )
                 .overlay(
-                    Circle().stroke(isEnabled ? tint.opacity(isHovered ? 0.36 : 0.16) : Color.white.opacity(0.07), lineWidth: 1)
+                    Circle().stroke(isEnabled ? tint.opacity(isHovered ? 0.36 : 0.16) : DashboardPalette(colorScheme: colorScheme).stroke, lineWidth: 1)
                 )
         }
         .buttonStyle(CompactFeedbackButtonStyle())
@@ -5891,14 +6538,15 @@ private struct GreetingCard: View {
     var viewModel: PortfolioViewModel
     @State private var greetingTemplate = GreetingLibrary.pick(for: Date())
     @State private var displayedGreeting = ""
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack(alignment: .leading) {
             LinearGradient(
                 colors: [
-                    Color.white.opacity(0.07),
-                    Color.cyan.opacity(0.06),
-                    Color.white.opacity(0.035)
+                    colorScheme == .dark ? Color.white.opacity(0.07) : Color.cyan.opacity(0.075),
+                    colorScheme == .dark ? Color.cyan.opacity(0.06) : Color.clear,
+                    colorScheme == .dark ? Color.white.opacity(0.035) : DashboardPalette(colorScheme: .light).pill.opacity(0.28)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -5911,14 +6559,14 @@ private struct GreetingCard: View {
 
                 Text(displayedGreeting.isEmpty ? " " : displayedGreeting)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.82)
                     .frame(height: 54, alignment: .leading)
 
                 Text(viewModel.quoteDataSourceMode.detail)
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.68))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
                     .frame(height: 18, alignment: .leading)
@@ -5952,38 +6600,36 @@ private struct GreetingCard: View {
 private struct StockTokenStage: View {
     var viewModel: PortfolioViewModel
     @State private var activeSelection: StockTokenStageSelection?
-
-    private var rows: [[String]] {
-        StockTokenCatalog.rows(for: viewModel.trackedSecuritiesMarket)
-            .map { $0.filter { ResourceImageCache.image(named: "logo-\($0.lowercased())", subdirectory: "Logos") != nil } }
-            .filter { !$0.isEmpty }
-    }
+    @State private var rows = StockTokenCatalog.randomizedRows(for: .us)
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             ForEach(rows.indices, id: \.self) { index in
                 StockTokenRow(
                     symbols: rows[index],
                     rowIndex: index,
                     reverse: index % 2 == 1,
-                    duration: rowDuration(rowIndex: index, symbolCount: rows[index].count),
+                    duration: rowDuration(symbolCount: rows[index].count),
                     viewModel: viewModel,
+                    isSceneActive: scenePhase == .active,
                     activePopoverTarget: activePopoverBinding(for: index)
                 )
                 .id("\(viewModel.trackedSecuritiesMarket.rawValue)-\(index)")
             }
         }
         .padding(.vertical, 8)
-        .onChange(of: viewModel.trackedSecuritiesMarket) { _, _ in
+        .onAppear {
+            rows = StockTokenCatalog.randomizedRows(for: viewModel.trackedSecuritiesMarket)
+        }
+        .onChange(of: viewModel.trackedSecuritiesMarket) { _, market in
+            rows = StockTokenCatalog.randomizedRows(for: market)
             activeSelection = nil
         }
     }
 
-    private func rowDuration(rowIndex: Int, symbolCount: Int) -> TimeInterval {
-        let baseDurations = [68.0, 74.0, 70.0, 78.0]
-        let baseCount = max(1, StockTokenCatalog.usRows[rowIndex % StockTokenCatalog.usRows.count].count)
-        let currentCount = max(1, symbolCount)
-        return baseDurations[rowIndex % baseDurations.count] * Double(currentCount) / Double(baseCount)
+    private func rowDuration(symbolCount: Int) -> TimeInterval {
+        Double(max(1, symbolCount)) * 5
     }
 
     private func activePopoverBinding(for rowIndex: Int) -> Binding<StockTokenHoverTarget?> {
@@ -6009,6 +6655,7 @@ private struct StockTokenRow: View {
     let reverse: Bool
     let duration: TimeInterval
     var viewModel: PortfolioViewModel
+    var isSceneActive: Bool
     @Binding var activePopoverTarget: StockTokenHoverTarget?
     @State private var hoveredTargetID: String?
     @State private var hoverGeneration = 0
@@ -6017,12 +6664,12 @@ private struct StockTokenRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let contentWidth = CGFloat(symbols.count) * 88
+        let contentWidth = CGFloat(symbols.count) * 74
 
         ZStack {
             TimelineView(.animation(
-                minimumInterval: 1.0 / 60.0,
-                paused: reduceMotion
+                minimumInterval: 1.0 / 30.0,
+                paused: reduceMotion || !isSceneActive
             )) { context in
                 GeometryReader { proxy in
                     let liveAutoOffset = rawAutoOffset(at: context.date, contentWidth: contentWidth) + phaseCorrection
@@ -6041,7 +6688,7 @@ private struct StockTokenRow: View {
                     ZStack(alignment: .topLeading) {
                         HStack(spacing: 0) {
                             ForEach(0..<tileCount, id: \.self) { tile in
-                                HStack(spacing: 14) {
+                                HStack(spacing: 0) {
                                     ForEach(symbols.indices, id: \.self) { index in
                                         let target = StockTokenHoverTarget(
                                             symbol: symbols[index],
@@ -6078,7 +6725,7 @@ private struct StockTokenRow: View {
                 }
             }
         }
-        .frame(height: 76)
+        .frame(height: 70)
         .contentShape(Rectangle())
         .onChange(of: activePopoverTarget) { oldTarget, newTarget in
             let wasPaused = hoveredTargetID != nil || oldTarget != nil
@@ -6226,12 +6873,15 @@ private struct AttachedTokenQuoteBubble: View {
     let arrowOffset: CGFloat
     var viewModel: PortfolioViewModel
     let onClose: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: DashboardPalette { DashboardPalette(colorScheme: colorScheme) }
 
     var body: some View {
         VStack(spacing: 0) {
             if arrowEdge == .top {
                 TokenQuoteBubbleArrow()
-                    .fill(Color.black.opacity(0.92))
+                    .fill(palette.card)
                     .frame(width: 18, height: 10)
                     .offset(x: arrowOffset)
             }
@@ -6242,9 +6892,9 @@ private struct AttachedTokenQuoteBubble: View {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(.secondary)
                         .frame(width: 22, height: 22)
-                        .background(.white.opacity(0.08), in: Circle())
+                        .background(palette.pill.opacity(0.7), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .padding(8)
@@ -6253,12 +6903,12 @@ private struct AttachedTokenQuoteBubble: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(.white.opacity(0.14), lineWidth: 1)
+                    .stroke(palette.stroke, lineWidth: 1)
             )
 
             if arrowEdge == .bottom {
                 TokenQuoteBubbleArrow()
-                    .fill(Color.black.opacity(0.92))
+                    .fill(palette.card)
                     .frame(width: 18, height: 10)
                     .rotationEffect(.degrees(180))
                     .offset(x: arrowOffset)
@@ -6287,32 +6937,74 @@ private struct StockTokenArtwork: View {
     let symbol: String
     var isHovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        StockCoinArtwork(size: 54, compact: true) {
             ZStack {
                 if symbol == "ANT" {
                     AntPoolArtwork()
+                } else if symbol == "SPACEX" || symbol == "SPCX" {
+                    SpaceXTokenMark()
+                } else if let artwork = HoldingShareLogoLibrary.tokenArtwork(for: symbol) {
+                    Image(nsImage: artwork)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
                 } else {
-                    Circle().fill(Color.white)
-                    ResourceImage(name: "logo-\(symbol.lowercased())", subdirectory: "Logos")
-                        .padding(symbol == "SPACEX" ? 8 : 11)
+                    Text(String(symbol.uppercased().prefix(3)))
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.15))
                 }
             }
-        .frame(width: 68, height: 68)
-        .clipShape(Circle())
+        }
         .overlay(
             Circle()
-                .stroke(isHovered ? Color.cyan.opacity(0.72) : .white.opacity(0.08), lineWidth: isHovered ? 2 : 1)
+                .stroke(isHovered ? Color.cyan.opacity(0.72) : DashboardPalette(colorScheme: colorScheme).stroke, lineWidth: isHovered ? 2 : 1)
         )
-        .shadow(color: isHovered ? .cyan.opacity(0.20) : .black.opacity(0.30), radius: isHovered ? 12 : 10, x: 0, y: isHovered ? 4 : 7)
+        .shadow(color: .cyan.opacity(isHovered ? 0.20 : 0), radius: isHovered ? 8 : 0, x: 0, y: 4)
         .scaleEffect(isHovered && !reduceMotion ? 1.045 : 1)
-        .frame(width: 74, height: 74)
+        .frame(width: 74, height: 70)
+    }
+}
+
+private struct SpaceXTokenMark: View {
+    var body: some View {
+        Canvas { context, _ in
+            context.scaleBy(x: 0.54, y: 0.54)
+            var blue = Path()
+            blue.move(to: CGPoint(x: 17, y: 38))
+            blue.addLine(to: CGPoint(x: 34, y: 38))
+            blue.addLine(to: CGPoint(x: 44, y: 46))
+            blue.addQuadCurve(to: CGPoint(x: 33, y: 53), control: CGPoint(x: 38, y: 49))
+            blue.addLine(to: CGPoint(x: 16, y: 40))
+            blue.closeSubpath()
+            blue.move(to: CGPoint(x: 46, y: 62))
+            blue.addQuadCurve(to: CGPoint(x: 56, y: 54), control: CGPoint(x: 51, y: 57))
+            blue.addLine(to: CGPoint(x: 76, y: 69))
+            blue.addLine(to: CGPoint(x: 75, y: 71))
+            blue.addLine(to: CGPoint(x: 58, y: 71))
+            blue.closeSubpath()
+            context.fill(blue, with: .color(Color(red: 0, green: 82.0 / 255, blue: 136.0 / 255)))
+
+            var arc = Path()
+            arc.move(to: CGPoint(x: 16, y: 69))
+            arc.addCurve(to: CGPoint(x: 91, y: 28), control1: CGPoint(x: 29, y: 56), control2: CGPoint(x: 54, y: 36))
+            arc.addCurve(to: CGPoint(x: 29, y: 71), control1: CGPoint(x: 62, y: 39), control2: CGPoint(x: 43, y: 54))
+            arc.addLine(to: CGPoint(x: 17, y: 71))
+            arc.closeSubpath()
+            context.fill(arc, with: .color(Color(red: 72.0 / 255, green: 93.0 / 255, blue: 113.0 / 255)))
+        }
+        .frame(width: 54, height: 54)
+        .background(.white, in: Circle())
+        .clipShape(Circle())
     }
 }
 
 private struct TokenQuotePopover: View {
     let symbol: String
     var viewModel: PortfolioViewModel
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let quote = viewModel.tokenQuote(for: symbol)
@@ -6321,10 +7013,10 @@ private struct TokenQuotePopover: View {
             HStack(spacing: 8) {
                 Text(symbol)
                     .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text(viewModel.tokenDisplayName(for: symbol))
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.68))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
 
@@ -6332,7 +7024,7 @@ private struct TokenQuotePopover: View {
                fullName != viewModel.tokenDisplayName(for: symbol) {
                 Text(fullName)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.54))
+                    .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
 
@@ -6340,20 +7032,20 @@ private struct TokenQuotePopover: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(viewModel.displayQuoteAmount(quote))
                         .font(.title3.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     Text(viewModel.displayQuoteChange(quote))
                         .font(.callout.monospacedDigit().weight(.semibold))
                         .foregroundStyle(quote.changeBasis == .unknown || quote.availability == .stale
-                            ? Color.white.opacity(0.58) : movementColor(quote.changePct, scheme: viewModel.marketColorScheme))
+                            ? Color.secondary : movementColor(quote.changePct, scheme: viewModel.marketColorScheme))
                 }
                 Text(quote.source)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.52))
+                    .foregroundStyle(.secondary)
                     .help(QuoteChangeMeasurementResolver.resolve(quote: quote, market: TradingMarket.inferred(from: symbol)).detail)
                 if let lookupMessage = viewModel.tokenQuoteLookupMessage(for: symbol) {
                     Text(lookupMessage)
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.48))
+                        .foregroundStyle(.secondary)
                 }
             } else {
                 HStack(spacing: 8) {
@@ -6363,14 +7055,14 @@ private struct TokenQuotePopover: View {
                     }
                     Text(viewModel.isFetchingTokenQuote(for: symbol) ? "正在查询" : "等待行情")
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundStyle(.primary)
                 }
                 Text(viewModel.tokenQuoteLookupMessage(for: symbol) ?? "当前统计信源尚未返回该代币报价")
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.56))
+                    .foregroundStyle(.secondary)
             }
 
-            Divider().overlay(.white.opacity(0.14))
+            Divider()
 
             Label(viewModel.tokenSector(for: symbol), systemImage: "building.2")
                 .font(.caption)
@@ -6378,7 +7070,7 @@ private struct TokenQuotePopover: View {
         }
         .padding(14)
         .frame(width: 260, alignment: .leading)
-        .background(Color.black.opacity(0.90))
+        .background(DashboardPalette(colorScheme: colorScheme).card)
     }
 }
 
@@ -6544,25 +7236,25 @@ private struct HeaderView: View {
 
     var body: some View {
         let performance = viewModel.sessionPerformance()
+        let valuation = viewModel.overviewValuation
+        let sessionDetail = sessionFootnote(performance)
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("股市账户总资产")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.66))
+                        .foregroundStyle(Color.primary.opacity(0.66))
 
-                    Text(viewModel.displayAmount(viewModel.totalAssets))
+                    Text(valuation.isComplete ? viewModel.displayRawAmount(valuation.total) : "—")
                         .font(.system(size: 36, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
-                    if let label = viewModel.quoteValuationLabel {
-                        Text(label)
-                            .help(viewModel.quoteValuationDetail)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.cyan.opacity(0.78))
-                    }
+                    Text(viewModel.overviewValuationStatus(valuation))
+                        .help(viewModel.quoteValuationDetail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Spacer()
@@ -6579,62 +7271,84 @@ private struct HeaderView: View {
                 .frame(width: 132)
             }
 
-            HStack(spacing: 10) {
-                MetricPill(
-                    title: viewModel.todayPnlTitle,
-                    value: performance.hasData ? viewModel.displayAmount(performance.amount) : "等待行情",
-                    footnote: performance.hasData ? "\(viewModel.todayPnlBasisLabel) · \(viewModel.displayPercent(performance.percent))" : viewModel.todayPnlBasisLabel,
-                    tint: movementColor(performance.amount, scheme: viewModel.marketColorScheme),
-                    sharePayload: viewModel.portfolioReturnSharePayload(scope: .daily)
-                )
-
-                MetricPill(
-                    title: "浮动盈亏",
-                    value: viewModel.displayAmount(viewModel.totalPnl),
-                    footnote: viewModel.displayPercent(viewModel.totalPnlPct),
-                    tint: movementColor(viewModel.totalPnl, scheme: viewModel.marketColorScheme),
-                    sharePayload: viewModel.portfolioReturnSharePayload(scope: .total)
-                )
-
-                MetricPill(
-                    title: "持仓市值",
-                    value: viewModel.displayAmount(viewModel.totalMarketValue),
-                    footnote: "\(viewModel.displayRatio(viewModel.totalPositionWeight)) 仓位",
-                    tint: .purple
-                )
-
-                Button {
-                    isShowingCashBreakdown.toggle()
-                } label: {
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
                     MetricPill(
-                        title: "可用现金",
-                        value: viewModel.displayAmount(viewModel.cash),
-                        footnote: "\(viewModel.displayRatio(viewModel.cashWeight)) 占比",
-                        tint: .cyan
+                        title: viewModel.todayPnlTitle,
+                        value: performance.hasData ? viewModel.displayAmount(performance.amount) : "—",
+                        footnote: sessionDetail,
+                        tint: performance.hasData ? movementColor(performance.amount, scheme: viewModel.marketColorScheme) : .secondary,
+                        sharePayload: viewModel.portfolioReturnSharePayload(scope: .daily)
+                    )
+                    MetricPill(
+                        title: "浮动盈亏",
+                        value: valuation.isComplete ? viewModel.displayRawAmount(valuation.pnl) : "—",
+                        footnote: valuation.pnlPercent.map(viewModel.displayPercent) ?? "",
+                        tint: valuation.isComplete ? movementColor(valuation.pnl, scheme: viewModel.marketColorScheme) : .secondary,
+                        sharePayload: viewModel.portfolioReturnSharePayload(scope: .total)
                     )
                 }
-                .buttonStyle(.plain)
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .popover(isPresented: $isShowingCashBreakdown, arrowEdge: .top) {
-                    CashBalancesPopover(viewModel: viewModel)
+                HStack(spacing: 10) {
+                    MetricPill(
+                        title: "持仓市值",
+                        value: valuation.isComplete ? viewModel.displayRawAmount(valuation.marketValue) : "—",
+                        footnote: valuation.isComplete ? allocationFootnote(valuation.positionWeight) : "",
+                        tint: .purple
+                    )
+                    cashMetric(valuation)
                 }
-                .help("查看 USD、CNY、HKD 分币种可用现金")
-                .accessibilityLabel("可用现金，点击查看分币种余额")
             }
 
             if viewModel.isWeekendPerpWindow {
                 Text("周末变动优先采用股票 PERP 报价，其余沿用最近盘后价。持仓市值按现货报价核算。")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.66))
+                    .foregroundStyle(Color.primary.opacity(0.66))
             }
         }
         .padding(18)
         .glassCard()
     }
+
+    private func allocationFootnote(_ weight: Double?) -> String {
+        weight.map { "占比 \(viewModel.displayRatio($0))" } ?? ""
+    }
+
+    private func sessionFootnote(_ performance: PortfolioSessionPerformance) -> String {
+        if performance.missingExchangeRate { return "汇率待更新" }
+        let basis = viewModel.todayPnlBasisLabel
+        guard performance.hasData else { return basis }
+        let hasMissingQuote = performance.rows.contains { $0.amount == nil }
+        let suffix = hasMissingQuote ? " · 部分行情缺失" : ""
+        return "\(basis) · \(viewModel.displayPercent(performance.percent))\(suffix)"
+    }
+
+    private func cashMetric(_ valuation: PortfolioOverviewValuation) -> some View {
+        let hasCashValue = !valuation.missingExchangeRate && valuation.cash.isFinite
+        let isMargin = hasCashValue && valuation.cash < 0
+        let title = isMargin ? "融资余额" : "可用现金"
+        return Button {
+            isShowingCashBreakdown.toggle()
+        } label: {
+            MetricPill(
+                title: title,
+                value: hasCashValue ? viewModel.displayRawAmount(valuation.cash) : "—",
+                footnote: isMargin ? "融资买入中" : valuation.isComplete ? allocationFootnote(valuation.cashWeight) : "",
+                tint: isMargin ? movementColor(-1, scheme: viewModel.marketColorScheme) : .cyan
+            )
+        }
+        .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .popover(isPresented: $isShowingCashBreakdown, arrowEdge: .top) {
+            CashBalancesPopover(viewModel: viewModel)
+        }
+        .help("查看 USD、CNY、HKD 分币种可用现金")
+        .accessibilityLabel("\(title)，点击查看分币种余额")
+    }
 }
 
 private struct TrendCard: View {
     var viewModel: PortfolioViewModel
+    @Binding var basis: PortfolioTrendSelector.Basis
     @AppStorage("assetTrendRegularSessionHighlightEnabled") private var highlightsRegularSession = true
     @AppStorage("assetTrendRegularSessionHighlightMarket") private var highlightedMarketRawValue = ""
     @State private var interval: AssetTrendInterval = .day
@@ -6682,7 +7396,10 @@ private struct TrendCard: View {
         .fiveSeconds,
         .oneMinute,
         .fiveMinutes,
+        .fullDay,
+        .fiveDays,
         .day,
+        .week,
         .month
     ]
 
@@ -6750,6 +7467,7 @@ private struct TrendCard: View {
                     MarketClosedBadge()
                 }
                 Spacer()
+                PortfolioTrendSelector(basis: $basis)
                 Picker("", selection: Binding(
                     get: { effectiveChartStyle },
                     set: { updateChartStyle($0, for: interval) }
@@ -6773,7 +7491,8 @@ private struct TrendCard: View {
                             subtitle: chartSubtitle,
                             currency: viewModel.currency,
                             colorScheme: viewModel.marketColorScheme,
-                            cost: exportCost
+                            cost: exportCost,
+                            showsAmounts: viewModel.shareCardsShowAmounts
                         )
                     ),
                     compact: true
@@ -6797,7 +7516,7 @@ private struct TrendCard: View {
                     systemImage: viewModel.isAssetTrendBackfillInFlight ? "clock.arrow.2.circlepath" : "checkmark.shield"
                 )
                 .font(.caption2)
-                .foregroundStyle(.white.opacity(0.58))
+                .foregroundStyle(Color.primary.opacity(0.58))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(viewModel.assetTrendBackfillStatusMessage ?? "腾讯分钟回填状态")
             }
@@ -6885,11 +7604,11 @@ private struct TrendCard: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 6)
                     .fixedSize()
-                    .foregroundStyle(.white.opacity(0.82))
+                    .foregroundStyle(Color.primary.opacity(0.82))
                     .background(.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 7))
                     .overlay(
                         RoundedRectangle(cornerRadius: 7)
-                            .stroke(.white.opacity(0.12), lineWidth: 1)
+                            .stroke(Color.primary.opacity(0.12), lineWidth: 1)
                     )
                     .accessibilityHint("恢复最新时间窗口和默认纵轴比例")
                 }
@@ -6970,13 +7689,13 @@ private struct TrendCard: View {
                 VStack(spacing: 7) {
                     Image(systemName: viewModel.assetTrend.isEmpty ? "chart.xyaxis.line" : "clock.badge.exclamationmark")
                         .font(.title3)
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.primary.opacity(0.5))
                     Text(viewModel.assetTrend.isEmpty ? "暂无趋势样本" : "当前周期暂无有效交易时段采样")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(Color.primary.opacity(0.72))
                     Text(viewModel.assetTrend.isEmpty ? "取得交易时段的有效持仓报价后开始记录" : "可切换周期查看其他时段的采样")
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.46))
+                        .foregroundStyle(Color.primary.opacity(0.46))
                 }
                 .multilineTextAlignment(.center)
                 .accessibilityElement(children: .combine)
@@ -6996,7 +7715,7 @@ private struct TrendCard: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
         .fixedSize()
-        .foregroundStyle(combinesCostLine ? .white : .white.opacity(0.72))
+        .foregroundStyle(combinesCostLine ? Color.primary : Color.primary.opacity(0.72))
         .background(
             RoundedRectangle(cornerRadius: 7)
                 .fill(combinesCostLine ? Color.blue.opacity(0.56) : Color.black.opacity(0.38))
@@ -7011,7 +7730,7 @@ private struct TrendCard: View {
         HStack(spacing: 10) {
             Label("突出显示盘中交易", systemImage: "sun.haze.fill")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(highlightsRegularSession ? Color.yellow.opacity(0.84) : .white.opacity(0.68))
+                .foregroundStyle(highlightsRegularSession ? Color.yellow.opacity(0.84) : Color.primary.opacity(0.68))
 
             Spacer(minLength: 8)
 
@@ -7058,7 +7777,7 @@ private struct TrendCard: View {
     }
 
     private var supportsRegularSessionHighlight: Bool {
-        interval != .day && interval != .month
+        !interval.usesCalendarWindow
     }
 
     private var chartView: some View {
@@ -7160,7 +7879,7 @@ private struct TrendCard: View {
             context.draw(
                 Text(axisLabel(value))
                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.66)),
+                    .foregroundStyle(Color.primary.opacity(0.66)),
                 at: CGPoint(x: plotFrame.minX - 6, y: y),
                 anchor: .trailing
             )
@@ -7176,7 +7895,7 @@ private struct TrendCard: View {
             context.draw(
                 Text(xAxisLabel(for: date, first: firstSlotStart))
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.72)),
+                    .foregroundStyle(Color.primary.opacity(0.72)),
                 at: CGPoint(x: min(max(x, plotFrame.minX + 20), plotFrame.maxX - 20), y: plotFrame.maxY + 15),
                 anchor: .center
             )
@@ -7487,7 +8206,8 @@ private struct TrendCard: View {
         case .fiveMinutes: return 8
         case .thirtyMinutes: return 8
         case .oneHour: return 8
-        case .day, .month: return 9
+        case .fullDay, .fiveDays: return 7
+        case .day, .week, .month: return 9
         }
     }
 
@@ -7506,7 +8226,7 @@ private struct TrendCard: View {
 
     private var xAxisFormat: Date.FormatStyle {
         switch interval {
-        case .day, .month:
+        case .day, .week, .month, .fiveDays:
             return .dateTime.month().day()
         default:
             return .dateTime.hour().minute()
@@ -7707,13 +8427,16 @@ private struct TrendCard: View {
         }
 
         let sourceCandles = cachedCandles
-        let visibleCandlesForSlots = interval.chartWindowCandles(from: sourceCandles, endingAt: end, slotCount: visibleSlotCount)
+        let visibleCandlesForSlots = interval.chartWindowCandles(
+            from: sourceCandles, endingAt: end, slotCount: visibleSlotCount,
+            sessionScope: viewModel.assetTrendSessionScope
+        )
         guard let anchorCandle = visibleCandlesForSlots.last,
               let firstVisibleCandle = visibleCandlesForSlots.first else {
             renderSnapshot = .empty
             return
         }
-        let slotStarts = interval.chartSlotStarts(
+        let slotStarts = interval.usesSessionWindow ? visibleCandlesForSlots.map(\.start) : interval.chartSlotStarts(
             from: firstVisibleCandle.start,
             endingAt: anchorCandle.start,
             count: visibleSlotCount,
@@ -7722,7 +8445,7 @@ private struct TrendCard: View {
         let displayDuration = displaySlotDuration
         let candleLookupSource: [AssetTrendCandle]
         switch interval {
-        case .day, .month:
+        case .day, .week, .month, .fullDay, .fiveDays:
             candleLookupSource = visibleCandlesForSlots
         case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour:
             candleLookupSource = visibleIntradayCandles(from: sourceCandles, slotStarts: slotStarts, endingAt: end)
@@ -8553,41 +9276,154 @@ private struct TrendTooltip: View {
 
 private struct HoldingsCard: View {
     var viewModel: PortfolioViewModel
+    @AppStorage("myHoldingsCompact") private var compact = true
+    @AppStorage("myHoldingsCompactShowsChange") private var showsChange = false
+    @State private var selectedHolding: Holding?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                CardTitle(systemName: "list.bullet.rectangle", title: "持仓明细", subtitle: "\(viewModel.holdings.count) 个标的")
+                CardTitle(systemName: "briefcase", title: "MyHoldings Watchlist", subtitle: "\(viewModel.holdings.count) 个标的")
                 Spacer()
-                HoldingsProfitCollageButton(viewModel: viewModel)
+                if !viewModel.holdings.isEmpty {
+                    Button { compact.toggle() } label: {
+                        Image(systemName: compact ? "rectangle.grid.1x2" : "list.bullet")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(compact ? "切换持仓详情卡片" : "切换持仓紧凑表格")
+                    HoldingsProfitCollageButton(viewModel: viewModel)
+                }
             }
 
-            ForEach(viewModel.holdingsByPositionSize) { holding in
-                let quote = viewModel.displayQuote(for: holding.code)
-                HoldingRow(
-                    holding: holding,
-                    quote: quote,
-                    isWeekendReference: viewModel.isWeekendReferenceQuote(quote, for: holding.code),
-                    weekendRegularSnapshot: viewModel.weekendRegularSnapshot(for: holding.code),
-                    displayName: holdingDisplayName(holding),
-                    fullName: holdingFullName(holding),
-                    displayCode: holdingDisplayCode(holding.code),
-                    weight: viewModel.weight(for: holding),
-                    priceAmount: { viewModel.displayHoldingAmount($0, for: holding) },
-                    positionAmount: { viewModel.displayPositionAmount($0, currency: holding.currency) },
-                    percent: viewModel.displayPercent,
-                    ratio: viewModel.displayRatio,
-                    colorScheme: viewModel.marketColorScheme,
-                    showShareAmounts: viewModel.shareCardsShowAmounts
+            if viewModel.holdings.isEmpty {
+                ContentUnavailableView(
+                    "暂无持仓",
+                    systemImage: "briefcase",
+                    description: Text("记录入金和买入后，持仓会显示在这里。")
                 )
-
-                if holding.id != viewModel.holdingsByPositionSize.last?.id {
-                    Divider().overlay(.white.opacity(0.08))
+                .frame(maxWidth: .infinity, minHeight: 110)
+            } else if compact {
+                HStack {
+                    Text("标的")
+                    Spacer()
+                    Text("分时走势")
+                    Spacer()
+                    Button {
+                        showsChange.toggle()
+                    } label: {
+                        Label(showsChange ? "现价 / 涨跌" : "现价 / 盈亏", systemImage: "arrow.left.arrow.right")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("在最新涨跌与持仓盈亏之间切换")
+                }
+                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }
+            let holdings = viewModel.holdingsByPositionSize
+            LazyVStack(spacing: compact ? 0 : 12) {
+                ForEach(holdings) { holding in
+                    if compact {
+                        Button { selectedHolding = holding } label: { compactRow(holding) }
+                            .buttonStyle(.plain)
+                    } else {
+                        holdingDetails(holding, showsChartButton: true)
+                    }
+                    if holding.id != holdings.last?.id { Divider() }
                 }
             }
         }
         .padding(16)
         .glassCard()
+        .sheet(item: $selectedHolding) { original in
+            let holding = viewModel.holdings.first { $0.code == original.code } ?? original
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(holdingDisplayName(holding)).font(.headline)
+                    Spacer()
+                    Button("完成") { selectedHolding = nil }.keyboardShortcut(.cancelAction)
+                }
+                holdingDetails(holding)
+                MarketSecurityHistoryChart(
+                    subject: .stock(holding.code, vendor: viewModel.displayQuote(for: holding.code)?.vendorSymbol),
+                    color: .cyan, paused: viewModel.isQuoteFetchingPaused, cost: holding.cost,
+                    colorScheme: viewModel.marketColorScheme,
+                    referenceQuote: viewModel.quote(for: holding.code)
+                )
+            }
+            .padding(20)
+            .frame(minWidth: 590)
+        }
+    }
+
+    private func holdingDetails(_ holding: Holding, showsChartButton: Bool = false) -> some View {
+        let quote = viewModel.displayQuote(for: holding.code)
+        let row = HoldingRow(
+            holding: holding, quote: quote,
+            isWeekendReference: viewModel.isWeekendReferenceQuote(quote, for: holding.code),
+            weekendRegularSnapshot: viewModel.weekendRegularSnapshot(for: holding.code),
+            displayName: holdingDisplayName(holding), fullName: holdingFullName(holding), displayCode: holdingDisplayCode(holding.code),
+            weight: viewModel.weight(for: holding), priceAmount: { viewModel.displayHoldingAmount($0, for: holding) },
+            positionAmount: { viewModel.displayPositionAmount($0, currency: holding.currency) }, percent: viewModel.displayPercent,
+            ratio: viewModel.displayRatio, colorScheme: viewModel.marketColorScheme, showShareAmounts: viewModel.shareCardsShowAmounts,
+            holdingDays: viewModel.holdingElapsedDays(for: holding.code),
+            onShowChart: showsChartButton ? { selectedHolding = holding } : nil
+        )
+        return VStack(alignment: .leading, spacing: 8) {
+            row
+            if showsChartButton {
+                Text("分时走势")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                WatchlistSparkline(
+                    symbol: holding.code,
+                    cost: holding.cost,
+                    referenceQuote: viewModel.quote(for: holding.code),
+                    paused: viewModel.isQuoteFetchingPaused,
+                    height: 56
+                )
+            }
+        }
+    }
+
+    private func compactRow(_ holding: Holding) -> some View {
+        let quote = viewModel.displayQuote(for: holding.code)
+        let reference = viewModel.isWeekendReferenceQuote(quote, for: holding.code)
+        let measurement = QuoteChangeMeasurementResolver.resolve(quote: quote, market: holding.market, isWeekendReference: reference)
+        let values = HoldingRowQuoteValueResolver.resolve(holding: holding, quote: quote, currentPositionWeight: viewModel.weight(for: holding),
+                                                           mode: .selectedQuote, phase: measurement.phase)
+        let change: Double? = measurement.phase.isWeekend
+            ? QuoteChangeMeasurementResolver.weekendChangePct(for: quote, isReference: reference)
+            : quote.flatMap { $0.availability != .stale && $0.changeBasis != .unknown ? values.dailyChangePct : nil }
+        let metric = showsChange ? change : (holding.costBasis > 0 ? values.pnlPct : nil)
+        let ink = metric.map { movementColor($0, scheme: viewModel.marketColorScheme) } ?? .secondary
+        return HStack(spacing: 8) {
+            HeatmapLogo(symbol: holding.code).frame(width: 27, height: 27)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(holdingDisplayName(holding)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(holdingDisplayCode(holding.code)) · \(measurement.badgeTitle)")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(minWidth: 108, alignment: .leading)
+            Spacer(minLength: 5)
+            WatchlistSparkline(
+                symbol: holding.code, cost: holding.cost,
+                referenceQuote: viewModel.quote(for: holding.code),
+                paused: viewModel.isQuoteFetchingPaused
+            )
+                .frame(minWidth: 45, idealWidth: 110, maxWidth: 170)
+            Spacer(minLength: 5)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(viewModel.displayHoldingAmount(values.price, for: holding)).font(.subheadline.monospacedDigit().weight(.semibold))
+                Text(metric.map(viewModel.displayPercent) ?? "—")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(ink)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(ink.opacity(0.12), in: Capsule())
+            }
+            .frame(minWidth: 104, alignment: .trailing)
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .help(quote.map { "\($0.source) · \($0.sourceTime.formatted(date: .omitted, time: .shortened))" } ?? "等待行情")
     }
 
     private func holdingDisplayName(_ holding: Holding) -> String {
@@ -8669,7 +9505,7 @@ private struct TencentDataEnhancementCard: View {
 
             Text("公司、ETF 与盘中参考均为只读数据；新闻白名单支持增加与删除，手动词会在用户主动调用理财师或刷新评分时作为语义关联提示，但不会直接决定利好或利空。")
                 .font(.caption2)
-                .foregroundStyle(.white.opacity(0.58))
+                .foregroundStyle(Color.primary.opacity(0.58))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
@@ -8735,22 +9571,22 @@ private struct TencentEnhancementEntryButton: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(section.title)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.48))
+                        .foregroundStyle(Color.primary.opacity(0.48))
                     Text(value)
                         .font(.caption.monospacedDigit().weight(.bold))
-                        .foregroundStyle(.white.opacity(0.88))
+                        .foregroundStyle(Color.primary.opacity(0.88))
                         .lineLimit(1)
                 }
 
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.34))
+                    .foregroundStyle(Color.primary.opacity(0.34))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(tint.opacity(0.16), lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: 9))
         }
@@ -8841,7 +9677,7 @@ private struct TencentCompanyProfilesDetail: View {
                             Spacer()
                             Text(profile?.source ?? "本地资料")
                                 .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.42))
+                                .foregroundStyle(Color.primary.opacity(0.42))
                         }
                         HStack(spacing: 8) {
                             StatusPill(title: "行业", value: profile?.sector ?? holding.sector, tint: .purple)
@@ -8853,12 +9689,12 @@ private struct TencentCompanyProfilesDetail: View {
                         if let fullName = profile?.fullName, !fullName.isEmpty {
                             Text(fullName)
                                 .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.56))
+                                .foregroundStyle(Color.primary.opacity(0.56))
                         }
                     }
                     .padding(12)
-                    .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.06), lineWidth: 1))
+                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.06), lineWidth: 1))
                 }
             }
             .padding(18)
@@ -9034,7 +9870,7 @@ private struct TencentNewsKeywordsDetail: View {
                                 .font(.subheadline.weight(.bold))
                             Text("公司简称、证券代码或业务主题")
                                 .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.46))
+                                .foregroundStyle(Color.primary.opacity(0.46))
                         }
 
                         Spacer()
@@ -9052,14 +9888,14 @@ private struct TencentNewsKeywordsDetail: View {
                         HStack(spacing: 9) {
                             Image(systemName: "tag")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.42))
+                                .foregroundStyle(Color.primary.opacity(0.42))
                             TextField("例如：台积电、TSM、先进封装", text: $newKeyword)
                                 .textFieldStyle(.plain)
                                 .focused($focusedField, equals: .newKeyword)
                                 .onSubmit(addKeyword)
                             Text("\(normalizedNewKeyword.count)/40")
                                 .font(.caption2.monospacedDigit().weight(.semibold))
-                                .foregroundStyle(normalizedNewKeyword.count > 40 ? .red : .white.opacity(0.34))
+                                .foregroundStyle(normalizedNewKeyword.count > 40 ? .red : Color.primary.opacity(0.34))
                         }
                         .padding(.horizontal, 12)
                         .frame(height: 42)
@@ -9075,7 +9911,7 @@ private struct TencentNewsKeywordsDetail: View {
                         Button(action: addKeyword) {
                             Label("添加关注词", systemImage: "plus")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(canAddKeyword ? .white : .white.opacity(0.34))
+                                .foregroundStyle(canAddKeyword ? Color.primary : Color.primary.opacity(0.34))
                                 .padding(.horizontal, 15)
                                 .frame(height: 42)
                                 .background(
@@ -9097,7 +9933,7 @@ private struct TencentNewsKeywordsDetail: View {
                         HStack(spacing: 9) {
                             Image(systemName: "magnifyingglass")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.42))
+                                .foregroundStyle(Color.primary.opacity(0.42))
                             TextField("搜索当前白名单", text: $query)
                                 .textFieldStyle(.plain)
                                 .focused($focusedField, equals: .search)
@@ -9107,7 +9943,7 @@ private struct TencentNewsKeywordsDetail: View {
                                     query = ""
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.white.opacity(0.38))
+                                        .foregroundStyle(Color.primary.opacity(0.38))
                                 }
                                 .buttonStyle(.plain)
                                 .help("清空搜索")
@@ -9116,7 +9952,7 @@ private struct TencentNewsKeywordsDetail: View {
                         }
                         .padding(.horizontal, 12)
                         .frame(height: 38)
-                        .background(.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
+                        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
                         .overlay(
                             RoundedRectangle(cornerRadius: 9)
                                 .stroke(focusedField == .search ? Color.cyan.opacity(0.5) : .white.opacity(0.07), lineWidth: 1)
@@ -9124,10 +9960,10 @@ private struct TencentNewsKeywordsDetail: View {
 
                         Text("显示 \(filteredKeywords.count) / 共 \(viewModel.newsFilterKeywords.count)")
                             .font(.caption2.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.58))
+                            .foregroundStyle(Color.primary.opacity(0.58))
                             .padding(.horizontal, 10)
                             .frame(height: 30)
-                            .background(.white.opacity(0.055), in: Capsule())
+                            .background(Color.primary.opacity(0.055), in: Capsule())
 
                         if !viewModel.suppressedAutomaticNewsFilterKeywords.isEmpty {
                             Button {
@@ -9151,7 +9987,7 @@ private struct TencentNewsKeywordsDetail: View {
                     ),
                     in: RoundedRectangle(cornerRadius: 13)
                 )
-                .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.075), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.primary.opacity(0.075), lineWidth: 1))
                 .animation(.easeOut(duration: 0.16), value: focusedField)
                 .onChange(of: newKeyword) { _, _ in
                     validationMessage = nil
@@ -9165,7 +10001,7 @@ private struct TencentNewsKeywordsDetail: View {
             }
             .padding(18)
 
-            Divider().overlay(.white.opacity(0.08))
+            Divider().overlay(Color.primary.opacity(0.08))
 
             ScrollView {
                 LazyVStack(spacing: 7) {
@@ -9180,7 +10016,7 @@ private struct TencentNewsKeywordsDetail: View {
                             Spacer()
                             Text(viewModel.isCustomNewsFilterKeyword(keyword) ? "手动" : "持仓自动")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.42))
+                                .foregroundStyle(Color.primary.opacity(0.42))
                             Button(role: .destructive) {
                                 withAnimation(.snappy) {
                                     viewModel.removeNewsFilterKeyword(keyword)
@@ -9197,8 +10033,8 @@ private struct TencentNewsKeywordsDetail: View {
                         }
                         .padding(.horizontal, 11)
                         .padding(.vertical, 8)
-                        .background(.white.opacity(0.038), in: RoundedRectangle(cornerRadius: 9))
-                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(0.055), lineWidth: 1))
+                        .background(Color.primary.opacity(0.038), in: RoundedRectangle(cornerRadius: 9))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.primary.opacity(0.055), lineWidth: 1))
                     }
                 }
                 .padding(18)
@@ -9321,25 +10157,25 @@ private struct ETFHoldingList: View {
                     .foregroundStyle(portfolioTint(for: exposure.code))
                 Text(exposure.code)
                     .font(.caption.monospaced())
-                    .foregroundStyle(.white.opacity(0.66))
+                    .foregroundStyle(Color.primary.opacity(0.66))
                     .lineLimit(1)
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(holding.map { viewModel.displayPositionAmount($0.marketValue, currency: $0.currency) }
                          ?? viewModel.displayRawAmount(0))
                         .font(.caption.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     let etfQuote = viewModel.quote(for: exposure.code)
                     Text(viewModel.displayQuoteChange(etfQuote))
                         .font(.caption2.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(viewModel.isLiveQuote(etfQuote) ? (movementColor(etfQuote?.changePct ?? 0, scheme: viewModel.marketColorScheme)) : .white.opacity(0.58))
+                        .foregroundStyle(viewModel.isLiveQuote(etfQuote) ? (movementColor(etfQuote?.changePct ?? 0, scheme: viewModel.marketColorScheme)) : Color.primary.opacity(0.58))
                 }
             }
 
             if let reportDate = exposure.reportDate, !reportDate.isEmpty {
                 Label("持仓报告期 \(reportDate) · \(exposure.source)", systemImage: "calendar.badge.clock")
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.58))
+                    .foregroundStyle(Color.primary.opacity(0.58))
             }
 
             if let quote = viewModel.quote(for: exposure.code),
@@ -9351,7 +10187,7 @@ private struct ETFHoldingList: View {
                             .foregroundStyle(premiumRiskColor(premium))
                     }
                     Text("盘中参考 · \(quote.sourceTime.formatted(.dateTime.hour().minute().second()))")
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.primary.opacity(0.5))
                 }
                 .font(.caption2.monospacedDigit().weight(.semibold))
                 .foregroundStyle(.cyan.opacity(0.82))
@@ -9383,7 +10219,7 @@ private struct ETFHoldingList: View {
             }
         }
         .padding(12)
-        .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func premiumRiskColor(_ premium: Double) -> Color {
@@ -9403,7 +10239,7 @@ private struct ETFAllocationStrip: View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.56))
+                .foregroundStyle(Color.primary.opacity(0.56))
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 7) { allocationCapsules }
                 VStack(alignment: .leading, spacing: 7) { allocationCapsules }
@@ -9428,10 +10264,10 @@ private struct ETFAllocationStrip: View {
         ) { item in
             Text("\(item.name) \(item.weight.formatted(.number.precision(.fractionLength(2))))%")
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(.white.opacity(0.76))
+                .foregroundStyle(Color.primary.opacity(0.76))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .background(.white.opacity(0.055), in: Capsule())
+                .background(Color.primary.opacity(0.055), in: Capsule())
         }
     }
 }
@@ -9447,7 +10283,7 @@ private struct ETFHoldingTile: View {
         HStack(alignment: .top, spacing: 10) {
             Text("#\(item.rank)")
                 .font(.caption.monospaced())
-                .foregroundStyle(.white.opacity(0.62))
+                .foregroundStyle(Color.primary.opacity(0.62))
                 .frame(width: 32, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -9457,11 +10293,11 @@ private struct ETFHoldingTile: View {
                 if TradingMarket.inferred(from: item.ticker) == .chinaA {
                     Text(item.ticker)
                         .font(.caption2.monospaced())
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.primary.opacity(0.5))
                 }
                 Text(item.sector)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.58))
+                    .foregroundStyle(Color.primary.opacity(0.58))
                     .lineLimit(1)
             }
 
@@ -9470,27 +10306,27 @@ private struct ETFHoldingTile: View {
             VStack(alignment: .trailing, spacing: 3) {
                 Text(viewModel.displayNativeAmount(viewModel.valueFromBaseCurrency(impliedValue, to: currency), currency: currency))
                     .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.74)
                 Text("\(item.weight.formatted(.number.precision(.fractionLength(2))))% · \(quote.map(viewModel.displayQuoteAmount) ?? "等待行情")")
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.58))
+                    .foregroundStyle(Color.primary.opacity(0.58))
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
                 if quote != nil {
                     Text(viewModel.displayQuoteChange(quote))
                         .font(.caption2.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(viewModel.isLiveQuote(quote) ? (movementColor(quote?.changePct ?? 0, scheme: viewModel.marketColorScheme)) : .white.opacity(0.58))
+                        .foregroundStyle(viewModel.isLiveQuote(quote) ? (movementColor(quote?.changePct ?? 0, scheme: viewModel.marketColorScheme)) : Color.primary.opacity(0.58))
                 }
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-        .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(.white.opacity(0.06), lineWidth: 1)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
         )
     }
 }
@@ -9583,11 +10419,11 @@ private struct PenetratedHoldingSummaryTile: View {
                 if TradingMarket.inferred(from: row.ticker) == .chinaA {
                     Text(row.ticker)
                         .font(.caption2.monospaced())
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.primary.opacity(0.5))
                 }
                 Text(row.sector)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.58))
+                    .foregroundStyle(Color.primary.opacity(0.58))
                     .lineLimit(1)
             }
 
@@ -9596,23 +10432,23 @@ private struct PenetratedHoldingSummaryTile: View {
             VStack(alignment: .trailing, spacing: 3) {
                 Text(viewModel.displayAmount(row.value))
                     .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.74)
                 Text(row.weight.formatted(.number.precision(.fractionLength(2))) + "% 总资产")
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.58))
+                    .foregroundStyle(Color.primary.opacity(0.58))
                 Text(viewModel.displayQuoteChange(quote))
                     .font(.caption2.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(viewModel.isLiveQuote(quote) ? (movementColor(quote?.changePct ?? 0, scheme: viewModel.marketColorScheme)) : .white.opacity(0.58))
+                    .foregroundStyle(viewModel.isLiveQuote(quote) ? (movementColor(quote?.changePct ?? 0, scheme: viewModel.marketColorScheme)) : Color.primary.opacity(0.58))
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-        .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(.white.opacity(0.06), lineWidth: 1)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
         )
     }
 }
@@ -9628,17 +10464,120 @@ private struct PenetratedHoldingSummaryRow: Identifiable, Hashable {
 
 private struct MarketWeatherCard: View {
     var viewModel: PortfolioViewModel
+    @State private var showsWeatherIndexSelection = false
 
     var body: some View {
-        WeatherSummaryCard(
-            viewModel: viewModel,
-            weather: viewModel.marketWeather(),
-            title: "市场气温及天气",
-            subtitle: "指数方向、广度、尾部风险与分化评分",
-            averageTitle: "指数均值",
-            worstTitle: "最弱指数",
-            relativePerformance: nil,
-            comparisonWeather: nil
+        VStack(alignment: .trailing, spacing: 6) {
+            WeatherSummaryCard(
+                viewModel: viewModel,
+                weather: viewModel.marketWeather(),
+                title: "市场气温及天气",
+                subtitle: "指数方向、广度、尾部风险与分化评分",
+                averageTitle: "指数均值",
+                worstTitle: "最弱指数",
+                relativePerformance: nil,
+                comparisonWeather: nil
+            )
+            Button {
+                showsWeatherIndexSelection = true
+            } label: {
+                Label("天气样本 · \(viewModel.selectedMarketWeatherIndexCodes.count) 个指数", systemImage: "slider.horizontal.3")
+                    .font(.caption.weight(.medium))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .popover(isPresented: $showsWeatherIndexSelection, arrowEdge: .top) {
+                MarketWeatherIndexSelectionPopover(viewModel: viewModel)
+            }
+            .accessibilityHint("单独选择参与市场天气计算的指数，不影响关注指数列表")
+        }
+    }
+}
+
+private struct MarketWeatherIndexSelectionPopover: View {
+    var viewModel: PortfolioViewModel
+    private let regions = ["美洲", "欧洲", "亚洲", "大洋洲", "其他"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "thermometer.medium")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.cyan.opacity(0.88))
+                    .frame(width: 32, height: 32)
+                    .background(.cyan.opacity(0.09), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("配置天气指数").font(.headline.weight(.semibold))
+                    Text("只影响市场天气样本，不改变市场指数列表")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Text("\(viewModel.selectedMarketWeatherIndexCodes.count) / \(viewModel.marketWeatherSelectionItems.count)")
+                    .font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(.secondary)
+            }
+
+            Label("休市现货不参与天气；股指期货仍可计入。", systemImage: "info.circle")
+                .font(.caption2).foregroundStyle(.secondary)
+            Divider()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    ForEach(regions, id: \.self) { region in
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(region).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            ForEach(options(in: region)) { item in
+                                Toggle(isOn: selectionBinding(for: item)) {
+                                    HStack(spacing: 8) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.name).font(.subheadline.weight(.medium))
+                                            Text("\(item.symbol) · \(item.country)")
+                                                .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 8)
+                                        Text(item.isIndexFutures ? "期货参考" : item.stateTitle)
+                                            .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .toggleStyle(.checkbox)
+                                .help(item.source)
+                            }
+                        }
+                    }
+                }
+                .padding(.trailing, 4)
+            }
+
+            Divider()
+            HStack {
+                Button("恢复三大美股") { viewModel.resetMarketWeatherIndexSelection() }
+                    .buttonStyle(.bordered).controlSize(.small)
+                Spacer()
+                Button {
+                    Task { await viewModel.refreshGlobalIndexQuotes(force: true, manual: true) }
+                } label: {
+                    if viewModel.isGlobalIndexFetching {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("刷新行情", systemImage: "arrow.clockwise")
+                    }
+                }
+                .buttonStyle(.borderedProminent).controlSize(.small)
+                .disabled(viewModel.isGlobalIndexFetching)
+            }
+        }
+        .padding(15)
+        .frame(width: 430, height: 540, alignment: .topLeading)
+        .task { await viewModel.refreshGlobalIndexQuotes() }
+    }
+
+    private func options(in region: String) -> [MarketIndexDisplayItem] {
+        viewModel.marketWeatherSelectionItems.filter { $0.region == region }
+    }
+
+    private func selectionBinding(for item: MarketIndexDisplayItem) -> Binding<Bool> {
+        Binding(
+            get: { viewModel.selectedMarketWeatherIndexCodes.contains(item.id) },
+            set: { viewModel.setMarketWeatherIndexSelection(item.id, isSelected: $0) }
         )
     }
 }
@@ -9710,7 +10649,7 @@ private struct WeatherSummaryCard: View {
                     HStack(spacing: 12) {
                         Text(weather.title)
                             .font(.system(size: 24, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
 
                         Spacer(minLength: 12)
 
@@ -9731,13 +10670,13 @@ private struct WeatherSummaryCard: View {
                     }
                     Text(weather.detail)
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.68))
+                        .foregroundStyle(Color.primary.opacity(0.68))
                         .lineLimit(4)
                         .fixedSize(horizontal: false, vertical: true)
 
                     HStack(spacing: 6) {
                         Text("天气体感")
-                            .foregroundStyle(.white.opacity(0.46))
+                            .foregroundStyle(Color.primary.opacity(0.46))
                         Text(weather.weather)
                             .foregroundStyle(weatherColor.opacity(0.88))
                     }
@@ -9923,7 +10862,7 @@ private struct WeatherScoringDetailView: View {
                             .foregroundStyle(weatherColor)
                         Text("这是当前行情的可视化表达，不是对下一步涨跌的预测。")
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.56))
+                            .foregroundStyle(Color.primary.opacity(0.56))
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: -3) {
@@ -9931,7 +10870,7 @@ private struct WeatherScoringDetailView: View {
                             .font(.system(size: 44, weight: .black, design: .rounded))
                         Text("当前体感")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.48))
+                            .foregroundStyle(Color.primary.opacity(0.48))
                     }
                 }
                 .padding(17)
@@ -9942,9 +10881,9 @@ private struct WeatherScoringDetailView: View {
                         .font(.headline.weight(.bold))
                     Text(weather.calculationBasis)
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.60))
+                        .foregroundStyle(Color.primary.opacity(0.60))
 
-                    Divider().overlay(.white.opacity(0.08))
+                    Divider().overlay(Color.primary.opacity(0.08))
 
                     ForEach(weather.observations) { observation in
                         WeatherObservationRow(observation: observation, colorScheme: colorScheme)
@@ -9965,19 +10904,19 @@ private struct WeatherScoringDetailView: View {
                         .font(.headline.weight(.bold))
                     Text(weather.classificationRule)
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.66))
+                        .foregroundStyle(Color.primary.opacity(0.66))
 
                     Text("由冷到热的九种体感")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.44))
+                        .foregroundStyle(Color.primary.opacity(0.44))
 
                     MeteoconSpectrumAnimatedView(currentWeather: weather.weather)
 
-                    Divider().overlay(.white.opacity(0.08))
+                    Divider().overlay(Color.primary.opacity(0.08))
 
                     Text("温度和天气只是帮助快速阅读行情的视觉刻度，不代表真实气温、公司价值或买卖建议；行情刷新后会使用同一口径重新判断。")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.48))
+                        .foregroundStyle(Color.primary.opacity(0.48))
                 }
                 .padding(16)
                 .glassCard()
@@ -10028,12 +10967,14 @@ private struct WeatherObservationRow: View {
 
 private struct FetchStatusCard: View {
     var viewModel: PortfolioViewModel
+    @State private var showsDataStatus = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 CardTitle(systemName: "antenna.radiowaves.left.and.right", title: "行情同步", subtitle: "全局报价模式")
                 Spacer()
+                Button("数据状态", systemImage: "waveform.path.ecg") { showsDataStatus = true }
                 if viewModel.isFetching {
                     ProgressView()
                         .tint(.cyan)
@@ -10050,8 +10991,6 @@ private struct FetchStatusCard: View {
                 .tint(.cyan)
                 .disabled(viewModel.isQuoteFetchingPaused)
 
-                QuoteSourcePicker(viewModel: viewModel)
-
                 Button {
                     withAnimation(.snappy) {
                         viewModel.toggleQuoteFetching()
@@ -10067,18 +11006,32 @@ private struct FetchStatusCard: View {
                 if let time = viewModel.lastFetchTime {
                     Text("最近：\(time.formatted(.dateTime.hour().minute().second()))")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.66))
+                        .foregroundStyle(Color.primary.opacity(0.66))
                 } else {
                     Text("等待首次联网抓取")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.66))
+                        .foregroundStyle(Color.primary.opacity(0.66))
                 }
             }
 
-            Text("\(viewModel.quoteDataSourceMode.detail)。汇率来自腾讯外汇行情。")
+            QuoteModeCards(viewModel: viewModel)
+
+            Text("\(viewModel.quoteDataSourceMode.detail) 汇率来自腾讯外汇行情。")
                 .font(.caption2)
-                .foregroundStyle(.white.opacity(0.66))
+                .foregroundStyle(Color.primary.opacity(0.66))
+            if viewModel.isWeekendPerpWindow {
+                let adoption = viewModel.weekendPerpAdoption
+                HStack(spacing: 12) {
+                    Text("周末行情采用")
+                    ForEach(WeekendPerpProvider.allCases, id: \.self) { provider in
+                        Text("\(provider.rawValue) · \(adoption[provider, default: 0]) 只")
+                    }
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
         }
+        .sheet(isPresented: $showsDataStatus) { MarketDataStatusView(viewModel: viewModel) }
         .padding(16)
         .glassCard()
     }
@@ -10123,15 +11076,15 @@ private struct TokenPoolChip: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(isSelected ? 0.92 : 0.58))
+                    .foregroundStyle(Color.primary.opacity(isSelected ? 0.92 : 0.58))
                 Text(value)
                     .font(.caption2)
-                    .foregroundStyle(isSelected ? .cyan : .white.opacity(0.44))
+                    .foregroundStyle(isSelected ? .cyan : Color.primary.opacity(0.44))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(.white.opacity(isSelected ? 0.10 : 0.045), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color.primary.opacity(isSelected ? 0.10 : 0.045), in: RoundedRectangle(cornerRadius: 8))
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
                     .stroke(isSelected ? .cyan.opacity(0.40) : .white.opacity(0.06), lineWidth: 1)
@@ -10158,29 +11111,9 @@ private struct DisplayCurrencyPicker: View {
     }
 }
 
-private struct QuoteSourcePicker: View {
-    var viewModel: PortfolioViewModel
-
-    var body: some View {
-        Picker("数据源", selection: Binding(
-            get: { viewModel.quoteDataSourceMode },
-            set: { viewModel.setQuoteDataSourceMode($0) }
-        )) {
-            ForEach(PortfolioViewModel.QuoteDataSourceMode.allCases) { mode in
-                Text(mode.title).tag(mode)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.small)
-        .frame(width: 144)
-        .disabled(viewModel.isFetching)
-        .help("切换全局报价模式。单只持仓的显示时段可在明细卡片上切换。")
-    }
-}
-
 private struct NewsStatusCard: View {
     var viewModel: PortfolioViewModel
+    @AppStorage("newsDeskChannel") private var newsDeskChannel = FinanceNewsDesk.Channel.focus.rawValue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -10210,13 +11143,13 @@ private struct NewsStatusCard: View {
                 Text("已积累语料：\(viewModel.newsCorpusItems.count) 条")
             }
             .font(.caption.monospacedDigit())
-            .foregroundStyle(.white.opacity(0.66))
+            .foregroundStyle(Color.primary.opacity(0.66))
             .lineLimit(1)
 
-            if viewModel.isNewsHoldingsFilterEnabled {
-                Text("持仓相关新闻 \(viewModel.visibleHoldingNewsItemCount) 条")
+            if newsDeskChannel == FinanceNewsDesk.Channel.focus.rawValue {
+                Text("关注频道：持仓关键词命中 \(viewModel.visibleHoldingNewsItemCount) 条")
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.56))
+                    .foregroundStyle(Color.primary.opacity(0.56))
             }
 
             if let error = viewModel.newsErrorMessage {
@@ -10250,10 +11183,10 @@ private struct AINewsGuideCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(aiNewsGuideDateText(generatedAt))
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.86))
+                        .foregroundStyle(Color.primary.opacity(0.86))
                     Text(aiNewsGuideWeekdayText(generatedAt))
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.56))
+                        .foregroundStyle(Color.primary.opacity(0.56))
                 }
 
                 Spacer(minLength: 12)
@@ -10275,8 +11208,8 @@ private struct AINewsGuideCard: View {
                         .buttonStyle(.plain)
                         .foregroundStyle(.cyan.opacity(viewModel.newsCorpusItems.isEmpty ? 0.38 : 0.88))
                         .frame(width: 24, height: 24)
-                        .background(.white.opacity(0.08), in: Circle())
-                        .overlay(Circle().stroke(.white.opacity(0.12), lineWidth: 1))
+                        .background(Color.primary.opacity(0.08), in: Circle())
+                        .overlay(Circle().stroke(Color.primary.opacity(0.12), lineWidth: 1))
                         .disabled(viewModel.newsCorpusItems.isEmpty && !viewModel.isNewsCorpusCompressing)
                         .help(viewModel.isNewsCorpusCompressing ? "取消生成新闻摘要" : "刷新理财师新闻摘要")
                         .accessibilityLabel(viewModel.isNewsCorpusCompressing ? "取消生成新闻摘要" : "刷新理财师新闻摘要")
@@ -10298,8 +11231,8 @@ private struct AINewsGuideCard: View {
                         .buttonStyle(.plain)
                         .foregroundStyle(.cyan.opacity(isPlaceholder ? 0.38 : 0.88))
                         .frame(width: 24, height: 24)
-                        .background(.white.opacity(0.08), in: Circle())
-                        .overlay(Circle().stroke(.white.opacity(0.12), lineWidth: 1))
+                        .background(Color.primary.opacity(0.08), in: Circle())
+                        .overlay(Circle().stroke(Color.primary.opacity(0.12), lineWidth: 1))
                         .disabled(isPlaceholder)
                         .help(speechPlayer.playingMessageID == AdvisorSpeechPlayer.newsGuideSpeechID ? "停止朗读导读" : "朗读理财师新闻导读")
                         .accessibilityLabel("朗读理财师新闻导读")
@@ -10318,7 +11251,7 @@ private struct AINewsGuideCard: View {
                     if viewModel.isNewsCorpusCompressing {
                         Text("生成中…")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.48))
+                            .foregroundStyle(Color.primary.opacity(0.48))
                     }
                 }
             }
@@ -10343,7 +11276,7 @@ private struct AINewsGuideCard: View {
                 if !isPlaceholder {
                     Label("更新于 \(aiNewsGuideTimeText(generatedAt))", systemImage: "clock")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.58))
+                        .foregroundStyle(Color.primary.opacity(0.58))
                 }
 
                 if let sources = viewModel.newsCorpusDigest?.sources, !sources.isEmpty {
@@ -11708,10 +12641,10 @@ private struct NewsCenterTitle: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("新闻中心")
                     .font(.title2.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text("捕捉全球消息面最新动向")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.66))
+                    .foregroundStyle(Color.primary.opacity(0.66))
             }
         }
     }
@@ -11732,16 +12665,6 @@ private struct NewsToolbar: View {
                 .buttonStyle(.borderedProminent)
                 .tint(.cyan)
                 .disabled(viewModel.isNewsFetching)
-
-                Toggle(isOn: Binding(
-                    get: { viewModel.isNewsHoldingsFilterEnabled },
-                    set: { viewModel.isNewsHoldingsFilterEnabled = $0 }
-                )) {
-                    Text("只看持仓相关新闻")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.82))
-                }
-                .toggleStyle(.switch)
             }
 
             Button {
@@ -11756,10 +12679,10 @@ private struct NewsToolbar: View {
             }
         }
         .padding(8)
-        .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(.white.opacity(0.08), lineWidth: 1)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
         .frame(maxWidth: 330, alignment: .trailing)
     }
@@ -11857,63 +12780,6 @@ private struct ClockBadge: View {
     }
 }
 
-private struct NewsListCard: View {
-    var viewModel: PortfolioViewModel
-    private var items: [MarketNewsItem] { viewModel.displayedNewsItems }
-    private var lastItemID: String? { items.last?.id }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(systemName: "newspaper", title: "最新新闻", subtitle: subtitle)
-
-            if items.isEmpty {
-                Text(emptyText)
-                    .font(.callout)
-                    .foregroundStyle(.white.opacity(0.70))
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
-            } else {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(items) { item in
-                        NewsRow(
-                            item: item,
-                            matchedKeywords: viewModel.isNewsHoldingsFilterEnabled ? viewModel.holdingNewsMatchedKeywords(for: item) : []
-                        )
-                        if item.id != lastItemID {
-                            Divider().overlay(.white.opacity(0.06))
-                        }
-                    }
-                }
-            }
-        }
-        .padding(16)
-        .glassCard()
-    }
-
-    private var subtitle: String {
-        if viewModel.isNewsHoldingsFilterEnabled {
-            return "持仓归档 \(viewModel.visibleHoldingNewsItemCount) 条 / 上限 100 条"
-        }
-        if viewModel.blockedNewsItemCount > 0 {
-            return "按发布时间倒序显示 \(viewModel.visibleNewsItemCount) 条，已屏蔽 \(viewModel.blockedNewsItemCount) 条"
-        }
-        return "按发布时间倒序显示最近 \(viewModel.visibleNewsItemCount) 条"
-    }
-
-    private var emptyText: String {
-        if viewModel.isNewsFetching {
-            return "正在抓取新闻..."
-        }
-        if viewModel.isNewsHoldingsFilterEnabled {
-            return "持仓相关新闻归档暂无内容，刷新后会按白名单关键词累计保存。"
-        }
-        if !viewModel.newsItems.isEmpty, viewModel.visibleNewsItemCount == 0 {
-            return "当前新闻均被地缘关键词规则屏蔽。"
-        }
-        return "暂无可显示新闻，可点击刷新重试。"
-    }
-}
-
 private struct NewsHistoryEntryCard: View {
     var viewModel: PortfolioViewModel
     @State private var isShowingHistory = false
@@ -11923,10 +12789,10 @@ private struct NewsHistoryEntryCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("历史新闻语料库")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text("全量留存 \(viewModel.newsCorpusItems.count) 条，持仓相关新闻独立留存 \(viewModel.holdingNewsItems.count)/100 条")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.60))
+                    .foregroundStyle(Color.primary.opacity(0.60))
             }
 
             Spacer()
@@ -11959,7 +12825,7 @@ private struct NewsHistoryPopover: View {
                 Spacer()
                 Text("\(viewModel.newsCorpusItems.count) 条")
                     .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(Color.primary.opacity(0.62))
 
                 Button("完成") { dismiss() }
 
@@ -12015,7 +12881,7 @@ private struct NewsHistoryPopover: View {
             if viewModel.newsCorpusItems.isEmpty {
                 Text("暂无历史新闻语料。")
                     .font(.callout)
-                    .foregroundStyle(.white.opacity(0.70))
+                    .foregroundStyle(Color.primary.opacity(0.70))
                     .frame(maxWidth: .infinity, minHeight: 180, alignment: .center)
             } else {
                 ScrollView {
@@ -12023,7 +12889,7 @@ private struct NewsHistoryPopover: View {
                         ForEach(viewModel.newsCorpusItems) { item in
                             HistoricalNewsRow(item: item, viewModel: viewModel)
                             if item.id != viewModel.newsCorpusItems.last?.id {
-                                Divider().overlay(.white.opacity(0.07))
+                                Divider().overlay(Color.primary.opacity(0.07))
                             }
                         }
                     }
@@ -12048,7 +12914,7 @@ private struct NewsCorpusDigestPopover: View {
                 if let digest {
                     Text("\(digest.sourceItemCount) 条")
                         .font(.caption.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.62))
+                        .foregroundStyle(Color.primary.opacity(0.62))
                 }
             }
 
@@ -12065,7 +12931,7 @@ private struct NewsCorpusDigestPopover: View {
             } else {
                 Text("尚未生成压缩语料。")
                     .font(.callout)
-                    .foregroundStyle(.white.opacity(0.70))
+                    .foregroundStyle(Color.primary.opacity(0.70))
                     .frame(maxWidth: .infinity, minHeight: 180, alignment: .center)
             }
         }
@@ -12094,7 +12960,7 @@ private struct HistoricalNewsRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.title)
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -12104,7 +12970,7 @@ private struct HistoricalNewsRow: View {
                     Text(item.source.rawValue)
                 }
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.white.opacity(0.56))
+                .foregroundStyle(Color.primary.opacity(0.56))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -12117,7 +12983,7 @@ private struct HistoricalNewsRow: View {
                 Image(systemName: "trash.fill")
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.white.opacity(0.56))
+            .foregroundStyle(Color.primary.opacity(0.56))
             .help("删除这条历史新闻")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -12145,7 +13011,7 @@ private struct NewsRow: View {
                 if matchedKeywords.isEmpty {
                     Text(item.title)
                         .font(.callout.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -12162,7 +13028,7 @@ private struct NewsRow: View {
                     Text(item.source.rawValue)
                 }
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.white.opacity(0.56))
+                .foregroundStyle(Color.primary.opacity(0.56))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -12214,15 +13080,15 @@ private struct DataLogCard: View {
                         Spacer()
                         Text(log.time.formatted(.dateTime.month().day().hour().minute().second()))
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.66))
+                            .foregroundStyle(Color.primary.opacity(0.66))
                     }
                     Text(log.summary)
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundStyle(Color.primary.opacity(0.82))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, 7)
-                Divider().overlay(.white.opacity(0.06))
+                Divider().overlay(Color.primary.opacity(0.06))
             }
         }
         .padding(16)
@@ -12232,6 +13098,9 @@ private struct DataLogCard: View {
 
 private struct TransactionEntryCard: View {
     var viewModel: PortfolioViewModel
+    var initialSymbol: String?
+    var onInitialSymbolWillDisplay: () -> Void
+    var onInitialSymbolConsumed: () -> Void
     @State private var showingVoiceLedger = false
     @State private var kind: PortfolioTransactionKind = .buy
     @State private var symbol = ""
@@ -12241,6 +13110,8 @@ private struct TransactionEntryCard: View {
     @State private var amount = ""
     @State private var note = ""
     @State private var transactionCurrency: Currency = .usd
+    @State private var date = Date()
+    @State private var shouldFocusSymbol = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -12264,12 +13135,14 @@ private struct TransactionEntryCard: View {
 
             TransactionInputFields(kind: $kind, symbol: $symbol, name: $name,
                 shares: $shares, price: $price, amount: $amount, note: $note,
-                currency: $transactionCurrency)
+                currency: $transactionCurrency,
+                focusSymbolOnAppear: shouldFocusSymbol)
+            DatePicker("发生时间", selection: $date, displayedComponents: [.date, .hourAndMinute])
 
             HStack {
                 Text(entryHint)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(Color.primary.opacity(0.62))
                 Spacer()
                 Button {
                     withAnimation(.snappy) {
@@ -12300,22 +13173,24 @@ private struct TransactionEntryCard: View {
         .onChange(of: shares) { _, _ in viewModel.clearTransactionError() }
         .onChange(of: price) { _, _ in viewModel.clearTransactionError() }
         .onChange(of: amount) { _, _ in viewModel.clearTransactionError() }
+        .onAppear {
+            guard let initialSymbol, !initialSymbol.isEmpty else { return }
+            onInitialSymbolWillDisplay()
+            symbol = initialSymbol
+            shouldFocusSymbol = true
+            onInitialSymbolConsumed()
+        }
     }
 
     private var entryHint: String {
         if let error = viewModel.transactionErrorMessage {
             return error
         }
-        if kind == .withdrawal {
-            let requested = decimal(amount)
-            if requested > viewModel.cashBalance(for: resolvedTransactionCurrency) + 0.000001 {
-                return "出金金额超过当前 \(resolvedTransactionCurrency.rawValue) 可用现金。"
-            }
-        }
         if kind == .buy {
             let total = decimal(shares) * decimal(price)
-            if total.isFinite, total > viewModel.cashBalance(for: resolvedTransactionCurrency) + 0.000001 {
-                return "买入金额超过当前 \(resolvedTransactionCurrency.rawValue) 可用现金。"
+            let balance = viewModel.cashBalance(for: resolvedTransactionCurrency) - total
+            if total.isFinite, total > 0, balance < 0 {
+                return "记账后 \(resolvedTransactionCurrency.rawValue) 融资余额为 \(viewModel.displayNativeAmount(balance, currency: resolvedTransactionCurrency))。"
             }
             return "买入新代码后会自动加入行情池，例如 SPCX 会尝试抓取 usSPCX。"
         }
@@ -12332,15 +13207,11 @@ private struct TransactionEntryCard: View {
 
     private var canSubmit: Bool {
         switch kind {
-        case .deposit:
+        case .deposit, .withdrawal:
             return decimal(amount) > 0
-        case .withdrawal:
-            let value = decimal(amount)
-            return value > 0 && value <= viewModel.cashBalance(for: resolvedTransactionCurrency) + 0.000001
         case .buy:
             let total = decimal(shares) * decimal(price)
             return total.isFinite
-                && total <= viewModel.cashBalance(for: resolvedTransactionCurrency) + 0.000001
                 && !symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 && decimal(shares) > 0
                 && decimal(price) > 0
@@ -12370,7 +13241,13 @@ private struct TransactionEntryCard: View {
             price: decimal(price),
             amount: decimal(amount),
             note: note,
-            currency: resolvedTransactionCurrency
+            currency: resolvedTransactionCurrency,
+            date: date,
+            preciseValues: PortfolioTransaction.CSVDecimals(
+                shares: shares.trimmingCharacters(in: .whitespacesAndNewlines),
+                price: price.trimmingCharacters(in: .whitespacesAndNewlines),
+                amount: amount.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
         )
         guard didAdd else { return }
 
@@ -12380,6 +13257,7 @@ private struct TransactionEntryCard: View {
         price = ""
         amount = ""
         note = ""
+        date = Date()
     }
 
     private func decimal(_ value: String) -> Double {
@@ -12396,7 +13274,7 @@ private struct ShareAmountSettingsCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             CardTitle(systemName: "square.and.arrow.up", title: "分享卡片是否展示金额",
-                      subtitle: "在时段收益、总收益和个股分享图中展示金额。周末的时段收益显示为周末变动。")
+                      subtitle: "在时段收益、总收益、个股和已实现收益分享图中展示金额。周末的时段收益显示为周末变动。")
             Spacer(minLength: 12)
             Toggle("分享卡片是否展示金额", isOn: $viewModel.shareCardsShowAmounts)
                 .toggleStyle(.switch).labelsHidden()
@@ -12481,17 +13359,17 @@ private struct MarketColorPreviewRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(symbol)
                     .font(.caption.monospaced().weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text(name)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.58))
+                    .foregroundStyle(Color.primary.opacity(0.58))
             }
 
             Spacer(minLength: 8)
 
             Text(value)
                 .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.white.opacity(0.86))
+                .foregroundStyle(Color.primary.opacity(0.86))
 
             Text(change)
                 .font(.caption.monospacedDigit().weight(.bold))
@@ -12535,10 +13413,28 @@ private struct CustomerNameSettingsCard: View {
 private struct TransactionHistoryCard: View {
     var viewModel: PortfolioViewModel
     @State private var transactionPendingPermanentDeletion: PortfolioTransaction?
+    @State private var filter = LedgerFilter.all
+
+    private enum LedgerFilter: String, CaseIterable {
+        case all = "全部", buy = "买入", sell = "卖出", cash = "出入金"
+
+        func includes(_ kind: PortfolioTransactionKind) -> Bool {
+            switch self {
+            case .all: return true
+            case .buy: return kind == .buy
+            case .sell: return kind == .sell
+            case .cash: return kind == .deposit || kind == .withdrawal
+            }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            CardTitle(systemName: "list.bullet.clipboard", title: "交易流水", subtitle: "本地保存，驱动资产重算")
+            CardTitle(systemName: "list.bullet.clipboard", title: "交易流水", subtitle: "\(viewModel.transactions.count) 条")
+            Picker("流水类型", selection: $filter) {
+                ForEach(LedgerFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
 
             if let error = viewModel.transactionErrorMessage {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -12547,14 +13443,22 @@ private struct TransactionHistoryCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            ForEach(viewModel.transactions) { transaction in
-                TransactionHistoryRow(
-                    viewModel: viewModel,
-                    transaction: transaction,
-                    onRequestPermanentDeletion: {
-                        transactionPendingPermanentDeletion = transaction
-                    }
-                )
+            let entries = viewModel.transactions.filter { filter.includes($0.kind) }
+            if entries.isEmpty {
+                Text(viewModel.transactions.isEmpty ? "暂无流水记录" : "该分类下暂无流水")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+            } else {
+                ForEach(entries) { transaction in
+                    TransactionHistoryRow(
+                        viewModel: viewModel,
+                        transaction: transaction,
+                        onRequestPermanentDeletion: {
+                            transactionPendingPermanentDeletion = transaction
+                        }
+                    )
+                }
             }
         }
         .padding(16)
@@ -12617,17 +13521,17 @@ private struct TransactionHistoryRow: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .strikethrough(transaction.isVoided, color: .white.opacity(0.7))
             if let subtitle {
                 Text(subtitle)
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(Color.primary.opacity(0.62))
                     .strikethrough(transaction.isVoided, color: .white.opacity(0.7))
             }
             Text(transaction.date.formatted(.dateTime.year().month().day().hour().minute()))
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(.white.opacity(0.58))
+                .foregroundStyle(Color.primary.opacity(0.58))
         }
         .opacity(transaction.isVoided ? 0.48 : 1)
     }
@@ -12636,7 +13540,7 @@ private struct TransactionHistoryRow: View {
         VStack(alignment: .trailing, spacing: 3) {
             Text(amount)
                 .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .strikethrough(transaction.isVoided, color: .white.opacity(0.7))
             HStack(spacing: 8) {
                 if transaction.isVoided {
@@ -12737,7 +13641,7 @@ private struct ManualPriceCard: View {
 
             Text("个别持仓缺少行情时可录入估值，取得该持仓的新报价后自动更新。")
                 .font(.caption2)
-                .foregroundStyle(.white.opacity(0.62))
+                .foregroundStyle(Color.primary.opacity(0.62))
         }
         .padding(16)
         .glassCard()
@@ -12807,10 +13711,10 @@ private struct IndexCard: View {
                 } label: {
                     Image(systemName: "wrench.and.screwdriver")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.66))
+                        .foregroundStyle(Color.primary.opacity(0.66))
                         .frame(width: 26, height: 26)
-                        .background(.white.opacity(0.055), in: Circle())
-                        .overlay(Circle().stroke(.white.opacity(0.09), lineWidth: 1))
+                        .background(Color.primary.opacity(0.055), in: Circle())
+                        .overlay(Circle().stroke(Color.primary.opacity(0.09), lineWidth: 1))
                 }
                 .buttonStyle(HoldingMetadataButtonStyle())
                 .padding(.top, 1)
@@ -12853,23 +13757,49 @@ private struct ConfiguredMarketIndexRow: View {
     let item: MarketIndexDisplayItem
     var viewModel: PortfolioViewModel
     let isGridCell: Bool
+    @State private var showsHistory = false
+
+    private var supportsHistory: Bool {
+        IndexMinuteHistoryService.yahooSymbols[item.id] != nil ||
+            IndexMinuteHistoryService.tencentIndex(item.id) != nil
+    }
 
     var body: some View {
+        Group {
+            if supportsHistory {
+                Button {
+                    showsHistory = true
+                } label: {
+                    rowContent
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("打开指数历史走势图")
+            } else {
+                rowContent
+                    .accessibilityHint("该指数暂无历史走势图")
+            }
+        }
+        .sheet(isPresented: $showsHistory) {
+            ConfiguredMarketIndexHistorySheet(item: item, viewModel: viewModel)
+        }
+    }
+
+    private var rowContent: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.name)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
 
                 Text("\(item.symbol) · \(item.country)")
                     .font(.caption.monospaced())
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(Color.primary.opacity(0.62))
                     .lineLimit(1)
 
                 Text(item.weatherStatusTitle)
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.white.opacity(item.isWeatherEligible ? 0.58 : 0.38))
+                    .foregroundStyle(Color.primary.opacity(item.isWeatherEligible ? 0.58 : 0.38))
                     .lineLimit(1)
             }
 
@@ -12878,7 +13808,7 @@ private struct ConfiguredMarketIndexRow: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(priceText)
                     .font(.subheadline.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                 Text(changeText)
                     .font(.caption.monospacedDigit())
@@ -12894,12 +13824,13 @@ private struct ConfiguredMarketIndexRow: View {
                     .fill(.white.opacity(0.035))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(.white.opacity(0.055), lineWidth: 1)
+                            .stroke(Color.primary.opacity(0.055), lineWidth: 1)
                     )
             }
         }
         .help("\(item.source)；\(item.weatherStatusTitle)")
         .accessibilityElement(children: .combine)
+        .contentShape(Rectangle())
     }
 
     private var priceText: String {
@@ -12933,7 +13864,7 @@ private struct MarketIndexConfigurationPopover: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("配置市场指数")
                         .font(.headline.weight(.semibold))
-                    Text("勾选后，市场指数卡片与上方天气会立即重算")
+                    Text("这里控制关注指数；天气样本可在市场天气卡片中单独设置")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -12946,7 +13877,7 @@ private struct MarketIndexConfigurationPopover: View {
             }
 
             Label(
-                "休市现货仍会展示，但不参与天气；三大美股指数沿用既有正指与股指期货来源，期货可计入天气。",
+                "休市现货仍会展示；三大美股指数沿用既有正指与股指期货来源。",
                 systemImage: "thermometer.medium"
             )
             .font(.caption2)
@@ -13060,6 +13991,51 @@ private struct MarketIndexConfigurationPopover: View {
     }
 }
 
+private struct ConfiguredMarketIndexHistorySheet: View {
+    let item: MarketIndexDisplayItem
+    var viewModel: PortfolioViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.name)
+                        .font(.title3.weight(.semibold))
+                    Text("\(item.symbol) · \(item.country) · \(item.weatherStatusTitle)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("完成") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            HStack(spacing: 8) {
+                Text(item.price?.formatted(.number.precision(.fractionLength(2))) ?? "等待行情")
+                    .font(.title2.monospacedDigit().weight(.bold))
+                if let changePct = item.changePct {
+                    Text(viewModel.displayPercent(changePct))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(movementColor(changePct, scheme: viewModel.marketColorScheme))
+                }
+                Spacer()
+                Text(item.source)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            MarketSecurityHistoryChart(
+                subject: .index(item.id),
+                color: movementColor(item.changePct ?? 0, scheme: viewModel.marketColorScheme),
+                paused: viewModel.isQuoteFetchingPaused,
+                height: 205,
+                colorScheme: viewModel.marketColorScheme
+            )
+        }
+        .padding(20)
+        .frame(width: 570, alignment: .leading)
+    }
+}
+
 private struct HoldingRow: View {
     let holding: Holding
     let quote: Quote?
@@ -13075,6 +14051,8 @@ private struct HoldingRow: View {
     let ratio: (Double) -> String
     let colorScheme: MarketColorScheme
     var showShareAmounts = false
+    var holdingDays: Int?
+    var onShowChart: (() -> Void)? = nil
     @State private var showsRegularSessionOnly = false
 
     var body: some View {
@@ -13103,6 +14081,12 @@ private struct HoldingRow: View {
             return quote?.availability == .stale || quote?.changeBasis == .unknown ? nil : displayValues.dailyChangePct
         }()
         let changeText = changePct.map(percent) ?? "—"
+        let shareSession = MarketSessionPresentation.forQuote(
+            market: holding.market,
+            phase: measurement.phase,
+            isWeekendReference: isWeekendReference,
+            at: Date()
+        )
 
         VStack(spacing: 10) {
             HStack(alignment: .top) {
@@ -13130,13 +14114,13 @@ private struct HoldingRow: View {
 
                     Text(displayCode)
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.66))
+                        .foregroundStyle(Color.primary.opacity(0.66))
                         .lineLimit(1)
 
                     if let fullName {
                         Text(fullName)
                             .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.48))
+                            .foregroundStyle(Color.primary.opacity(0.48))
                             .lineLimit(1)
                             .help(fullName)
                     }
@@ -13146,7 +14130,7 @@ private struct HoldingRow: View {
 
                 VStack(alignment: .trailing, spacing: 4) {
                     HoldingLatestPriceLabel(amount: latestPrice)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .accessibilityLabel("最新价 \(latestPrice)")
                         .help("最新价 · \(measurement.badgeTitle)")
                     Text(changeText)
@@ -13176,9 +14160,20 @@ private struct HoldingRow: View {
                         generatedAt: Date(),
                         costText: unitCost,
                         currentPriceText: priceAmount(holding.price),
-                        pnlAmountText: showShareAmounts ? PortfolioStatusBarStyle.signedAmount(holding.pnl, currency: holding.currency) : nil
+                        pnlAmountText: showShareAmounts ? PortfolioStatusBarStyle.signedAmount(holding.pnl, currency: holding.currency) : nil,
+                        holdingDays: holdingDays,
+                        sessionLabel: shareSession?.title,
+                        sessionIcon: shareSession?.icon
                     ) : nil
                 )
+            }
+            if let onShowChart {
+                Button(action: onShowChart) {
+                    Label("查看个股走势", systemImage: "chart.xyaxis.line")
+                        .font(.caption.weight(.medium))
+                }
+                .buttonStyle(.borderless)
+                .help("打开持仓走势与成本参考")
             }
         }
         .padding(.vertical, 8)
@@ -13215,12 +14210,13 @@ private struct MarketTradingStatusCapsule: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let phase = MarketTradingStatus.phase(for: market, at: context.date)
+            let presentation = MarketSessionPresentation.current(market: market, phase: phase, at: context.date)
             Button {
                 showsTradingClock.toggle()
             } label: {
                 HoldingMetadataCapsule {
-                    Image(systemName: "clock")
-                    Text(phase.title)
+                    MarketSessionGlyph(kind: presentation.icon, size: 14)
+                    Text(presentation.title)
                         .lineLimit(1)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 7, weight: .semibold))
@@ -13230,7 +14226,7 @@ private struct MarketTradingStatusCapsule: View {
             .buttonStyle(HoldingMetadataButtonStyle())
             .help(MarketTradingStatus.detail(for: market, phase: phase, at: context.date))
             .accessibilityLabel("\(market.title)交易状态")
-            .accessibilityValue(phase.title)
+            .accessibilityValue(presentation.title)
             .accessibilityHint("点击查看开休市倒计时")
             .popover(isPresented: $showsTradingClock, arrowEdge: .bottom) {
                 MarketTradingClockPopover(market: market)
@@ -13252,13 +14248,13 @@ private struct HoldingMetadataCapsule<Content: View>: View {
             content
         }
         .font(.system(size: 10, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.70))
+        .foregroundStyle(Color.primary.opacity(0.70))
         .padding(.horizontal, 8)
         .frame(height: 22)
-        .background(.white.opacity(0.055), in: Capsule())
+        .background(Color.primary.opacity(0.055), in: Capsule())
         .overlay(
             Capsule()
-                .stroke(.white.opacity(0.10), lineWidth: 1)
+                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
         )
         .contentShape(Capsule())
         .fixedSize(horizontal: true, vertical: false)
@@ -13280,14 +14276,13 @@ private struct MarketTradingClockPopover: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let phase = MarketTradingStatus.phase(for: market, at: context.date)
+            let presentation = MarketSessionPresentation.current(market: market, phase: phase, at: context.date)
             let transition = MarketTradingStatus.nextTransition(for: market, after: context.date)
             let tint = tint(for: phase)
 
             VStack(alignment: .leading, spacing: 13) {
                 HStack(spacing: 10) {
-                    Image(systemName: "clock.badge.checkmark.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(tint)
+                    MarketSessionGlyph(kind: presentation.icon, size: 19)
                         .frame(width: 34, height: 34)
                         .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -13301,7 +14296,7 @@ private struct MarketTradingClockPopover: View {
 
                     Spacer(minLength: 10)
 
-                    Text(phase.title)
+                    Text(presentation.title)
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(tint)
                         .padding(.horizontal, 8)
@@ -13436,10 +14431,10 @@ private struct PriceInputRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(displayName)
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text(displayCode)
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.66))
+                    .foregroundStyle(Color.primary.opacity(0.66))
                     .lineLimit(1)
             }
 
@@ -13467,8 +14462,8 @@ private struct PriceInputRow: View {
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(showsValidationError ? .red : .white.opacity(0.82))
-                .background(.white.opacity(0.07), in: Circle())
+                .foregroundStyle(showsValidationError ? .red : Color.primary.opacity(0.82))
+                .background(Color.primary.opacity(0.07), in: Circle())
                 .help(showsValidationError ? "请输入大于 0 的有效价格" : "应用价格")
                 .accessibilityLabel(showsValidationError ? "价格无效" : "应用价格")
             }
@@ -13490,7 +14485,7 @@ private struct PriceInputRow: View {
                 }
         }
         .padding(12)
-        .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func commitDraft() {
@@ -13511,17 +14506,19 @@ private struct CardTitle: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: systemName)
-                .foregroundStyle(.cyan)
+                .foregroundStyle(DashboardPalette(colorScheme: colorScheme).accent)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.headline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.66))
+                    .foregroundStyle(.secondary)
             }
         }
     }
+
+    @Environment(\.colorScheme) private var colorScheme
 }
 
 private struct MarketClosedBadge: View {
@@ -13556,7 +14553,7 @@ private struct MetricPill: View {
             HStack {
                 Text(title)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.66))
+                    .foregroundStyle(Color.primary.opacity(0.66))
                 Spacer(minLength: 2)
                 if let sharePayload {
                     HoldingProfitShareButton(payload: sharePayload, tint: tint, usesTintedBackground: true)
@@ -13565,7 +14562,7 @@ private struct MetricPill: View {
             .frame(height: 18)
             Text(value)
                 .font(.subheadline.monospacedDigit().weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.68)
             Text(footnote)
@@ -13596,14 +14593,14 @@ private struct CompactStat: View {
                 .frame(width: 8, height: 8)
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.66))
+                .foregroundStyle(Color.primary.opacity(0.66))
             Text(value)
                 .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(.white.opacity(0.045), in: Capsule())
+        .background(Color.primary.opacity(0.045), in: Capsule())
     }
 }
 
@@ -13618,14 +14615,14 @@ private struct MiniMetric: View {
             HStack(spacing: 3) {
                 Text(title)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.66))
+                    .foregroundStyle(Color.primary.opacity(0.66))
                 if let sharePayload {
                     HoldingProfitShareButton(payload: sharePayload)
                 }
             }
             Text(value)
                 .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(tint ?? .white)
+                .foregroundStyle(tint ?? Color.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.66)
         }
@@ -13680,15 +14677,15 @@ private struct StatusPill: View {
                 .frame(width: 7, height: 7)
             Text(title)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.68))
+                .foregroundStyle(Color.primary.opacity(0.68))
             Text(value)
                 .font(.caption2.monospaced().weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
-        .background(.white.opacity(0.055), in: Capsule())
+        .background(Color.primary.opacity(0.055), in: Capsule())
     }
 }
 

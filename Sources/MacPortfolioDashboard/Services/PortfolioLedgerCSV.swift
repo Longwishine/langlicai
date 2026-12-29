@@ -22,13 +22,13 @@ enum PortfolioLedgerCSV {
     static let columns = ["version", "id", "sequence", "kind", "date", "timestamp", "symbol", "name", "shares", "price", "amount", "note", "isVoided", "market", "currency"]
 
     static func decimals(for transaction: PortfolioTransaction) -> PortfolioTransaction.CSVDecimals {
-        func original(_ source: String?, _ value: Double) -> String {
-            if let source, Double(source) == value { return source }
-            return String(value)
+        func original(_ source: String?, precise: Decimal) -> String {
+            if let source, PortfolioDecimal.parse(source) == precise { return source }
+            return PortfolioDecimal.plainString(precise)
         }
-        return .init(shares: original(transaction.csvDecimals?.shares, transaction.shares),
-                     price: original(transaction.csvDecimals?.price, transaction.price),
-                     amount: original(transaction.csvDecimals?.amount, transaction.amount))
+        return .init(shares: original(transaction.csvDecimals?.shares, precise: transaction.preciseShares),
+                     price: original(transaction.csvDecimals?.price, precise: transaction.precisePrice),
+                     amount: original(transaction.csvDecimals?.amount, precise: transaction.preciseAmount))
     }
 
     static func encode(_ transactions: [PortfolioTransaction]) -> Data {
@@ -81,6 +81,11 @@ enum PortfolioLedgerCSV {
             guard let shares = Double(value("shares")), shares.isFinite, shares >= 0,
                   let price = Double(value("price")), price.isFinite, price >= 0,
                   let amount = Double(value("amount")), amount.isFinite, amount > 0 else { throw fail("股数、价格或金额无效。") }
+            guard let preciseShares = PortfolioDecimal.parse(value("shares")), PortfolioDecimal.isFinite(preciseShares),
+                  let precisePrice = PortfolioDecimal.parse(value("price")), PortfolioDecimal.isFinite(precisePrice),
+                  let preciseAmount = PortfolioDecimal.parse(value("amount")), PortfolioDecimal.isFinite(preciseAmount) else {
+                throw fail("金额或数量超出可支持的十进制精度。")
+            }
             guard ["true", "false"].contains(value("isVoided")) else { throw fail("作废状态无效。") }
             let rawSymbol = value("symbol")
             let symbol = TradingMarket.normalizedSymbol(rawSymbol)
@@ -88,7 +93,7 @@ enum PortfolioLedgerCSV {
                 let expected = shares * price
                 guard !symbol.isEmpty, !USSecurityIdentity.hasConflictingQualifier(rawSymbol), shares > 0, price > 0, expected.isFinite,
                       market == TradingMarket.inferred(from: symbol), currency == market.currency,
-                      abs(expected - amount) <= max(0.000_001, abs(expected) * 0.000_000_01) else {
+                      PortfolioDecimal.tradeAmountMatches(shares: preciseShares, price: precisePrice, amount: preciseAmount) else {
                     throw fail("证券代码、市场、币种或成交金额不一致。")
                 }
             }
@@ -119,8 +124,13 @@ enum PortfolioLedgerCSV {
         var skipped = 0
         for var item in imported.sorted(by: { $0.sequence < $1.sequence }) {
             if let local = byID[item.id] {
+                let exactValuesMatch = item.preciseShares == local.preciseShares
+                    && item.precisePrice == local.precisePrice
+                    && item.preciseAmount == local.preciseAmount
                 var comparison = item
                 comparison.sequence = local.sequence
+                // Ignore harmless decimal text formatting differences, but compare the
+                // parsed values above before taking local metadata for the equivalence check.
                 comparison.csvDecimals = local.csvDecimals
                 // Older Lite versions inferred the market of cash movements from their currency.
                 if !item.marketVerified || !local.marketVerified {
@@ -128,7 +138,7 @@ enum PortfolioLedgerCSV {
                     if item.kind == .deposit || item.kind == .withdrawal { comparison.market = local.market }
                 }
                 if abs(comparison.date.timeIntervalSince(local.date)) < 0.001 { comparison.date = local.date }
-                guard comparison == local else {
+                guard exactValuesMatch, comparison == local else {
                     throw Failure(message: "同一流水 ID 在两台设备上的内容不一致（\(item.id.uuidString.prefix(8))）。请核对文件，或选择完整恢复以使用文件中的账本。")
                 }
                 skipped += 1

@@ -78,13 +78,45 @@ struct OneDriveLedgerTests {
         }
     }
 
-    @Test("Android 无法重放的现金透支不会生成云快照")
+    @Test("负现金和融资买入可以随 OneDrive 备份恢复")
+    func roundTripsFinancing() throws {
+        let ledger = [
+            PortfolioTransaction(sequence: 2, kind: .withdrawal, amount: 1.25),
+            PortfolioTransaction(sequence: 1, kind: .buy, symbol: "TEST", shares: 1, price: 75, amount: 75)
+        ]
+        let archive = try OneDriveLedgerBackup.make(ledger, forUpload: true)
+        let restored = try OneDriveLedgerBackup.restore(archive)
+        #expect(restored.map(\.amount) == [1.25, 75])
+        #expect(restored.map(\.kind) == [.withdrawal, .buy])
+    }
+
+    @Test("Android 无法重放的超量卖出不会生成云备份")
     func rejectsUnportableReplay() {
-        let ledger = [PortfolioTransaction(sequence: 1, kind: .deposit, amount: 1),
-                      PortfolioTransaction(sequence: 2, kind: .withdrawal, amount: 1.00000001)]
+        let ledger = [
+            PortfolioTransaction(sequence: 2, kind: .sell, symbol: "TEST", shares: 1.0000001, price: 10, amount: 10.000001),
+            PortfolioTransaction(sequence: 1, kind: .buy, symbol: "TEST", shares: 1, price: 10, amount: 10)
+        ]
         #expect(throws: OneDriveLedgerBackup.Failure.self) {
             try OneDriveLedgerBackup.make(ledger, forUpload: true)
         }
+    }
+
+    @Test("流水时间与 JSON 存储精度一致，云恢复仍识别其他改动")
+    func checksPersistedLedgerTimestamp() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = PortfolioLedgerStore(directoryURL: directory)
+        let date = Date(timeIntervalSinceReferenceDate: 820_005_731.088_576_4)
+        let entry = PortfolioTransaction(sequence: 1, kind: .withdrawal, date: date, amount: 25)
+        try #require(store.save([entry]))
+        #expect(store.matchesPersistedLedger([entry]))
+
+        var edited = entry
+        edited.note = "edited"
+        #expect(!store.matchesPersistedLedger([edited]))
+        edited = entry
+        edited.date = date.addingTimeInterval(0.001)
+        #expect(!store.matchesPersistedLedger([edited]))
     }
 
     @Test("账本恢复先保存免密快照，并拒绝过期预览或无效记录")
@@ -146,7 +178,7 @@ struct OneDriveLedgerTests {
         }
     }
 
-    @Test("Graph 分页、归档过滤、分块上传及下载链接授权隔离")
+    @Test("Graph 分页、归档过滤、持仓快照、分块上传及下载链接授权隔离")
     func graphProtocol() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [OneDriveGraphStub.self]
@@ -161,6 +193,11 @@ struct OneDriveLedgerTests {
         let item = try #require(items.first)
         #expect(try await client.download(item) == Data([1, 2, 3]))
         try await client.upload(Data(repeating: 0, count: 3_276_801))
+        let snapshot = try PortfolioAssetSnapshot.encode(
+            positions: [], cash: ["USD": -10], reference: nil,
+            capturedAt: Date(timeIntervalSince1970: 1_767_225_600), extendedQuotes: false
+        )
+        try await client.publishPortfolioSnapshot(snapshot)
         try await client.disconnect()
         #expect(try await !client.isConnected())
     }
@@ -213,6 +250,10 @@ private final class OneDriveGraphStub: URLProtocol {
             return json(#"{"value":[{"id":"old","name":"LangLiCai-old.llcloud","createdDateTime":"2026-12-12T00:00:00Z","file":{}},{"id":"asset","name":"portfolio-holdings-v1.json","file":{}},{"id":"folder","name":"LangLiCai-fake.llcloud","folder":{}}],"@odata.nextLink":"https://graph.microsoft.com/v1.0/me/drive/items/root/children?page=2"}"#)
         case ("graph.microsoft.com", "/v1.0/me/drive/items/new/content"):
             return (302, ["Location": "https://onedrive.example/download"], Data())
+        case ("graph.microsoft.com", "/v1.0/me/drive/items/root:/portfolio-holdings-v1.json:/content"):
+            try #require(request.httpMethod == "PUT")
+            try #require(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+            return json(#"{"id":"asset"}"#)
         case ("graph.microsoft.com", let path) where path.hasPrefix("/v1.0/me/drive/items/root:/LangLiCai-Mac-") && path.hasSuffix(".llbackup:/createUploadSession"):
             try #require(request.httpMethod == "POST")
             return json(#"{"uploadUrl":"https://onedrive.example/upload"}"#)

@@ -10,6 +10,7 @@ struct TrackedSecurity: Identifiable, Codable, Hashable {
     var isFavorite: Bool
     var isSystemRecommended: Bool?
     let addedAt: Date
+    var addedBasis: WatchlistAddedBasis?
 
     init(
         symbol: String,
@@ -18,7 +19,8 @@ struct TrackedSecurity: Identifiable, Codable, Hashable {
         instrumentKind: SecurityInstrumentKind,
         isFavorite: Bool = false,
         isSystemRecommended: Bool = false,
-        addedAt: Date = Date()
+        addedAt: Date = Date(),
+        addedBasis: WatchlistAddedBasis? = nil
     ) {
         self.symbol = TradingMarket.normalizedSymbol(symbol)
         self.name = name
@@ -27,6 +29,7 @@ struct TrackedSecurity: Identifiable, Codable, Hashable {
         self.isFavorite = isFavorite
         self.isSystemRecommended = isSystemRecommended
         self.addedAt = addedAt
+        self.addedBasis = addedBasis
     }
 }
 
@@ -130,7 +133,7 @@ final class PortfolioViewModel {
         var title: String {
             switch self {
             case .automatic:
-                return "默认"
+                return "高级行情"
             case .tencentOnly:
                 return "只看盘中"
             }
@@ -194,7 +197,13 @@ final class PortfolioViewModel {
     var logs: [DataLog] = []
     var transactionErrorMessage: String?
     var isFetching = false
-    var isQuoteFetchingPaused = false
+    var isQuoteFetchingPaused = false {
+        didSet {
+            guard isQuoteFetchingPaused != oldValue else { return }
+            preferences.set(isQuoteFetchingPaused, forKey: "autoQuoteRefreshPaused")
+            quoteRefreshGeneration += 1
+        }
+    }
     var customerName: String
     var shouldAskCustomerName = false
     var marketColorScheme: MarketColorScheme = .american {
@@ -233,9 +242,12 @@ final class PortfolioViewModel {
     private var hasDeferredNewsDisplayRefresh = false
     private var newsUIInteractionSettleTask: Task<Void, Never>?
     var globalIndexQuotes: [GlobalIndexQuote] = []
+    var weatherOnlyGlobalIndexQuotes: [GlobalIndexQuote] = []
+    var weatherOnlyGlobalIndexFetchedAt: Date?
     var lastGlobalIndexRefreshTime: Date?
     var isGlobalIndexFetching = false
     var selectedMarketIndexCodes: Set<String>
+    var selectedMarketWeatherIndexCodes: Set<String>
     var isNewsHoldingsFilterEnabled = false
     var tokenQuoteLookupMessages: [String: String] = [:]
     var fetchingTokenQuoteSymbols: Set<String> = []
@@ -243,6 +255,9 @@ final class PortfolioViewModel {
     var tencentSymbolSearchMessage: String?
     var isTencentSymbolSearchFetching = false
     var trackedSecurities: [TrackedSecurity] = []
+    private var trackedSecurityOrder: [String] = []
+    private var positionOpenDates: [String: Date] = [:]
+    @ObservationIgnored private var watchlistBasisAttempts: [String: Date] = [:]
     var currentUsdCnyRate: Double
     var currentUsdHkdRate: Double = 7.8
     var currentHkdCnyRate: Double = 0.87
@@ -280,12 +295,13 @@ final class PortfolioViewModel {
             preferences.set(quoteDataSourceMode.rawValue, forKey: "quoteDataSourceMode")
         }
     }
+    private(set) var marketNetworkRegion: MarketNetworkRegion?
 
     // Test hooks keep quote refresh tests local and deterministic. Production uses the real services.
     @ObservationIgnored var quoteRefreshTencentFetcher: (([String]) async throws -> [Quote])?
     @ObservationIgnored var quoteRefreshExtendedFetcher: (([String], TradingViewQuoteService.ExtendedSession) async throws -> [Quote])?
     @ObservationIgnored var quoteRefreshExchangeRateFetcher: (([String]) async throws -> [Quote])?
-    @ObservationIgnored var quoteRefreshPerpFetcher: (([String]) async throws -> [String: PolymarketPerpMark])?
+    @ObservationIgnored var quoteRefreshPerpFetcher: (([String]) async throws -> [String: WeekendPerpMark])?
     @ObservationIgnored var quoteRefreshNow: () -> Date = Date.init
 
     var assetTrendSessionScope: AssetTrendSessionScope {
@@ -324,9 +340,9 @@ final class PortfolioViewModel {
     private let tencentMarketDataService = TencentMarketDataService()
     private let minuteHistoryService: TencentMinuteHistoryService
     private let extendedQuoteService = ExtendedEquityQuoteService()
-    private let weekendPerpQuoteService = PolymarketPerpQuoteService()
+    private let weekendPerpQuoteService = WeekendPerpQuoteService.shared
     private var observedWeekendPerpWindow: DateInterval?
-    private var weekendPerpMarks: [String: PolymarketPerpMark] = [:]
+    private var weekendPerpMarks: [String: WeekendPerpMark] = [:]
     private var weekendTencentCloses: [String: Quote] = [:]
     private var weekendReferenceQuotes: [String: Quote] = [:]
     @ObservationIgnored private var isWeekendPerpFetching = false
@@ -338,6 +354,7 @@ final class PortfolioViewModel {
     private let ledgerStore: PortfolioLedgerStore
     private let analysisMessageStore: AnalysisMessageStore
     private let newsCorpusStore: MarketNewsCorpusStore
+    let financeFeedArchive: FinanceFeedArchive
     private let holdingNewsCorpusStore: MarketNewsCorpusStore
     private let newsCorpusDigestStore: NewsCorpusDigestStore
     private let usesSharedSpeechCache: Bool
@@ -365,9 +382,14 @@ final class PortfolioViewModel {
     private static let globalIndexCacheKey = "global.index.quotes.cache.v1"
     private static let globalIndexCacheDateKey = "global.index.quotes.cacheDate.v1"
     private static let selectedMarketIndexCodesKey = "market.index.selectedQuoteCodes.v1"
+    private static let selectedMarketWeatherIndexCodesKey = "market.weather.selectedQuoteCodes.v1"
+    private static let weatherOnlyGlobalIndexCacheKey = "market.weather.dynamicIndexQuotes.v1"
+    private static let weatherOnlyGlobalIndexCacheDateKey = "market.weather.dynamicIndexQuotesDate.v1"
+    private static let currentFXPairSourceTimeKey = "currentFXPairSourceTime.v1"
     private static let customNewsFilterKeywordsKey = "customNewsFilterKeywords.v1"
     private static let suppressedNewsFilterKeywordsKey = "suppressedNewsFilterKeywords.v1"
     private static let trackedSecuritiesKey = "trackedSecurities.v1"
+    private static let trackedSecurityOrderKey = "trackedSecurities.order.v1"
     private static let advisorWebSearchEnabledKey = "advisorWebSearchEnabled.v1"
     nonisolated static let systemRecommendationsSeededKey = "systemRecommendationsSeeded.v1"
     private static let trackedSecuritiesMarketKey = "trackedSecuritiesMarket.v1"
@@ -375,6 +397,7 @@ final class PortfolioViewModel {
     private static let inactiveAssetTrendStartKey = "assetTrend.inactiveStart.v1"
     private static let weekendReferenceQuotesKey = "weekendReferenceQuotes.v1"
     private static let manualPriceSource = "手动录入价格"
+    private static let initialPriceSource = "本地初始数据"
 
     init(
         snapshot: PortfolioSnapshot = .current,
@@ -410,7 +433,13 @@ final class PortfolioViewModel {
         } else {
             self.selectedMarketIndexCodes = MarketIndexSelectionOption.defaultSelection
         }
+        if let storedMarketWeatherIndexCodes = preferences.stringArray(forKey: Self.selectedMarketWeatherIndexCodesKey) {
+            self.selectedMarketWeatherIndexCodes = Set(storedMarketWeatherIndexCodes).subtracting(["ftXIN9"])
+        } else {
+            self.selectedMarketWeatherIndexCodes = MarketIndexSelectionOption.defaultSelection
+        }
         self.trackedSecurities = initialTrackedSecurities
+        self.trackedSecurityOrder = preferences.stringArray(forKey: Self.trackedSecurityOrderKey) ?? []
         self.customNewsFilterKeywords = preferences.stringArray(forKey: Self.customNewsFilterKeywordsKey) ?? []
         self.suppressedAutomaticNewsFilterKeywords = Set(
             preferences.stringArray(forKey: Self.suppressedNewsFilterKeywordsKey) ?? []
@@ -420,6 +449,7 @@ final class PortfolioViewModel {
         self.ledgerStore = PortfolioLedgerStore(directoryURL: storageDirectory)
         self.analysisMessageStore = AnalysisMessageStore(directoryURL: storageDirectory)
         self.newsCorpusStore = MarketNewsCorpusStore(directoryURL: storageDirectory)
+        self.financeFeedArchive = FinanceFeedArchive(directoryURL: storageDirectory)
         self.holdingNewsCorpusStore = MarketNewsCorpusStore(filename: "holding-news-corpus.json", directoryURL: storageDirectory)
         self.newsCorpusDigestStore = NewsCorpusDigestStore(directoryURL: storageDirectory)
         self.usesSharedSpeechCache = storageDirectory == nil
@@ -481,6 +511,7 @@ final class PortfolioViewModel {
             self.statusBarCompactMode = preferences.bool(forKey: "statusBarCompactMode")
         }
         self.shareCardsShowAmounts = preferences.bool(forKey: "shareCardsShowAmounts")
+        self.isQuoteFetchingPaused = preferences.bool(forKey: "autoQuoteRefreshPaused")
         if let storedAnalysisModel = preferences.string(forKey: "selectedAnalysisModel"),
            let model = AnalysisAIModel(storedValue: storedAnalysisModel) {
             self.selectedAnalysisModel = model
@@ -506,7 +537,7 @@ final class PortfolioViewModel {
             self.trackedSecuritiesMarket = .us
         }
         self.quotes = Dictionary(uniqueKeysWithValues: snapshot.holdings.map {
-            ($0.code, Quote(symbol: $0.code, name: $0.name, price: $0.price, change: $0.priceChange, changePct: $0.priceChangePct, changeBasis: .previousClose, sector: $0.sector, source: "本地初始数据", sourceTime: Date()))
+            ($0.code, Quote(symbol: $0.code, name: $0.name, price: $0.price, change: $0.priceChange, changePct: $0.priceChangePct, changeBasis: .previousClose, sector: $0.sector, source: Self.initialPriceSource, sourceTime: Date()))
         })
         if quoteDataSourceMode == .automatic, USMarketHours.session(at: initialQuoteDate) == .overnight {
             for (symbol, sale) in lastSuccessfulOvernightQuotes {
@@ -565,6 +596,19 @@ final class PortfolioViewModel {
             self.globalIndexQuotes = cachedGlobalSnapshot.quotes
             self.lastGlobalIndexRefreshTime = cachedGlobalSnapshot.date
         }
+        if let data = preferences.data(forKey: Self.weatherOnlyGlobalIndexCacheKey),
+           let cached = try? JSONDecoder().decode([GlobalIndexQuote].self, from: data) {
+            let cacheDate = preferences.object(forKey: Self.weatherOnlyGlobalIndexCacheDateKey) as? Date
+            self.weatherOnlyGlobalIndexFetchedAt = cacheDate
+            let cacheAge = cacheDate.map { Date().timeIntervalSince($0) }
+            let cacheIsFresh = cacheAge.map { $0 >= 0 && $0 <= 5 * 60 } ?? false
+            self.weatherOnlyGlobalIndexQuotes = cached.filter { $0.quoteCode != "ftXIN9" }.map { quote in
+                guard !cacheIsFresh else { return quote }
+                var stale = quote
+                stale.marketState = "stale"
+                return stale
+            }
+        }
         if customerName == "user" {
             self.shouldAskCustomerName = true
         }
@@ -596,12 +640,338 @@ final class PortfolioViewModel {
     var totalPnl: Double { totalAssets - totalCost }
     var totalPnlPct: Double { totalCost == 0 ? 0 : totalPnl / totalCost * 100 }
 
-    func realizedPerformance() -> PortfolioRealizedPerformance {
-        var result = PortfolioRealizedPerformance()
+    var overviewValuation: PortfolioOverviewValuation {
+        let now = quoteRefreshNow()
+        var result = PortfolioOverviewValuation(hasLedger: !cashBalances.isEmpty || !holdings.isEmpty)
+
+        for (source, balance) in cashBalances {
+            if let amount = accountDisplayValue(balance, from: source, at: now) { result.cash += amount }
+            else { result.missingExchangeRate = true }
+        }
+        for holding in holdings {
+            guard let quote = accountSpotQuote(for: holding.code, at: now) else {
+                result.missingQuoteCount += 1
+                continue
+            }
+            guard let value = accountDisplayValue(holding.shares * quote.price, from: holding.currency, at: now),
+                  let cost = accountDisplayValue(holding.costBasis, from: holding.currency, at: now) else {
+                result.missingExchangeRate = true
+                continue
+            }
+            result.marketValue += value
+            result.costBasis += cost
+            result.marketValuesBySymbol[holding.code] = value
+            result.includesManualPrice = result.includesManualPrice || quote.sessionPhase == .manual
+            result.includesHistoricalPrice = result.includesHistoricalPrice || quote.availability == .stale
+        }
+        return result
+    }
+
+    func holdingShareValuation(for holding: Holding, intraday: Bool, at date: Date) -> PortfolioHoldingShareValuation {
+        let quote = accountSpotQuote(for: holding.code, at: date)
+        let referencePrice: Double?
+        if intraday {
+            if let quote, quote.availability != .stale,
+               quote.changeBasis == .previousClose || quote.changeBasis == .regularClose {
+                let price = quote.price - quote.change
+                referencePrice = price.isFinite && price > 0 ? price : nil
+            } else {
+                referencePrice = nil
+            }
+        } else {
+            referencePrice = holding.cost.isFinite && holding.cost > 0 ? holding.cost : nil
+        }
+        // Share cards label prices and P&L in the security's native currency.
+        // The collage summary performs its own verified conversion to display currency.
+        let market = quote.map { holding.shares * $0.price }
+        let basis = referencePrice.map { holding.shares * $0 }
+        let pnl = market.flatMap { value in basis.map { value - $0 } }
+        return PortfolioHoldingShareValuation(quote: quote, referencePrice: referencePrice, marketValue: market,
+                                              costBasis: basis, pnl: pnl?.isFinite == true ? pnl : nil)
+    }
+
+    func overviewValuationStatus(_ valuation: PortfolioOverviewValuation) -> String {
+        if !valuation.hasLedger { return "暂无账本" }
+        if valuation.missingQuoteCount > 0 { return "\(valuation.missingQuoteCount) 只持仓暂无现货报价" }
+        if valuation.missingExchangeRate { return "汇率待更新" }
+        if valuation.includesHistoricalPrice { return "含历史估值 · 报价陈旧" }
+        if valuation.includesManualPrice { return "含手动估值" }
+        return quoteValuationLabel ?? "现货估值 · 报价可能延迟"
+    }
+
+    var weightedTrendProjection: PortfolioWeightedHistory.Projection? {
+        let now = quoteRefreshNow()
+        guard let displayRate = confirmedUSDRate(for: currency, at: now) else { return nil }
+        var cashUSD = 0.0
+        for (source, amount) in cashBalances where amount != 0 {
+            guard let rate = confirmedUSDRate(for: source, at: now) else { return nil }
+            cashUSD += amount / rate
+        }
+        guard cashUSD.isFinite else { return nil }
+
+        var positions: [PortfolioWeightedHistory.Position] = []
+        var costUSD = cashUSD
+        for holding in holdings where holding.shares > 0 {
+            guard let rate = confirmedUSDRate(for: holding.currency, at: now) else { return nil }
+            let vendor = MarketCandleHistoryService.validUSVendor(quotes[holding.code]?.vendorSymbol, symbol: holding.code)
+            let dollarShares = holding.shares / rate
+            guard dollarShares.isFinite, dollarShares > 0 else { return nil }
+            positions.append(.init(symbol: holding.code, market: holding.market, vendor: vendor, dollarShares: dollarShares))
+            costUSD += holding.costBasis / rate
+        }
+        let cost = costUSD * displayRate
+        return .init(input: .init(positions: positions, cash: cashUSD), displayRate: displayRate,
+                     costBasis: !positions.isEmpty && cost.isFinite ? cost : nil)
+    }
+
+    func confirmedUSDRate(for currency: Currency, at time: Date) -> Double? {
+        if currency == .usd { return 1 }
+        guard let pair = confirmedExchangeRatePair(at: time) else { return nil }
+        return currency == .cny ? pair.usdCny : pair.usdHkd
+    }
+
+    private func confirmedExchangeRatePair(at time: Date) -> (usdCny: Double, usdHkd: Double)? {
+        if let cny = validExchangeRateQuote("USDCNY", at: time),
+           let hkd = validExchangeRateQuote("USDHKD", at: time) {
+            return (cny.price, hkd.price)
+        }
+        guard preferences.object(forKey: "currentUsdCnyRate") != nil,
+              preferences.object(forKey: "currentUsdHkdRate") != nil,
+              let sourceTime = preferences.object(forKey: Self.currentFXPairSourceTimeKey) as? Date,
+              sourceTime > .distantPast,
+              sourceTime <= time.addingTimeInterval(120) else { return nil }
+        let cny = preferences.double(forKey: "currentUsdCnyRate")
+        let hkd = preferences.double(forKey: "currentUsdHkdRate")
+        guard cny.isFinite, cny > 0, hkd.isFinite, hkd > 0 else { return nil }
+        return (cny, hkd)
+    }
+
+    private func confirmedExchangeRatePairSourceTime(at time: Date) -> Date? {
+        if let cny = validExchangeRateQuote("USDCNY", at: time),
+           let hkd = validExchangeRateQuote("USDHKD", at: time) {
+            return min(cny.sourceTime, hkd.sourceTime)
+        }
+        return preferences.object(forKey: Self.currentFXPairSourceTimeKey) as? Date
+    }
+
+    private func hasFreshExchangeRates(for currencies: Set<Currency>, at time: Date) -> Bool {
+        guard currencies.contains(where: { $0 != .usd }) else { return true }
+        guard confirmedExchangeRatePair(at: time) != nil,
+              let sourceTime = confirmedExchangeRatePairSourceTime(at: time) else { return false }
+        let age = time.timeIntervalSince(sourceTime)
+        return age.isFinite && age >= 0 && age <= 7 * 24 * 60 * 60
+    }
+
+    func accountDisplayValue(_ value: Double, from source: Currency, at time: Date) -> Double? {
+        if value == 0 || source == currency { return value.isFinite ? value : nil }
+        guard let from = confirmedUSDRate(for: source, at: time), let to = confirmedUSDRate(for: currency, at: time) else { return nil }
+        let converted = value / from * to
+        return converted.isFinite ? converted : nil
+    }
+
+    private func validExchangeRateQuote(_ symbol: String, at time: Date) -> Quote? {
+        guard let quote = quotes[symbol], quote.availability != .stale, quote.price.isFinite, quote.price > 0,
+              quote.sourceTime <= time.addingTimeInterval(300) else { return nil }
+        return quote
+    }
+
+    func portfolioAssetSnapshot(at capturedAt: Date = Date()) throws -> Data {
+        let positions = holdings.filter { $0.shares > 0 }
+        let holdings = positions.map { holding -> PortfolioAssetSnapshot.Position in
+            let market: String
+            switch holding.market {
+            case .us: market = "US"
+            case .chinaA: market = "CN"
+            case .hongKong: market = "HK"
+            }
+            let code = holding.code
+            let validCode = code.range(of: #"^(?:HK[0-9]{5}|[0-9]{6}|[A-Z][A-Z0-9.-]{0,19})$"#, options: .regularExpression) != nil
+            return PortfolioAssetSnapshot.Position(
+                market: market, symbol: code, currency: holding.currency.rawValue, quantity: holding.shares,
+                tencentQuoteCode: validCode ? TencentQuoteService.tencentCode(for: code) : nil
+            )
+        }
+        return try PortfolioAssetSnapshot.encode(
+            positions: holdings, cash: Dictionary(uniqueKeysWithValues: cashBalances.map { ($0.key.rawValue, $0.value) }),
+            reference: portfolioAssetReference(positions: positions, at: capturedAt),
+            capturedAt: capturedAt, extendedQuotes: quoteDataSourceMode == .automatic
+        )
+    }
+
+    private func portfolioAssetReference(positions: [Holding], at time: Date) -> PortfolioAssetSnapshot.Reference? {
+        guard !transactions.isEmpty else { return nil }
+        var amounts: [Currency: Decimal] = [:]
+        for (currency, amount) in cashBalances where amount != 0 {
+            guard let value = PortfolioAssetSnapshot.decimal(amount) else { return nil }
+            amounts[currency] = value
+        }
+        var oldestQuoteAt: Date?
+        for holding in positions {
+            guard let quote = accountSpotQuote(for: holding.code, at: time), quote.availability != .stale,
+                  quote.sessionPhase != .manual, let price = PortfolioAssetSnapshot.decimal(quote.price),
+                  let shares = PortfolioAssetSnapshot.decimal(holding.shares) else { return nil }
+            amounts[holding.currency, default: 0] += shares * price
+            let quoteTime = quote.pricedThrough ?? quote.sourceTime
+            oldestQuoteAt = min(oldestQuoteAt ?? quoteTime, quoteTime)
+        }
+        var amountCNY = amounts[.cny] ?? 0
+        var fxAt: Date?
+        let amountUSD = amounts[.usd, default: 0]
+        let amountHKD = amounts[.hkd, default: 0]
+        if amountUSD != 0 || amountHKD != 0 {
+            guard let cnyQuote = validExchangeRateQuote("USDCNY", at: time),
+                  let usdCny = PortfolioAssetSnapshot.decimal(cnyQuote.price) else { return nil }
+            fxAt = cnyQuote.sourceTime
+            amountCNY += amountUSD * usdCny
+            if amountHKD != 0 {
+                guard let hkdQuote = validExchangeRateQuote("USDHKD", at: time),
+                      let usdHkd = PortfolioAssetSnapshot.decimal(hkdQuote.price) else { return nil }
+                fxAt = min(cnyQuote.sourceTime, hkdQuote.sourceTime)
+                amountCNY += amountHKD / usdHkd * usdCny
+            }
+        }
+        guard !amountCNY.isNaN else { return nil }
+        return PortfolioAssetSnapshot.Reference(amountCNY: amountCNY, oldestQuoteAt: oldestQuoteAt, fxAt: fxAt)
+    }
+
+    func realizedGroupsByProfit() -> [PortfolioRealizedSaleGroup] {
+        let groups = PortfolioRealizedSaleGroup.group(realizedSaleDetails)
+        let sameCurrency = Set(groups.map(\.id.currency)).count <= 1
+        let sortAt = quoteRefreshNow()
+        return groups.enumerated().sorted { left, right in
+            if realizedPnlComesBefore(
+                left.element.pnl, currency: left.element.id.currency,
+                right.element.pnl, currency: right.element.id.currency,
+                sameCurrency: sameCurrency, at: sortAt
+            ) { return true }
+            if realizedPnlComesBefore(
+                right.element.pnl, currency: right.element.id.currency,
+                left.element.pnl, currency: left.element.id.currency,
+                sameCurrency: sameCurrency, at: sortAt
+            ) { return false }
+            return left.offset < right.offset
+        }.map(\.element)
+    }
+
+    func realizedSalesByProfit(_ sales: [PortfolioRealizedSale]) -> [PortfolioRealizedSale] {
+        let sameCurrency = Set(sales.map(\.currency)).count <= 1
+        let sortAt = quoteRefreshNow()
+        return sales.enumerated().sorted { left, right in
+            if realizedPnlComesBefore(
+                left.element.pnl, currency: left.element.currency,
+                right.element.pnl, currency: right.element.currency,
+                sameCurrency: sameCurrency, at: sortAt
+            ) { return true }
+            if realizedPnlComesBefore(
+                right.element.pnl, currency: right.element.currency,
+                left.element.pnl, currency: left.element.currency,
+                sameCurrency: sameCurrency, at: sortAt
+            ) { return false }
+            return left.offset < right.offset
+        }.map(\.element)
+    }
+
+    private func realizedPnlComesBefore(
+        _ lhs: Double?, currency lhsCurrency: Currency,
+        _ rhs: Double?, currency rhsCurrency: Currency,
+        sameCurrency: Bool, at time: Date
+    ) -> Bool {
+        if sameCurrency {
+            switch (lhs, rhs) {
+            case let (left?, right?): return left > right
+            case (_?, nil): return true
+            default: return false
+            }
+        }
+
+        func signOrder(_ value: Double?) -> Int {
+            guard let value else { return -2 }
+            if value > 0 { return 1 }
+            if value < 0 { return -1 }
+            return 0
+        }
+        let lhsSign = signOrder(lhs)
+        let rhsSign = signOrder(rhs)
+        if lhsSign != rhsSign { return lhsSign > rhsSign }
+
+        let lhsConverted = lhs.flatMap { realizedPnlDisplayValue($0, from: lhsCurrency, at: time) }
+        let rhsConverted = rhs.flatMap { realizedPnlDisplayValue($0, from: rhsCurrency, at: time) }
+        switch (lhsConverted, rhsConverted) {
+        case let (left?, right?):
+            if left != right { return left > right }
+        case (_?, nil): return true
+        case (nil, _?): return false
+        default: break
+        }
+        if lhsCurrency.rawValue != rhsCurrency.rawValue {
+            return lhsCurrency.rawValue < rhsCurrency.rawValue
+        }
+        switch (lhs, rhs) {
+        case let (left?, right?): return left > right
+        case (_?, nil): return true
+        default: return false
+        }
+    }
+
+    private func realizedPnlDisplayValue(_ value: Double, from sourceCurrency: Currency, at time: Date) -> Double? {
+        guard value.isFinite else { return nil }
+        if sourceCurrency == currency { return value }
+        guard let sourceRate = confirmedUSDRate(for: sourceCurrency, at: time),
+              let displayRate = confirmedUSDRate(for: currency, at: time) else { return nil }
+        let converted = value / sourceRate * displayRate
+        return converted.isFinite ? converted : nil
+    }
+
+    func realizedPerformance(bySymbol: Bool = false) -> PortfolioRealizedPerformance {
+        let source: [Currency: PortfolioRealizedPerformance]
+        if bySymbol {
+            var grouped: [Currency: PortfolioRealizedPerformance] = [:]
+            for group in PortfolioRealizedSaleGroup.group(realizedSaleDetails) {
+                grouped[group.id.currency, default: PortfolioRealizedPerformance()].recordPreciseResult(group.precisePnl)
+            }
+            source = grouped
+        } else {
+            source = realizedSalesByCurrency
+        }
+        var result = PortfolioRealizedPerformance(amountCurrency: currency)
+        let now = quoteRefreshNow()
         for currency in Currency.allCases {
-            guard let sales = realizedSalesByCurrency[currency] else { continue }
-            result.gainAmount += valueInBaseCurrency(sales.gainAmount, currency: currency)
-            result.lossAmount += valueInBaseCurrency(sales.lossAmount, currency: currency)
+            guard let sales = source[currency] else { continue }
+            let multiplier: Decimal
+            if currency == self.currency {
+                multiplier = Decimal(1)
+            } else {
+                guard let sourceRate = confirmedUSDRate(for: currency, at: now),
+                      let displayRate = confirmedUSDRate(for: self.currency, at: now),
+                      let preciseSourceRate = PortfolioDecimal.fromDouble(sourceRate),
+                      let preciseDisplayRate = PortfolioDecimal.fromDouble(displayRate),
+                      preciseSourceRate > .zero, preciseDisplayRate > .zero else {
+                    result.unavailableCount += sales.saleCount
+                    continue
+                }
+                multiplier = preciseDisplayRate / preciseSourceRate
+            }
+            guard PortfolioDecimal.isFinite(multiplier), multiplier > .zero else {
+                result.unavailableCount += sales.saleCount
+                continue
+            }
+            var convertedGain = sales.preciseGainAmount * multiplier
+            var convertedLoss = sales.preciseLossAmount * multiplier
+            if currency != self.currency {
+                // NSDecimal division can leave a few meaningless tail digits
+                // below an exact decimal boundary. Keep 28 fractional places,
+                // matching Decimal's maximum useful scale for currency math.
+                var stableGain = Decimal.zero
+                var stableLoss = Decimal.zero
+                NSDecimalRound(&stableGain, &convertedGain, 28, .plain)
+                NSDecimalRound(&stableLoss, &convertedLoss, 28, .plain)
+                convertedGain = stableGain
+                convertedLoss = stableLoss
+            }
+            result.preciseGainAmount += convertedGain
+            result.preciseLossAmount += convertedLoss
+            result.gainAmount = PortfolioDecimal.double(result.preciseGainAmount)
+            result.lossAmount = PortfolioDecimal.double(result.preciseLossAmount)
             result.profitableCount += sales.profitableCount
             result.losingCount += sales.losingCount
             result.flatCount += sales.flatCount
@@ -699,7 +1069,7 @@ final class PortfolioViewModel {
             symbol: symbol, name: stock?.name ?? tokenDisplayName(for: symbol), price: mark.price,
             change: change, changePct: changePct,
             changeBasis: baseline == nil ? .unknown : .regularClose, sector: stock?.sector,
-            source: "Polymarket PERP 标记价", sourceTime: mark.sourceTime, sessionPhase: .weekendPerp,
+            source: mark.provider.quoteSource, sourceTime: mark.sourceTime, sessionPhase: .weekendPerp,
             regularSessionPrice: baseline, regularSessionChange: regular?.regularSessionChange,
             regularSessionChangePct: regular?.regularSessionChangePct, vendorSymbol: mark.vendorSymbol, instrumentKind: .stock,
             pricedThrough: min(mark.sourceTime, now)
@@ -710,6 +1080,68 @@ final class PortfolioViewModel {
         let stock = quote(for: symbol)
         if stock?.source == Self.manualPriceSource { return stock }
         return weekendPerpQuote(for: symbol) ?? weekendReferenceQuote(for: symbol) ?? stock
+    }
+
+    func watchlistQuote(for symbol: String, regularSessionOnly: Bool) -> Quote? {
+        Self.quoteForWatchlistMode(
+            displayQuote(for: symbol), regularQuote: quote(for: symbol),
+            symbol: symbol, regularSessionOnly: regularSessionOnly
+        )
+    }
+
+    static func effectiveWatchlistRegularSessionOnly(
+        _ requested: Bool, selectedQuote: Quote?, market: TradingMarket
+    ) -> Bool {
+        requested && market == .us && selectedQuote?.sessionPhase != .manual
+    }
+
+    static func quoteForWatchlistMode(
+        _ selected: Quote?, regularQuote: Quote? = nil,
+        symbol: String, regularSessionOnly: Bool
+    ) -> Quote? {
+        guard regularSessionOnly, TradingMarket.inferred(from: symbol) == .us, let selected else { return selected }
+        guard selected.source != Self.manualPriceSource else { return selected }
+        if let regularQuote,
+           [.regular, .regularClose].contains(regularQuote.sessionPhase),
+           regularQuote.price.isFinite, regularQuote.price > 0 {
+            return regularQuote
+        }
+        let regularPrice = selected.regularSessionPrice.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            ?? ([QuoteSessionPhase.regular, .regularClose].contains(selected.sessionPhase) && selected.price.isFinite && selected.price > 0 ? selected.price : nil)
+        guard let regularPrice else { return nil }
+
+        let regularChange = selected.regularSessionChange.flatMap { $0.isFinite ? $0 : nil }
+        let regularChangePct = selected.regularSessionChangePct.flatMap { $0.isFinite ? $0 : nil }
+        let alreadyRegular = selected.sessionPhase == .regular || selected.sessionPhase == .regularClose
+        let changeBasis: QuoteChangeBasis = regularChange != nil && regularChangePct != nil
+            ? .previousClose
+            : (alreadyRegular ? selected.changeBasis : .unknown)
+        let change = regularChange ?? (alreadyRegular && selected.change.isFinite ? selected.change : 0)
+        let changePct = regularChangePct ?? (alreadyRegular && selected.changePct.isFinite ? selected.changePct : 0)
+        let phase: QuoteSessionPhase = [.premarket, .regularClose, .postmarket, .postmarketClose, .overnight, .overnightClose, .weekendPerp].contains(selected.sessionPhase)
+            ? .regularClose : .regular
+
+        return Quote(
+            symbol: selected.symbol, name: selected.name, price: regularPrice,
+            change: change, changePct: changePct, changeBasis: changeBasis,
+            sector: selected.sector, source: selected.source, sourceTime: selected.sourceTime,
+            sessionPhase: phase, regularSessionPrice: regularPrice,
+            regularSessionChange: regularChange ?? (alreadyRegular ? selected.change : nil),
+            regularSessionChangePct: regularChangePct ?? (alreadyRegular ? selected.changePct : nil),
+            vendorSymbol: selected.vendorSymbol, instrumentKind: selected.instrumentKind,
+            indicativeNAV: selected.indicativeNAV, premiumDiscountPct: selected.premiumDiscountPct,
+            fundNAV: selected.fundNAV, availability: selected.availability, pricedThrough: selected.pricedThrough
+        )
+    }
+
+    private func accountSpotQuote(for symbol: String, at time: Date) -> Quote? {
+        let stock = quotes[symbol]
+        let quote = stock?.source == Self.manualPriceSource
+            ? stock
+            : weekendReferenceQuote(for: symbol, at: time) ?? stock
+        guard let quote, quote.source != Self.initialPriceSource, quote.sessionPhase != .weekendPerp,
+              quote.price.isFinite, quote.price > 0, quote.sourceTime <= time.addingTimeInterval(300) else { return nil }
+        return quote
     }
 
     private var performanceQuotes: [Quote] {
@@ -792,13 +1224,89 @@ final class PortfolioViewModel {
     }
 
     var displayedTrackedSecurities: [TrackedSecurity] {
-        trackedSecurities.sorted(by: Self.trackedSecurityComesFirst)
+        let initial = trackedSecurities.sorted(by: Self.trackedSecurityComesFirst)
+        guard !trackedSecurityOrder.isEmpty else { return initial }
+        var remaining = Dictionary(initial.map { ($0.symbol, $0) }, uniquingKeysWith: { first, _ in first })
+        let ordered = trackedSecurityOrder.compactMap { remaining.removeValue(forKey: $0) }
+        return initial.filter { remaining[$0.symbol] != nil } + ordered
     }
 
     func displayedTrackedSecurities(for market: TradingMarket) -> [TrackedSecurity] {
-        trackedSecurities
-            .filter { $0.market == market }
-            .sorted(by: Self.trackedSecurityComesFirst)
+        displayedTrackedSecurities.filter { $0.market == market }
+    }
+
+    func moveTrackedSecurity(_ symbol: String, to target: String, visible: [String]) -> Bool {
+        let previous = displayedTrackedSecurities.map(\.symbol)
+        let updated = WatchlistOrdering.move(symbol, to: target, visible: visible, in: previous)
+        guard updated != previous else { return false }
+        trackedSecurityOrder = updated
+        preferences.set(updated, forKey: Self.trackedSecurityOrderKey)
+        return true
+    }
+
+    func watchlistBasis(for item: TrackedSecurity) -> WatchlistAddedBasis? {
+        if let holding = holdings.first(where: { $0.code == item.symbol && $0.shares > 0 }),
+           let openedAt = positionOpenDates[item.symbol] {
+            return WatchlistAddedBasis(price: holding.cost, date: openedAt, isDailyLow: false)
+        }
+        return item.addedBasis
+    }
+
+    func watchlistElapsedDays(since date: Date?) -> Int? {
+        guard let date else { return nil }
+        let days = quoteRefreshNow().timeIntervalSince(date) / 86_400
+        guard days >= 0, days < Double(Int.max) else { return nil }
+        return Int(days)
+    }
+
+    func holdingElapsedDays(for symbol: String) -> Int? {
+        watchlistElapsedDays(since: positionOpenDates[symbol])
+    }
+
+    func refreshWatchlistAddedBases() async {
+        guard !isQuoteFetchingPaused else { return }
+        let now = quoteRefreshNow()
+        let held = Set(holdings.filter { $0.shares > 0 }.map(\.code))
+        let entries = trackedSecurities.filter { entry in
+            guard !held.contains(entry.symbol), entry.addedAt <= now,
+                  watchlistBasisAttempts[entry.symbol].map({ now.timeIntervalSince($0) >= 300 }) ?? true else { return false }
+            guard let basis = entry.addedBasis, basis.isDailyLow else { return true }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = MarketTradingStatus.timeZone(for: entry.market)
+            return calendar.isDate(entry.addedAt, inSameDayAs: now)
+                || !calendar.isDate(basis.date, inSameDayAs: entry.addedAt)
+        }
+        guard !entries.isEmpty else { return }
+        var pending = ArraySlice(entries.map { ($0, quotes[$0.symbol]?.vendorSymbol) })
+        var changed = false
+        defer { if changed { persistTrackedSecurities() } }
+        let load: @Sendable (TrackedSecurity, String?) async -> (String, Date, WatchlistAddedBasis?) = { entry, vendor in
+            let basis = await MarketHeatmapService.watchlistDailyLow(
+                symbol: entry.symbol, vendor: vendor, market: entry.market, addedAt: entry.addedAt, now: now
+            )
+            return (entry.symbol, entry.addedAt, basis)
+        }
+
+        await withTaskGroup(of: (String, Date, WatchlistAddedBasis?).self) { group in
+            for _ in 0..<3 {
+                guard let (entry, vendor) = pending.popFirst() else { break }
+                watchlistBasisAttempts[entry.symbol] = now
+                group.addTask { await load(entry, vendor) }
+            }
+            for await (symbol, addedAt, basis) in group {
+                guard !Task.isCancelled, !isQuoteFetchingPaused else { group.cancelAll(); break }
+                if let basis, positionOpenDates[symbol] == nil,
+                   let index = trackedSecurities.firstIndex(where: { $0.symbol == symbol && $0.addedAt == addedAt }),
+                   trackedSecurities[index].addedBasis != basis {
+                    trackedSecurities[index].addedBasis = basis
+                    changed = true
+                }
+                if let (entry, vendor) = pending.popFirst() {
+                    watchlistBasisAttempts[entry.symbol] = now
+                    group.addTask { await load(entry, vendor) }
+                }
+            }
+        }
     }
 
     private static func trackedSecurityComesFirst(_ lhs: TrackedSecurity, _ rhs: TrackedSecurity) -> Bool {
@@ -1153,7 +1661,7 @@ final class PortfolioViewModel {
     }
 
     @discardableResult
-    func addTransaction(kind: PortfolioTransactionKind, symbol: String, name: String, shares: Double, price: Double, amount: Double, note: String = "", currency: Currency? = nil, date: Date = Date()) -> Bool {
+    func addTransaction(kind: PortfolioTransactionKind, symbol: String, name: String, shares: Double, price: Double, amount: Double, note: String = "", currency: Currency? = nil, date: Date = Date(), preciseValues: PortfolioTransaction.CSVDecimals? = nil) -> Bool {
         transactionErrorMessage = nil
         let normalizedSymbol = TradingMarket.normalizedSymbol(symbol)
         let normalizedName = USSecurityIdentity.meaningfulMetadata(name)
@@ -1161,15 +1669,29 @@ final class PortfolioViewModel {
         let market = TradingMarket.inferred(from: normalizedSymbol)
         let transactionCurrency = kind == .deposit || kind == .withdrawal ? (currency ?? self.currency) : market.currency
 
-        let transactionAmount: Double
+        func preciseValue(_ source: String?, fallback: Double) -> Decimal? {
+            guard let source else { return PortfolioDecimal.fromDouble(fallback) }
+            let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? PortfolioDecimal.fromDouble(fallback) : PortfolioDecimal.parse(trimmed)
+        }
+        let preciseShares = preciseValue(preciseValues?.shares, fallback: shares)
+        let precisePrice = preciseValue(preciseValues?.price, fallback: price)
+        let preciseInputAmount = preciseValue(preciseValues?.amount, fallback: amount)
+        let preciseAmount: Decimal?
         switch kind {
         case .deposit, .withdrawal:
-            transactionAmount = amount
+            preciseAmount = preciseInputAmount
         case .buy, .sell:
-            transactionAmount = shares * price
+            if let preciseShares, let precisePrice {
+                preciseAmount = preciseShares * precisePrice
+            } else {
+                preciseAmount = nil
+            }
         }
+        let transactionAmount = preciseAmount.map(PortfolioDecimal.double) ?? .nan
 
-        guard transactionAmount.isFinite, transactionAmount > 0 else {
+        guard transactionAmount.isFinite, transactionAmount > 0,
+              let preciseAmount, PortfolioDecimal.isFinite(preciseAmount), preciseAmount > .zero else {
             transactionErrorMessage = "请输入有效且大于 0 的交易金额。"
             return false
         }
@@ -1177,30 +1699,47 @@ final class PortfolioViewModel {
             guard !normalizedSymbol.isEmpty,
                   !USSecurityIdentity.hasConflictingQualifier(symbol),
                   shares.isFinite, shares > 0,
-                  price.isFinite, price > 0 else {
+                  price.isFinite, price > 0,
+                  let preciseShares, preciseShares > .zero, PortfolioDecimal.isFinite(preciseShares),
+                  let precisePrice, precisePrice > .zero, PortfolioDecimal.isFinite(precisePrice),
+                  PortfolioDecimal.matchesDouble(preciseShares, shares),
+                  PortfolioDecimal.matchesDouble(precisePrice, price) else {
                 transactionErrorMessage = "请检查证券代码、股数和成交价。"
                 return false
             }
         }
-        if kind == .withdrawal {
-            guard transactionAmount <= cashBalance(for: transactionCurrency) + 0.000001 else {
-                transactionErrorMessage = "出金金额超过当前 \(transactionCurrency.rawValue) 可用现金。"
-                return false
-            }
-        }
-        if kind == .buy {
-            guard transactionAmount <= cashBalance(for: transactionCurrency) + 0.000001 else {
-                transactionErrorMessage = "买入金额超过当前 \(transactionCurrency.rawValue) 可用现金。"
-                return false
-            }
-        }
         if kind == .sell {
-            let currentShares = holdings.first(where: { $0.code == normalizedSymbol })?.shares ?? 0
-            guard shares <= currentShares + 0.000001 else {
+            let currentShares = transactions.reduce(Decimal.zero) { total, transaction in
+                guard !transaction.isVoided, transaction.symbol == normalizedSymbol else { return total }
+                switch transaction.kind {
+                case .buy: return total + transaction.preciseShares
+                case .sell: return total - transaction.preciseShares
+                case .deposit, .withdrawal: return total
+                }
+            }
+            guard let preciseShares, PortfolioDecimal.isFinite(currentShares),
+                  currentShares > .zero, preciseShares <= currentShares else {
                 transactionErrorMessage = "卖出股数超过当前可用持仓。"
                 return false
             }
         }
+
+        guard let preciseShares, let precisePrice else {
+            transactionErrorMessage = "交易金额精度超出可保存范围。"
+            return false
+        }
+        func preserved(_ source: String?, fallback: Decimal) -> String {
+            guard let source, PortfolioDecimal.parse(source) != nil else {
+                return PortfolioDecimal.plainString(fallback)
+            }
+            return source
+        }
+        let storedPreciseValues = PortfolioTransaction.CSVDecimals(
+            shares: preserved(preciseValues?.shares, fallback: preciseShares),
+            price: preserved(preciseValues?.price, fallback: precisePrice),
+            amount: kind == .buy || kind == .sell ? PortfolioDecimal.plainString(preciseAmount)
+                : preserved(preciseValues?.amount, fallback: preciseAmount)
+        )
 
         let transaction = PortfolioTransaction(
             sequence: nextTransactionSequence,
@@ -1213,7 +1752,8 @@ final class PortfolioViewModel {
             amount: transactionAmount,
             note: note,
             market: market,
-            currency: transactionCurrency
+            currency: transactionCurrency,
+            csvDecimals: storedPreciseValues
         )
         var candidateTransactions = transactions
         candidateTransactions.insert(transaction, at: 0)
@@ -1351,7 +1891,7 @@ final class PortfolioViewModel {
 
     func toggleQuoteFetching() {
         isQuoteFetchingPaused.toggle()
-        let summary = isQuoteFetchingPaused ? "已暂停所有联网行情抓取" : "已恢复联网行情抓取"
+        let summary = isQuoteFetchingPaused ? "已暂停自动刷新行情" : "已恢复自动刷新行情"
         logs.insert(DataLog(time: Date(), source: "行情开关", summary: summary), at: 0)
         trimLogs()
     }
@@ -1368,6 +1908,14 @@ final class PortfolioViewModel {
             return
         }
         Task { await fetchLatestQuotes() }
+    }
+
+    func applyColdStartNetworkRegion(_ region: MarketNetworkRegion) -> Bool {
+        marketNetworkRegion = region
+        guard region.prefersRegularQuotes else { return false }
+        let changed = quoteDataSourceMode != .tencentOnly
+        setQuoteDataSourceMode(.tencentOnly)
+        return changed
     }
 
     func setTradingUniverseMode(_ mode: TradingUniverseMode) {
@@ -1391,17 +1939,21 @@ final class PortfolioViewModel {
         trimLogs()
     }
 
-    func fetchLatestQuotes() async {
-        async let weekendRefresh: Void = refreshWeekendPerpQuotes()
-        await fetchLatestSpotQuotes()
+    func fetchLatestQuotes(manual: Bool = false) async {
+        guard manual || !isQuoteFetchingPaused else { return }
+        let generation = quoteRefreshGeneration
+        async let weekendRefresh: Void = refreshWeekendPerpQuotes(generation: generation, manual: manual)
+        await fetchLatestSpotQuotes(generation: generation, manual: manual)
         await weekendRefresh
     }
 
-    private func fetchLatestSpotQuotes() async {
-        guard !isFetching else { return }
-        guard !isQuoteFetchingPaused else { return }
+    private func canApplyQuoteRefresh(generation: Int, manual: Bool) -> Bool {
+        generation == quoteRefreshGeneration && (manual || !isQuoteFetchingPaused) && !Task.isCancelled
+    }
+
+    private func fetchLatestSpotQuotes(generation: Int, manual: Bool) async {
+        guard !isFetching, canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         isFetching = true
-        let generation = quoteRefreshGeneration
         let sourceMode = quoteDataSourceMode
         defer {
             isFetching = false
@@ -1415,12 +1967,12 @@ final class PortfolioViewModel {
 
         do {
             if shouldUseTencentQuotes(for: marketSession, mode: sourceMode) {
-                try await fetchRegularSessionQuotes(generation: generation)
+                try await fetchRegularSessionQuotes(generation: generation, manual: manual)
             } else {
-                try await fetchExtendedSessionQuotes(marketSession, generation: generation)
+                try await fetchExtendedSessionQuotes(marketSession, generation: generation, manual: manual)
             }
         } catch {
-            guard generation == quoteRefreshGeneration, !isQuoteFetchingPaused, !Task.isCancelled else { return }
+            guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
             let hadNightQuotes = quotes.values.contains { $0.sessionPhase == .overnight || $0.sessionPhase == .overnightClose }
             if hadNightQuotes || (!shouldUseTencentQuotes(for: marketSession, mode: sourceMode) && marketSession == .overnight) {
                 retainMissingOvernightQuotes(keeping: [])
@@ -1444,27 +1996,18 @@ final class PortfolioViewModel {
         return interval
     }
 
-    private func refreshWeekendPerpQuotes() async {
-        guard let interval = updateWeekendPerpWindow(at: quoteRefreshNow()),
-              !isQuoteFetchingPaused, !isWeekendPerpFetching else { return }
+    private func refreshWeekendPerpQuotes(generation: Int, manual: Bool) async {
+        guard canApplyQuoteRefresh(generation: generation, manual: manual), !isWeekendPerpFetching,
+              let interval = updateWeekendPerpWindow(at: quoteRefreshNow()) else { return }
         let symbols = Set(holdings.filter { $0.market == .us && $0.shares > 0 }.map(\.code))
             .union(soldSymbolsInSelectedWindows(at: quoteRefreshNow()).filter { TradingMarket.inferred(from: $0) == .us })
         guard !symbols.isEmpty else { return }
         isWeekendPerpFetching = true
         defer { isWeekendPerpFetching = false }
-        let generation = quoteRefreshGeneration
         let missingCloses = symbols.subtracting(weekendTencentCloses.keys).sorted()
-        async let tencentQuotes = missingCloses.isEmpty ? [] : (try? fetchTencentQuotes(symbols: missingCloses)) ?? []
-        let marks: [String: PolymarketPerpMark]?
-        if let fetcher = quoteRefreshPerpFetcher {
-            marks = try? await fetcher(symbols.sorted())
-        } else {
-            marks = try? await weekendPerpQuoteService.fetch(symbols: symbols.sorted())
-        }
-        let fetchedCloses = await tencentQuotes
-        let completedAt = quoteRefreshNow()
-        guard !Task.isCancelled, !isQuoteFetchingPaused, generation == quoteRefreshGeneration,
-              updateWeekendPerpWindow(at: completedAt) == interval else { return }
+        let fetchedCloses = missingCloses.isEmpty ? [] : (try? await fetchTencentQuotes(symbols: missingCloses)) ?? []
+        guard canApplyQuoteRefresh(generation: generation, manual: manual),
+              updateWeekendPerpWindow(at: quoteRefreshNow()) == interval else { return }
         let close = USMarketCalendar.latestRegularClose(at: interval.start)
         for quote in fetchedCloses where symbols.contains(quote.symbol)
             && quote.source == "腾讯行情" && quote.price.isFinite && quote.price > 0
@@ -1472,6 +2015,22 @@ final class PortfolioViewModel {
             && USMarketCalendar.calendar.isDate(quote.sourceTime, equalTo: close, toGranularity: .minute) {
             weekendTencentCloses[quote.symbol] = quote
         }
+        if !missingCloses.isEmpty {
+            let spotTimes = symbols.compactMap { weekendReferenceQuote(for: $0)?.sourceTime }
+            await MarketFeedActivity.shared.record(.weekendSpot, spotTimes.isEmpty ? .empty : .data, sourceTime: spotTimes.max())
+        }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
+        let marks: [String: WeekendPerpMark]?
+        if let fetcher = quoteRefreshPerpFetcher {
+            marks = try? await fetcher(symbols.sorted())
+        } else {
+            var baselines: [String: Double] = [:]
+            for symbol in symbols { baselines[symbol] = weekendRegularSnapshot(for: symbol)?.price }
+            marks = await weekendPerpQuoteService.fetch(baselines: baselines, window: interval)
+        }
+        let completedAt = quoteRefreshNow()
+        guard canApplyQuoteRefresh(generation: generation, manual: manual),
+              updateWeekendPerpWindow(at: completedAt) == interval else { return }
         guard let marks else { return }
         let current = marks.filter { entry in
             let mark = entry.value
@@ -1480,6 +2039,12 @@ final class PortfolioViewModel {
         }
         if current != weekendPerpMarks { weekendPerpMarks = current }
 
+    }
+
+    var weekendPerpAdoption: [WeekendPerpProvider: Int] {
+        let now = quoteRefreshNow()
+        let active = weekendPerpMarks.values.filter { $0.isFresh(at: now) }
+        return Dictionary(grouping: active, by: \.provider).mapValues(\.count)
     }
 
     private func shouldUseTencentQuotes(for marketSession: USMarketHours.Session) -> Bool {
@@ -1528,6 +2093,43 @@ final class PortfolioViewModel {
         displayCurrencyAmount(value, symbol: currency.symbol)
     }
 
+    func displayPreciseNativeAmount(_ value: Decimal, currency: Currency, signed: Bool = false) -> String {
+        displayCurrencyAmount(value, symbol: currency.symbol, signed: signed)
+    }
+
+    func displayPreciseUnitPrice(_ value: Decimal, currency: Currency, signed: Bool = false) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = .current
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 6
+        formatter.roundingMode = .halfUp
+        let magnitude = value < 0 ? -value : value
+        // Decimal division used for FX conversions can land an exact half-cent
+        // infinitesimally below the tie (for example 0.036 / 7.2). Normalize
+        // that sub-picocent arithmetic residue before applying HALF_UP display
+        // rounding; this is far below the precision of any supported currency.
+        let roundingGuard = Decimal(string: "0.0000000000000000000000000001") ?? .zero
+        var adjustedMagnitude = magnitude + roundingGuard
+        var roundedMagnitude = Decimal.zero
+        NSDecimalRound(&roundedMagnitude, &adjustedMagnitude, 2, .plain)
+        let absolute = formatter.string(from: NSDecimalNumber(decimal: roundedMagnitude)) ?? PortfolioDecimal.plainString(roundedMagnitude)
+        let sign = value < 0 ? "-" : (signed && value > 0 ? "+" : "")
+        return "\(sign)\(currency.symbol)\(absolute)"
+    }
+
+    func displayPrecisePercent(_ value: Decimal) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = .current
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        formatter.roundingMode = .halfUp
+        return "\(formatter.string(from: NSDecimalNumber(decimal: value * 100)) ?? PortfolioDecimal.plainString(value * 100))%"
+    }
+
     func displayHoldingAmount(_ value: Double, for holding: Holding) -> String {
         guard holding.market == .chinaA else { return displayNativeAmount(value, currency: holding.currency) }
         let absolute = abs(value).formatted(.number.grouping(.automatic).precision(.fractionLength(2...3)))
@@ -1555,9 +2157,9 @@ final class PortfolioViewModel {
         return freshQuotes
     }
 
-    private func fetchRegularSessionQuotes(generation: Int) async throws {
+    private func fetchRegularSessionQuotes(generation: Int, manual: Bool) async throws {
         let freshQuotes = try await fetchRegularMarketQuotes(symbols: quoteSymbols(includeETFConstituents: true))
-        guard generation == quoteRefreshGeneration, !isQuoteFetchingPaused, !Task.isCancelled else { return }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         retainMissingOvernightQuotes(keeping: Set(freshQuotes.map(\.symbol)))
         guard !freshQuotes.isEmpty else {
             logs.insert(DataLog(time: Date(), source: "同步最新行情数据", summary: "未返回有效行情数据"), at: 0)
@@ -1571,7 +2173,7 @@ final class PortfolioViewModel {
         } catch {
             exchangeRateError = error
         }
-        guard generation == quoteRefreshGeneration, !isQuoteFetchingPaused, !Task.isCancelled else { return }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         applyExchangeRates(rateQuotes)
         quoteValuationLabel = nil
         apply(quotes: freshQuotes, recordTrend: false)
@@ -1587,7 +2189,7 @@ final class PortfolioViewModel {
         trimLogs()
     }
 
-    private func fetchExtendedSessionQuotes(_ marketSession: USMarketHours.Session, generation: Int) async throws {
+    private func fetchExtendedSessionQuotes(_ marketSession: USMarketHours.Session, generation: Int, manual: Bool) async throws {
         let tradingViewSession = marketSession.tradingViewSession
         let symbols = quoteSymbols(includeETFConstituents: true)
         let usSymbols = symbols.filter { TradingMarket.inferred(from: $0) == .us }
@@ -1601,7 +2203,7 @@ final class PortfolioViewModel {
             return try await self.fetchTencentQuotes(symbols: chinaSymbols)
         }
         let (usResult, chinaResult) = await (usFetch, chinaFetch)
-        guard generation == quoteRefreshGeneration, !isQuoteFetchingPaused, !Task.isCancelled else { return }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         let usQuotes = (try? usResult.get()) ?? []
         let chinaQuotes = (try? chinaResult.get()) ?? []
         let freshQuotes = usQuotes + chinaQuotes
@@ -1619,7 +2221,7 @@ final class PortfolioViewModel {
         var exchangeRateError: Error?
         var rateQuotes: [Quote] = []
         do { rateQuotes = try await fetchUSDCNYRates() } catch { exchangeRateError = error }
-        guard generation == quoteRefreshGeneration, !isQuoteFetchingPaused, !Task.isCancelled else { return }
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return }
         applyExchangeRates(rateQuotes)
         quoteValuationLabel = nil
         apply(quotes: freshQuotes, recordTrend: false)
@@ -1725,31 +2327,52 @@ final class PortfolioViewModel {
         if let fetcher = quoteRefreshExchangeRateFetcher {
             rateQuotes = try await fetcher(symbols)
         } else {
-            rateQuotes = try await quoteService.fetchExchangeRates(symbols: symbols)
+            rateQuotes = try await MarketFeedActivity.quotes(.fx) {
+                try await quoteService.fetchExchangeRates(symbols: symbols)
+            }
         }
-        guard !rateQuotes.isEmpty else {
+        let bySymbol = Self.validExchangeRateQuotes(rateQuotes, at: quoteRefreshNow())
+        guard let cny = bySymbol["USDCNY"], let hkd = bySymbol["USDHKD"],
+              min(cny.sourceTime, hkd.sourceTime) >=
+                (preferences.object(forKey: Self.currentFXPairSourceTimeKey) as? Date ?? .distantPast) else {
             throw URLError(.cannotParseResponse)
         }
         return rateQuotes
     }
 
-    private func applyExchangeRates(_ rateQuotes: [Quote]) {
+    private static func validExchangeRateQuotes(_ rateQuotes: [Quote], at time: Date) -> [String: Quote] {
+        var result: [String: Quote] = [:]
         for quote in rateQuotes {
-            guard quote.price.isFinite, quote.price > 0 else { continue }
-            switch quote.symbol {
-            case "USDCNY":
-                currentUsdCnyRate = quote.price
-                preferences.set(quote.price, forKey: "currentUsdCnyRate")
-            case "USDHKD":
-                currentUsdHkdRate = quote.price
-                preferences.set(quote.price, forKey: "currentUsdHkdRate")
-            case "HKDCNY":
-                currentHkdCnyRate = quote.price
-                preferences.set(quote.price, forKey: "currentHkdCnyRate")
-            default:
-                break
+            guard ["USDCNY", "USDHKD", "HKDCNY"].contains(quote.symbol),
+                  quote.price.isFinite, quote.price > 0,
+                  quote.sourceTime > .distantPast,
+                  quote.sourceTime <= time.addingTimeInterval(120) else { continue }
+            if result[quote.symbol].map({ $0.sourceTime > quote.sourceTime }) != true {
+                result[quote.symbol] = quote
             }
-            quotes[quote.symbol] = quote
+        }
+        return result
+    }
+
+    func applyExchangeRates(_ rateQuotes: [Quote]) {
+        let valid = Self.validExchangeRateQuotes(rateQuotes, at: quoteRefreshNow())
+        guard let cny = valid["USDCNY"], let hkd = valid["USDHKD"] else { return }
+        let pairSourceTime = min(cny.sourceTime, hkd.sourceTime)
+        let previousPairSourceTime = preferences.object(forKey: Self.currentFXPairSourceTimeKey) as? Date ?? .distantPast
+        guard pairSourceTime >= previousPairSourceTime else { return }
+
+        currentUsdCnyRate = cny.price
+        currentUsdHkdRate = hkd.price
+        preferences.set(cny.price, forKey: "currentUsdCnyRate")
+        preferences.set(hkd.price, forKey: "currentUsdHkdRate")
+        preferences.set(pairSourceTime, forKey: Self.currentFXPairSourceTimeKey)
+        quotes[cny.symbol] = cny
+        quotes[hkd.symbol] = hkd
+
+        if let hkdCny = valid["HKDCNY"] {
+            currentHkdCnyRate = hkdCny.price
+            preferences.set(hkdCny.price, forKey: "currentHkdCnyRate")
+            quotes[hkdCny.symbol] = hkdCny
         }
     }
 
@@ -2256,6 +2879,14 @@ final class PortfolioViewModel {
         }
         guard !positions.isEmpty else {
             clearInactiveAssetTrendStart(ifMatching: inactiveFrom)
+            return
+        }
+        let requiredCurrencies = Set(positions.map(\.currency))
+            .union(cashBalances.filter { $0.value != 0 }.keys)
+        guard hasFreshExchangeRates(for: requiredCurrencies, at: resumedAt) else {
+            let message = "汇率缺失或超过 7 天，已保留后台起点等待汇率刷新"
+            assetTrendBackfillStatusMessage = message
+            insertAssetTrendBackfillLog(message)
             return
         }
         guard positions.allSatisfy({ $0.market == .chinaA || $0.market == .us }) else {
@@ -3023,6 +3654,27 @@ final class PortfolioViewModel {
         }
     }
 
+    func refreshHoldingForum(onBatch: @Sendable ([FinanceFeedItem]) async -> Void) async -> Int {
+        await MarketFeedActivity.track(.forum, hasData: { $0 > 0 }) {
+            await eastmoneyLiveContextService.fetchForum(for: eastmoneyHoldingReferences(), onBatch: onBatch)
+        }
+    }
+
+    var financeFeedFlashItems: [FinanceFeedItem] {
+        newsCorpusItems.lazy.filter {
+            guard let scheme = $0.url.scheme?.lowercased(), ["https", "http"].contains(scheme), $0.url.host != nil else { return false }
+            return !Self.isBlockedGeopoliticalNews($0)
+        }.map(FinanceFeedItem.init(flash:))
+    }
+
+    func refreshTencentHoldingNews() async -> [FinanceFeedItem] {
+        let references = eastmoneyHoldingReferences()
+        guard !references.isEmpty else { return [] }
+        return await MarketFeedActivity.track(.tencentNews, hasData: { !$0.isEmpty }, sourceTime: { $0.map(\.publishedAt).max() }) {
+            await newsService.fetchTencentHoldingNews(references)
+        }
+    }
+
     private func eastmoneyPortfolioSearchReferences() -> [EastmoneySecurityReference] {
         var references = eastmoneyHoldingReferences()
         for exposure in activeETFExposures {
@@ -3255,6 +3907,26 @@ final class PortfolioViewModel {
         allMarketIndexDisplayItems.filter { selectedMarketIndexCodes.contains($0.id) }
     }
 
+    var marketWeatherSelectionItems: [MarketIndexDisplayItem] {
+        let known = MarketIndexSelectionOption.weatherSelectable.map(marketIndexDisplayItem)
+        let knownCodes = Set(known.map(\.id))
+        let dynamic = weatherOnlyGlobalIndexQuotes.compactMap { quote -> MarketIndexDisplayItem? in
+            guard quote.quoteCode != "ftXIN9", !knownCodes.contains(quote.quoteCode) else { return nil }
+            return MarketIndexDisplayItem(
+                id: quote.quoteCode, name: quote.name, symbol: quote.quoteCode,
+                region: quote.region, country: quote.country, price: quote.price,
+                changePct: quote.changePct, source: quote.source, stateTitle: quote.stateTitle,
+                isWeatherEligible: MarketIndexWeatherEligibility.includes(globalMarketState: quote.marketState, isIndexFutures: false),
+                isIndexFutures: false
+            )
+        }
+        return (known + dynamic).sorted {
+            if $0.region != $1.region { return $0.region < $1.region }
+            if $0.name != $1.name { return $0.name < $1.name }
+            return $0.id < $1.id
+        }
+    }
+
     func setMarketIndexSelection(_ quoteCode: String, isSelected: Bool) {
         guard MarketIndexSelectionOption.all.contains(where: { $0.id == quoteCode }) else { return }
         if isSelected {
@@ -3275,9 +3947,25 @@ final class PortfolioViewModel {
         preferences.set(Array(selectedMarketIndexCodes).sorted(), forKey: Self.selectedMarketIndexCodesKey)
     }
 
+    func setMarketWeatherIndexSelection(_ quoteCode: String, isSelected: Bool) {
+        guard quoteCode != "ftXIN9",
+              marketWeatherSelectionItems.contains(where: { $0.id == quoteCode }) else { return }
+        if isSelected {
+            selectedMarketWeatherIndexCodes.insert(quoteCode)
+        } else {
+            selectedMarketWeatherIndexCodes.remove(quoteCode)
+        }
+        preferences.set(Array(selectedMarketWeatherIndexCodes).sorted(), forKey: Self.selectedMarketWeatherIndexCodesKey)
+    }
+
+    func resetMarketWeatherIndexSelection() {
+        selectedMarketWeatherIndexCodes = MarketIndexSelectionOption.defaultSelection
+        preferences.set(Array(selectedMarketWeatherIndexCodes).sorted(), forKey: Self.selectedMarketWeatherIndexCodesKey)
+    }
+
     @discardableResult
-    func refreshGlobalIndexQuotes(force: Bool = false) async -> Bool {
-        guard !isQuoteFetchingPaused else { return false }
+    func refreshGlobalIndexQuotes(force: Bool = false, manual: Bool = false) async -> Bool {
+        guard manual || !isQuoteFetchingPaused else { return false }
         guard !isGlobalIndexFetching else { return false }
         if !force,
            !globalIndexQuotes.isEmpty,
@@ -3288,12 +3976,35 @@ final class PortfolioViewModel {
 
         isGlobalIndexFetching = true
         defer { isGlobalIndexFetching = false }
-        let latest = await quoteService.fetchGlobalIndices()
-        guard !latest.isEmpty else { return false }
+        let generation = quoteRefreshGeneration
+        async let latestTask = MarketFeedActivity.track(.indices, hasData: { !$0.isEmpty }) {
+            await quoteService.fetchGlobalIndices()
+        }
+        async let weatherOnlyTask = quoteService.fetchWeatherOnlyDynamicIndices()
+        let (latest, weatherOnly) = await (latestTask, weatherOnlyTask)
+        guard canApplyQuoteRefresh(generation: generation, manual: manual) else { return false }
         let refreshedAt = Date()
-        updateGlobalIndexSnapshot(latest, refreshedAt: refreshedAt)
-        Self.saveCachedGlobalIndexSnapshot(globalIndexQuotes, date: refreshedAt)
-        return true
+        if !latest.isEmpty {
+            updateGlobalIndexSnapshot(latest, refreshedAt: refreshedAt)
+            Self.saveCachedGlobalIndexSnapshot(globalIndexQuotes, date: refreshedAt)
+        }
+        if let weatherOnly {
+            weatherOnlyGlobalIndexFetchedAt = refreshedAt
+            let refreshedCodes = Set(weatherOnly.map(\.quoteCode))
+            let selectedMissing = weatherOnlyGlobalIndexQuotes.filter {
+                selectedMarketWeatherIndexCodes.contains($0.quoteCode) && !refreshedCodes.contains($0.quoteCode)
+            }.map { quote -> GlobalIndexQuote in
+                var stale = quote
+                stale.marketState = "stale"
+                return stale
+            }
+            weatherOnlyGlobalIndexQuotes = GlobalIndexQuote.ordered(weatherOnly + selectedMissing)
+            if let data = try? JSONEncoder().encode(weatherOnlyGlobalIndexQuotes) {
+                preferences.set(data, forKey: Self.weatherOnlyGlobalIndexCacheKey)
+                preferences.set(refreshedAt, forKey: Self.weatherOnlyGlobalIndexCacheDateKey)
+            }
+        }
+        return !latest.isEmpty || weatherOnly != nil
     }
 
     private func marketIndexDisplayItem(_ option: MarketIndexSelectionOption) -> MarketIndexDisplayItem {
@@ -3450,7 +4161,7 @@ final class PortfolioViewModel {
 
     private func fetchTencentQuotes(symbols: [String]) async throws -> [Quote] {
         if let fetcher = quoteRefreshTencentFetcher { return try await fetcher(symbols) }
-        return try await quoteService.fetch(symbols: symbols)
+        return try await MarketFeedActivity.quotes(.regular) { try await quoteService.fetch(symbols: symbols) }
     }
 
     private func fetchExtendedQuotes(
@@ -3721,6 +4432,9 @@ final class PortfolioViewModel {
         if let index = trackedSecurities.firstIndex(where: { $0.symbol == symbol }) {
             trackedSecurities[index].name = name
             trackedSecurities[index].instrumentKind = quote.instrumentKind
+            if trackedSecurities[index].addedBasis == nil, quote.availability == .live {
+                trackedSecurities[index].addedBasis = WatchlistAddedBasis(price: quote.price, date: quote.sourceTime, isDailyLow: false)
+            }
             persistTrackedSecurities()
             return trackedSecurities[index]
         }
@@ -3729,11 +4443,23 @@ final class PortfolioViewModel {
             symbol: symbol,
             name: name,
             market: TradingMarket.inferred(from: symbol),
-            instrumentKind: quote.instrumentKind
+            instrumentKind: quote.instrumentKind,
+            addedBasis: quote.availability == .live ? WatchlistAddedBasis(price: quote.price, date: quote.sourceTime, isDailyLow: false) : nil
         )
         trackedSecurities.append(item)
         persistTrackedSecurities()
         return item
+    }
+
+    func addWatchlistSearchMatch(_ match: TencentWatchlistSearch.Match) {
+        guard !trackedSecurities.contains(where: { $0.symbol == match.symbol }) else { return }
+        if let quote = quotes[match.symbol], isLiveQuote(quote) {
+            addTrackedSecurity(from: quote)
+        } else {
+            trackedSecurities.append(TrackedSecurity(symbol: match.symbol, name: match.name, market: match.market, instrumentKind: match.kind))
+            persistTrackedSecurities()
+        }
+        tencentSymbolSearchMessage = "已加入自选 · \(match.symbol)"
     }
 
     func toggleTrackedSecurityFavorite(_ symbol: String) {
@@ -3755,6 +4481,9 @@ final class PortfolioViewModel {
             return false
         }
         trackedSecurities.removeAll { $0.symbol == normalized }
+        watchlistBasisAttempts.removeValue(forKey: normalized)
+        trackedSecurityOrder.removeAll { $0 == normalized }
+        preferences.set(trackedSecurityOrder, forKey: Self.trackedSecurityOrderKey)
         persistTrackedSecurities()
         if tencentSymbolSearchResult?.symbol == normalized {
             tencentSymbolSearchResult = nil
@@ -3913,11 +4642,22 @@ final class PortfolioViewModel {
     }
 
     func marketWeather() -> MarketWeather {
-        MarketWeatherScoring.market(
-            changes: selectedMarketIndexItems.compactMap { item in
+        let now = quoteRefreshNow()
+        let dynamicIsFresh = weatherOnlyGlobalIndexFetchedAt.map {
+            let age = now.timeIntervalSince($0)
+            return age >= 0 && age <= 120
+        } ?? false
+        let dynamicChanges = weatherOnlyGlobalIndexQuotes.compactMap { quote -> Double? in
+            guard dynamicIsFresh,
+                  selectedMarketWeatherIndexCodes.contains(quote.quoteCode),
+                  MarketIndexWeatherEligibility.includes(globalMarketState: quote.marketState, isIndexFutures: false) else { return nil }
+            return quote.changePct
+        }
+        return MarketWeatherScoring.market(
+            changes: allMarketIndexDisplayItems.filter { selectedMarketWeatherIndexCodes.contains($0.id) }.compactMap { item in
                 guard item.isWeatherEligible else { return nil }
                 return item.changePct
-            }
+            } + dynamicChanges
         )
     }
 
@@ -3934,6 +4674,18 @@ final class PortfolioViewModel {
         displayCurrencyAmount(valueFromBaseCurrency(value, to: currency), symbol: currency.symbol)
     }
 
+    func displayPreciseAmount(_ value: Decimal, signed: Bool = false, at time: Date? = nil) -> String? {
+        let rate: Decimal
+        if currency == .usd {
+            rate = 1
+        } else {
+            guard let confirmed = confirmedUSDRate(for: currency, at: time ?? quoteRefreshNow()),
+                  let preciseRate = PortfolioDecimal.fromDouble(confirmed), preciseRate > .zero else { return nil }
+            rate = preciseRate
+        }
+        return displayCurrencyAmount(value * rate, symbol: currency.symbol, signed: signed)
+    }
+
     func displayRawAmount(_ value: Double) -> String {
         displayCurrencyAmount(value, symbol: currency.symbol)
     }
@@ -3948,9 +4700,23 @@ final class PortfolioViewModel {
         return value < 0 ? "-\(symbol)\(absolute)" : "\(symbol)\(absolute)"
     }
 
+    private func displayCurrencyAmount(_ value: Decimal, symbol: String, signed: Bool = false) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = .current
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        formatter.roundingMode = .halfUp
+        let magnitude = value < 0 ? -value : value
+        let absolute = formatter.string(from: NSDecimalNumber(decimal: magnitude)) ?? PortfolioDecimal.plainString(magnitude)
+        let sign = value < 0 ? "-" : (signed && value > 0 ? "+" : "")
+        return "\(sign)\(symbol)\(absolute)"
+    }
+
     func displayPercent(_ value: Double) -> String {
-        let prefix = value >= 0 ? "+" : ""
-        return prefix + value.formatted(.number.precision(.fractionLength(2))) + "%"
+        let prefix = value < 0 ? "−" : (value > 0 ? "+" : "")
+        return prefix + abs(value).formatted(.number.precision(.fractionLength(2))) + "%"
     }
 
     func displayRatio(_ value: Double) -> String {
@@ -3962,6 +4728,10 @@ final class PortfolioViewModel {
         let directHoldingSymbols = Set(holdings.map(\.code))
         let directHoldingQuotes = freshQuotes.filter { directHoldingSymbols.contains($0.symbol) }
         guard Set(directHoldingQuotes.map(\.symbol)) == directHoldingSymbols else { return }
+
+        let requiredCurrencies = Set(holdings.map(\.currency))
+            .union(cashBalances.filter { $0.value != 0 }.keys)
+        guard hasFreshExchangeRates(for: requiredCurrencies, at: sampledAt) else { return }
 
         let sessionScope = assetTrendSessionScope
         guard sessionScope.contains(sampledAt) else { return }
@@ -3993,6 +4763,9 @@ final class PortfolioViewModel {
 
     func recordCurrentAssetTrendSnapshot(sampledAt: Date = Date()) {
         guard assetTrendSessionScope.contains(sampledAt) else { return }
+        let requiredCurrencies = Set(holdings.map(\.currency))
+            .union(cashBalances.filter { $0.value != 0 }.keys)
+        guard hasFreshExchangeRates(for: requiredCurrencies, at: sampledAt) else { return }
         guard hasCompleteLiveDirectHoldingQuotes(at: sampledAt) else { return }
 
         let point = AssetTrendSample(timestamp: sampledAt, totalAssets: totalAssets)
@@ -4126,7 +4899,7 @@ final class PortfolioViewModel {
     }
 
     nonisolated private static func candleGroupingDate(_ date: Date, interval: AssetTrendInterval, scope: AssetTrendSessionScope) -> Date {
-        guard scope.markets == Set([.us]), interval == .day || interval == .month,
+        guard scope.markets == Set([.us]), interval.usesCalendarWindow,
               let night = USMarketCalendar.overnightInterval(containing: date) else { return date }
         return night.end
     }
@@ -4258,9 +5031,11 @@ final class PortfolioViewModel {
         switch interval {
         case .day:
             return calendar.date(from: DateComponents(timeZone: calendar.timeZone, year: components.year, month: components.month, day: components.day)) ?? date
+        case .week:
+            return AssetTrendInterval.weekStart(for: date, calendar: calendar)
         case .month:
             return calendar.date(from: DateComponents(timeZone: calendar.timeZone, year: components.year, month: components.month, day: 1)) ?? date
-        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour:
+        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour, .fullDay, .fiveDays:
             return date
         }
     }
@@ -4273,9 +5048,11 @@ final class PortfolioViewModel {
         switch interval {
         case .day:
             return calendar.date(byAdding: .day, value: 1, to: start) ?? start
+        case .week:
+            return calendar.date(byAdding: .weekOfYear, value: 1, to: start) ?? start
         case .month:
             return calendar.date(byAdding: .month, value: 1, to: start) ?? start
-        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour:
+        case .fiveSeconds, .oneMinute, .fiveMinutes, .thirtyMinutes, .oneHour, .fullDay, .fiveDays:
             return start
         }
     }
@@ -4290,50 +5067,59 @@ final class PortfolioViewModel {
     }
 
     private static func ledgerValidationError(_ transactions: [PortfolioTransaction]) -> String? {
-        var cashByCurrency: [Currency: Double] = [:]
-        var sharesBySymbol: [String: Double] = [:]
+        var cashByCurrency: [Currency: Decimal] = [:]
+        var sharesBySymbol: [String: Decimal] = [:]
 
         for transaction in orderedActiveTransactions(transactions) {
-            guard transaction.amount.isFinite, transaction.amount > 0 else {
+            let preciseAmount = transaction.preciseAmount
+            guard transaction.amount.isFinite, transaction.amount > 0,
+                  PortfolioDecimal.isFinite(preciseAmount), preciseAmount > .zero else {
                 return "流水中包含无效金额，请先处理对应记录。"
             }
             switch transaction.kind {
             case .deposit:
-                let nextCash = cashByCurrency[transaction.currency, default: 0] + transaction.amount
-                guard nextCash.isFinite else { return "流水金额超出可计算范围。" }
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] + preciseAmount
+                guard PortfolioDecimal.isFinite(nextCash) else { return "流水金额超出可计算范围。" }
                 cashByCurrency[transaction.currency] = nextCash
             case .withdrawal:
-                let availableCash = cashByCurrency[transaction.currency, default: 0]
-                guard transaction.amount <= availableCash + 0.000001 else {
-                    return "该操作会让 \(transaction.currency.rawValue) 现金不足，请先处理相关后续流水。"
-                }
-                cashByCurrency[transaction.currency] = availableCash - transaction.amount
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] - preciseAmount
+                guard PortfolioDecimal.isFinite(nextCash) else { return "流水金额超出可计算范围。" }
+                cashByCurrency[transaction.currency] = nextCash
             case .buy:
                 guard !transaction.symbol.isEmpty,
                       transaction.shares.isFinite, transaction.shares > 0,
-                      transaction.price.isFinite, transaction.price > 0 else {
+                      transaction.price.isFinite, transaction.price > 0,
+                      PortfolioDecimal.isFinite(transaction.preciseShares), transaction.preciseShares > .zero,
+                      PortfolioDecimal.isFinite(transaction.precisePrice), transaction.precisePrice > .zero,
+                      PortfolioDecimal.matchesDouble(transaction.preciseShares, transaction.shares),
+                      PortfolioDecimal.matchesDouble(transaction.precisePrice, transaction.price),
+                      PortfolioDecimal.tradeAmountMatches(shares: transaction.preciseShares, price: transaction.precisePrice, amount: preciseAmount) else {
                     return "买入流水包含无效的代码、股数或成交价。"
                 }
-                let availableCash = cashByCurrency[transaction.currency, default: 0]
-                guard transaction.amount <= availableCash + 0.000001 else {
-                    return "该操作会让 \(transaction.currency.rawValue) 现金不足，请先处理相关后续流水。"
-                }
-                cashByCurrency[transaction.currency] = availableCash - transaction.amount
-                sharesBySymbol[transaction.symbol, default: 0] += transaction.shares
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] - preciseAmount
+                let nextShares = sharesBySymbol[transaction.symbol, default: .zero] + transaction.preciseShares
+                guard PortfolioDecimal.isFinite(nextCash), PortfolioDecimal.isFinite(nextShares) else { return "流水金额超出可计算范围。" }
+                cashByCurrency[transaction.currency] = nextCash
+                sharesBySymbol[transaction.symbol] = nextShares
             case .sell:
                 guard !transaction.symbol.isEmpty,
                       transaction.shares.isFinite, transaction.shares > 0,
-                      transaction.price.isFinite, transaction.price > 0 else {
+                      transaction.price.isFinite, transaction.price > 0,
+                      PortfolioDecimal.isFinite(transaction.preciseShares), transaction.preciseShares > .zero,
+                      PortfolioDecimal.isFinite(transaction.precisePrice), transaction.precisePrice > .zero,
+                      PortfolioDecimal.matchesDouble(transaction.preciseShares, transaction.shares),
+                      PortfolioDecimal.matchesDouble(transaction.precisePrice, transaction.price),
+                      PortfolioDecimal.tradeAmountMatches(shares: transaction.preciseShares, price: transaction.precisePrice, amount: preciseAmount) else {
                     return "卖出流水包含无效的代码、股数或成交价。"
                 }
-                let availableShares = sharesBySymbol[transaction.symbol, default: 0]
-                guard transaction.shares <= availableShares + 0.000001 else {
+                let availableShares = sharesBySymbol[transaction.symbol, default: .zero]
+                guard transaction.preciseShares <= availableShares else {
                     return "该操作会使 \(transaction.symbol) 的卖出超过持仓，请先处理相关后续卖出流水。"
                 }
-                sharesBySymbol[transaction.symbol] = max(0, availableShares - transaction.shares)
-                let proceeds = transaction.shares * transaction.price
-                guard proceeds.isFinite else { return "流水金额超出可计算范围。" }
-                cashByCurrency[transaction.currency, default: 0] += proceeds
+                sharesBySymbol[transaction.symbol] = availableShares - transaction.preciseShares
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] + preciseAmount
+                guard PortfolioDecimal.isFinite(nextCash) else { return "流水金额超出可计算范围。" }
+                cashByCurrency[transaction.currency] = nextCash
             }
         }
         return nil
@@ -4521,76 +5307,109 @@ final class PortfolioViewModel {
     private func rebuildPortfolioFromTransactions() {
         struct Position {
             var symbol: String
+            var openedAt: Date
             var name: String
-            var shares: Double
-            var costBasis: Double
+            var shares: Decimal
+            var costBasis: Decimal
             var sector: String
             var fallbackPrice: Double
             var market: TradingMarket
             var currency: Currency
         }
 
-        var cashByCurrency: [Currency: Double] = [:]
+        var cashByCurrency: [Currency: Decimal] = [:]
         var positions: [String: Position] = [:]
         var saleDetails: [PortfolioRealizedSale] = []
 
         for transaction in Self.orderedActiveTransactions(transactions) {
+            guard transaction.amount.isFinite, transaction.amount > 0,
+                  PortfolioDecimal.isFinite(transaction.preciseAmount), transaction.preciseAmount > .zero else {
+                if transaction.kind == .sell { saleDetails.append(PortfolioRealizedSale(transaction: transaction)) }
+                continue
+            }
+            if transaction.kind == .buy || transaction.kind == .sell {
+                guard PortfolioDecimal.tradeAmountMatches(
+                    shares: transaction.preciseShares, price: transaction.precisePrice, amount: transaction.preciseAmount
+                ), PortfolioDecimal.matchesDouble(transaction.preciseShares, transaction.shares),
+                   PortfolioDecimal.matchesDouble(transaction.precisePrice, transaction.price) else {
+                    if transaction.kind == .sell { saleDetails.append(PortfolioRealizedSale(transaction: transaction)) }
+                    continue
+                }
+            }
             switch transaction.kind {
             case .deposit:
-                cashByCurrency[transaction.currency, default: 0] += transaction.amount
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] + transaction.preciseAmount
+                if PortfolioDecimal.isFinite(nextCash) { cashByCurrency[transaction.currency] = nextCash }
             case .withdrawal:
-                cashByCurrency[transaction.currency, default: 0] -= transaction.amount
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] - transaction.preciseAmount
+                if PortfolioDecimal.isFinite(nextCash) { cashByCurrency[transaction.currency] = nextCash }
             case .buy:
-                cashByCurrency[transaction.currency, default: 0] -= transaction.amount
                 var position = positions[transaction.symbol] ?? Position(
                     symbol: transaction.symbol,
+                    openedAt: transaction.date,
                     name: transaction.name.isEmpty ? transaction.symbol : transaction.name,
-                    shares: 0,
-                    costBasis: 0,
+                    shares: .zero,
+                    costBasis: .zero,
                     sector: sector(for: transaction.symbol),
                     fallbackPrice: transaction.price,
                     market: transaction.market,
                     currency: transaction.currency
                 )
+                let nextShares = position.shares + transaction.preciseShares
+                let nextCost = position.costBasis + transaction.preciseAmount
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] - transaction.preciseAmount
+                guard PortfolioDecimal.isFinite(nextShares), PortfolioDecimal.isFinite(nextCost),
+                      PortfolioDecimal.isFinite(nextCash) else { continue }
                 position.name = transaction.name.isEmpty ? position.name : transaction.name
-                position.shares += transaction.shares
-                position.costBasis += transaction.amount
+                position.shares = nextShares
+                position.costBasis = nextCost
                 position.fallbackPrice = transaction.price
                 position.market = transaction.market
                 position.currency = transaction.currency
+                cashByCurrency[transaction.currency] = nextCash
                 positions[transaction.symbol] = position
             case .sell:
                 guard var position = positions[transaction.symbol],
-                      position.shares > 0,
+                      position.shares > .zero,
                       transaction.shares.isFinite,
-                      transaction.shares > 0,
-                      transaction.shares <= position.shares + 0.000001,
+                      transaction.preciseShares > .zero,
+                      transaction.preciseShares <= position.shares,
                       transaction.price.isFinite,
-                      transaction.price > 0 else {
+                      transaction.precisePrice > .zero,
+                      PortfolioDecimal.isFinite(transaction.preciseAmount),
+                      transaction.preciseAmount > .zero else {
                     saleDetails.append(PortfolioRealizedSale(transaction: transaction))
                     continue
                 }
-                let soldShares = min(transaction.shares, position.shares)
-                let realizedProceeds = soldShares * transaction.price
-                guard realizedProceeds.isFinite else {
-                    saleDetails.append(PortfolioRealizedSale(transaction: transaction, positionName: position.name))
+                let soldShares = transaction.preciseShares
+                let remainingShares = position.shares - soldShares
+                let closesPosition = remainingShares <= .zero
+                let averageCost = position.costBasis / position.shares
+                let releasedCost = closesPosition ? position.costBasis : position.costBasis * soldShares / position.shares
+                let realizedProceeds = transaction.preciseAmount
+                let nextCash = cashByCurrency[transaction.currency, default: .zero] + realizedProceeds
+                guard PortfolioDecimal.isFinite(averageCost), PortfolioDecimal.isFinite(releasedCost),
+                      PortfolioDecimal.isFinite(realizedProceeds - releasedCost),
+                      PortfolioDecimal.isFinite(nextCash) else {
+                    saleDetails.append(PortfolioRealizedSale(transaction: transaction))
                     continue
                 }
-                cashByCurrency[transaction.currency, default: 0] += realizedProceeds
-                let averageCost = position.costBasis / position.shares
-                let releasedCost = averageCost * soldShares
+                cashByCurrency[transaction.currency] = nextCash
                 saleDetails.append(PortfolioRealizedSale(
                     transaction: transaction,
                     positionName: position.name,
-                    soldShares: soldShares,
-                    averageBuyPrice: averageCost,
-                    releasedCost: releasedCost,
-                    proceeds: realizedProceeds
+                    soldShares: PortfolioDecimal.double(soldShares),
+                    averageBuyPrice: PortfolioDecimal.double(averageCost),
+                    releasedCost: PortfolioDecimal.double(releasedCost),
+                    proceeds: PortfolioDecimal.double(realizedProceeds),
+                    preciseAverageBuyPrice: averageCost,
+                    preciseReleasedCost: releasedCost,
+                    preciseProceeds: realizedProceeds
                 ))
-                position.shares -= soldShares
+                position.shares = remainingShares
                 position.costBasis -= releasedCost
                 position.fallbackPrice = transaction.price
-                if position.shares > 0.000001 {
+                if !closesPosition {
                     positions[transaction.symbol] = position
                 } else {
                     positions.removeValue(forKey: transaction.symbol)
@@ -4598,14 +5417,16 @@ final class PortfolioViewModel {
             }
         }
 
-        cashBalances = cashByCurrency
-        cashBalance = cashByCurrency[.usd] ?? 0
+        cashBalances = cashByCurrency.mapValues(PortfolioDecimal.double)
+        cashBalance = cashBalances[.usd] ?? 0
+        let openDates = positions.mapValues(\.openedAt)
+        if positionOpenDates != openDates { positionOpenDates = openDates }
         holdings = positions.values
             .sorted { $0.symbol < $1.symbol }
             .map { position in
                 let quote = quotes[position.symbol]
-                let shares = max(0, position.shares)
-                let averageCost = shares == 0 ? 0 : position.costBasis / shares
+                let shares = max(0, PortfolioDecimal.double(position.shares))
+                let averageCost = position.shares == .zero ? 0 : PortfolioDecimal.double(position.costBasis / position.shares)
                 return Holding(
                     code: position.symbol,
                     name: securityProfiles[position.symbol]?.name ?? quote?.name ?? position.name,
@@ -4967,7 +5788,10 @@ final class PortfolioViewModel {
                     instrumentKind: item.instrumentKind,
                     isFavorite: item.isFavorite,
                     isSystemRecommended: item.isSystemRecommended == true,
-                    addedAt: item.addedAt
+                    addedAt: item.addedAt,
+                    addedBasis: item.addedBasis.flatMap {
+                        WatchlistAddedBasis(price: $0.price, date: $0.date, isDailyLow: $0.isDailyLow)
+                    }
                 )
             )
         }

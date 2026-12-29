@@ -18,12 +18,54 @@ struct MarketTradingStatusTests {
         #expect(phase(.us, 2026, 11, 27, 17, 0, "America/New_York") == .closed)
     }
 
+    @Test("交易状态图标对应 Lite 五类 glyph，真实周末独立显示")
+    func sessionPresentationUsesLiteIconKindsAndWeekendTitle() {
+        var roofIsClosed = false
+        MarketSessionGlyph.regularExchangeRoofPath().forEach { element in
+            if case .closeSubpath = element { roofIsClosed = true }
+        }
+        #expect(roofIsClosed)
+
+        let now = date(2026, 6, 15, 10, 0, "America/New_York")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .overnight, at: now).icon == .overnight)
+        #expect(MarketSessionPresentation.current(market: .us, phase: .premarket, at: now).icon == .premarket)
+        #expect(MarketSessionPresentation.current(market: .us, phase: .postmarket, at: now).icon == .postmarket)
+        #expect(MarketSessionPresentation.current(market: .us, phase: .regular, at: now).icon == .regular)
+        #expect(MarketSessionPresentation.current(market: .us, phase: .closed, at: now).icon == .weekend)
+
+        let fridayBeforeWeekend = date(2026, 11, 27, 17, 0, "America/New_York")
+        let fridayWeekend = date(2026, 11, 27, 20, 0, "America/New_York")
+        let saturday = date(2026, 6, 13, 12, 0, "America/New_York")
+        let sundayBeforeOvernight = date(2026, 6, 14, 19, 59, "America/New_York")
+        let sundayOvernight = date(2026, 6, 14, 20, 0, "America/New_York")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .closed, at: fridayBeforeWeekend).title == "休市")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .closed, at: fridayWeekend).title == "周末")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .closed, at: saturday).title == "周末")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .closed, at: sundayBeforeOvernight).title == "周末")
+        #expect(MarketSessionPresentation.current(market: .us, phase: .overnight, at: sundayOvernight).title == "夜盘")
+    }
+
+    @Test("持仓分享卡片按美股报价时段附加 session 标识")
+    func holdingShareSessionPresentationFollowsQuotePhase() {
+        let weekday = date(2026, 6, 15, 10, 0, "America/New_York")
+        #expect(MarketSessionPresentation.forQuote(market: .us, phase: .overnight, isWeekendReference: false, at: weekday)?.title == "夜盘")
+        #expect(MarketSessionPresentation.forQuote(market: .us, phase: .premarket, isWeekendReference: false, at: weekday)?.icon == .premarket)
+        #expect(MarketSessionPresentation.forQuote(market: .us, phase: .postmarket, isWeekendReference: false, at: weekday)?.title == "盘后")
+        #expect(MarketSessionPresentation.forQuote(market: .hongKong, phase: .regular, isWeekendReference: false, at: weekday) == nil)
+
+        let saturday = date(2026, 6, 13, 12, 0, "America/New_York")
+        #expect(MarketSessionPresentation.forQuote(market: .us, phase: .weekendPerp, isWeekendReference: false, at: saturday)?.title == "周末")
+        #expect(MarketSessionPresentation.forQuote(market: .us, phase: .weekendReference, isWeekendReference: true, at: saturday)?.title == "盘后")
+    }
+
     @Test("周末永续从周五盘后收盘持续至周一交易日夜盘开盘，并跨越夏令时")
     func weekendPerpWindow() {
         let fridayClose = date(2026, 3, 6, 20, 0, "America/New_York")
+        let thursdayAfterhours = date(2026, 6, 11, 20, 0, "America/New_York")
         let overnightOpen = date(2026, 3, 8, 20, 0, "America/New_York")
         let weekend = DateInterval(start: fridayClose, end: overnightOpen)
         #expect(weekend.duration == 47 * 60 * 60)
+        #expect(USMarketCalendar.weekendPerpInterval(containing: thursdayAfterhours) == nil)
         #expect(USMarketCalendar.weekendPerpInterval(containing: fridayClose.addingTimeInterval(-1)) == nil)
         #expect(USMarketCalendar.weekendPerpInterval(containing: fridayClose) == weekend)
         #expect(USMarketCalendar.weekendPerpInterval(containing: overnightOpen.addingTimeInterval(-1)) == weekend)
@@ -107,6 +149,22 @@ struct MarketTradingStatusTests {
         #expect(phase(.hongKong, 2026, 2, 16, 12, 9, "Asia/Hong_Kong") == .regular)
         #expect(phase(.hongKong, 2026, 2, 16, 12, 10, "Asia/Hong_Kong") == .closed)
         #expect(phase(.hongKong, 2026, 7, 1, 10, 0, "Asia/Hong_Kong") == .closed)
+    }
+
+    @Test("中国与香港 2027 年交易日和港股半日市跟随最新日历")
+    func classifies2027ChinaAndHongKongSessions() {
+        #expect(phase(.chinaA, 2027, 2, 4, 10, 0, "Asia/Shanghai") == .regular)
+        #expect(phase(.chinaA, 2027, 2, 5, 10, 0, "Asia/Shanghai") == .closed)
+        #expect(phase(.chinaA, 2027, 2, 8, 10, 0, "Asia/Shanghai") == .closed)
+        #expect(phase(.chinaA, 2027, 2, 18, 10, 0, "Asia/Shanghai") == .regular)
+
+        #expect(phase(.hongKong, 2027, 2, 5, 12, 9, "Asia/Hong_Kong") == .regular)
+        #expect(phase(.hongKong, 2027, 2, 5, 12, 10, "Asia/Hong_Kong") == .closed)
+        #expect(phase(.hongKong, 2027, 2, 8, 10, 0, "Asia/Hong_Kong") == .closed)
+        #expect(phase(.hongKong, 2027, 2, 10, 10, 0, "Asia/Hong_Kong") == .regular)
+        #expect(MarketTradingStatus.regularCloseMinutes(
+            for: .hongKong, on: date(2027, 12, 24, 10, 0, "Asia/Hong_Kong")
+        ) == 12 * 60 + 10)
     }
 
     @Test("夜盘时给出盘前切换倒计时节点")

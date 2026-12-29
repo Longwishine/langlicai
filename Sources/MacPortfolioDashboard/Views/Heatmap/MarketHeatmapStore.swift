@@ -32,25 +32,78 @@ final class MarketHeatmapStore {
     private(set) var loadingHistory = false
     private var historyGeneration = UUID()
 
-    var allSymbols: [String] { catalog.stocks.keys.sorted() }
-
     func refreshRegular(symbols: [String]) async {
-        let now = Date()
-        let incoming = await quotes.regular(symbols: symbols).filter { $0.value.quote.sourceTime <= now.addingTimeInterval(10) }
-        guard !Task.isCancelled else { return }
-        regularUnavailable = incoming.isEmpty
-        if !incoming.isEmpty {
-            regular.merge(incoming) { old, new in new.quote.sourceTime >= old.quote.sourceTime ? new : old }
-            refreshedAt = Date()
+        let cutoff = Date().addingTimeInterval(10)
+        let service = quotes
+        let batches = stride(from: 0, to: symbols.count, by: 60).map {
+            Array(symbols[$0..<min($0 + 60, symbols.count)])
         }
+        var pending = ArraySlice(batches)
+        var received = false
+        var sourceTime: Date?
+        await withTaskGroup(of: [String: HeatmapQuote].self) { group in
+            for _ in 0..<3 {
+                guard let batch = pending.popFirst() else { break }
+                group.addTask { await service.regular(symbols: batch) }
+            }
+            for await batch in group {
+                guard !Task.isCancelled else {
+                    group.cancelAll()
+                    break
+                }
+                let valid = batch.filter { $0.value.quote.sourceTime <= cutoff }
+                if !valid.isEmpty {
+                    received = true
+                    sourceTime = max(sourceTime ?? .distantPast, valid.values.map(\.quote.sourceTime).max() ?? .distantPast)
+                    regular.merge(valid) { old, new in new.quote.sourceTime >= old.quote.sourceTime ? new : old }
+                    refreshedAt = Date()
+                    regularUnavailable = false
+                }
+                if let next = pending.popFirst() {
+                    group.addTask { await service.regular(symbols: next) }
+                }
+            }
+        }
+        guard !Task.isCancelled else { return }
+        regularUnavailable = !received
+        if !symbols.isEmpty {
+            await MarketFeedActivity.shared.record(.map, received ? .data : .empty, sourceTime: sourceTime)
+        }
+    }
+
+    func prioritizedSymbols(_ symbols: [String], overview: Bool, starred: Set<String>) -> [String] {
+        let ranked = symbols.sorted { (regular[$0]?.capitalization ?? -1) > (regular[$1]?.capitalization ?? -1) }
+        guard overview else { return ranked }
+
+        var groupCounts: [String: Int] = [:]
+        let representatives = ranked.filter { symbol in
+            guard let code = catalog.stocks[symbol]?.industryCode, groupCounts[code, default: 0] < 2 else { return false }
+            groupCounts[code, default: 0] += 1
+            return true
+        }
+        var seen = Set<String>()
+        return (ranked.filter(starred.contains) + representatives + ranked).filter { seen.insert($0).inserted }
     }
 
     func refreshSmart(for symbols: [String]) async {
         let us = symbols.filter { TradingMarket.inferred(from: $0) == .us }
-        let marks = await quotes.smart(symbols: us, regular: regular, now: Date())
+        let marks = await quotes.smart(symbols: us, regular: regular, now: Date()) { [weak self] updates in
+            await self?.mergeSmart(updates)
+        }
         guard !Task.isCancelled else { return }
         smart = marks
         smartUpdatedAt = Date()
+    }
+
+    private func mergeSmart(_ updates: [String: HeatmapMark]) {
+        guard !Task.isCancelled, !updates.isEmpty else { return }
+        let current = Date()
+        if let previous = smartUpdatedAt, USMarketHours.session(at: previous) != USMarketHours.session(at: current) ||
+            USMarketCalendar.weekendPerpInterval(containing: previous) != USMarketCalendar.weekendPerpInterval(containing: current) {
+            smart.removeAll()
+        }
+        smart.merge(updates) { _, mostRecent in mostRecent }
+        smartUpdatedAt = current
     }
 
     func refreshHistory(_ period: HeatmapPeriod, symbols: [String]) async {
@@ -63,8 +116,9 @@ final class MarketHeatmapStore {
         let current = regular
         let now = Date()
         var pending = ArraySlice(symbols)
+        var received = false
         await withTaskGroup(of: (String, HeatmapHistory?).self) { group in
-            for _ in 0..<8 {
+            for _ in 0..<5 {
                 guard let symbol = pending.popFirst() else { break }
                 group.addTask { (symbol, await service.performance(symbol: symbol, quote: current[symbol], period: period, now: now)) }
             }
@@ -73,11 +127,17 @@ final class MarketHeatmapStore {
                     group.cancelAll()
                     break
                 }
-                if let value { periods[period, default: [:]][symbol] = value }
+                if let value {
+                    received = true
+                    periods[period, default: [:]][symbol] = value
+                }
                 if let next = pending.popFirst() {
                     group.addTask { (next, await service.performance(symbol: next, quote: current[next], period: period, now: now)) }
                 }
             }
+        }
+        if !symbols.isEmpty, !Task.isCancelled, historyGeneration == generation {
+            await MarketFeedActivity.shared.record(period == .fiveMinutes ? .mapMinutes : .mapDaily, received ? .data : .empty)
         }
     }
 
@@ -107,7 +167,9 @@ final class MarketHeatmapStore {
         if !refresh, case .ready(let report)? = news[symbol], Date().timeIntervalSince(report.checked) < 15 { return }
         news[symbol] = .loading
         do {
-            let report = try await finviz.fetch(symbol)
+            let report = try await MarketFeedActivity.track(
+                .finviz, hasData: { $0 != nil }, sourceTime: { $0?.checked }
+            ) { try await finviz.fetch(symbol) }
             if let report { news[symbol] = .ready(report) }
             else { news[symbol] = .empty }
         } catch {

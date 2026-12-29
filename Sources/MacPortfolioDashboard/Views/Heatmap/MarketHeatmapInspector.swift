@@ -105,7 +105,12 @@ struct MarketHeatmapInspector: View {
                 HeatmapOrderBook(quote: quote)
             }
             Divider()
-            HeatmapIntradayChart(symbol: symbol).id(symbol)
+            let cost = portfolio?.holdings.first { $0.code == symbol && $0.shares > 0 }?.cost
+            MarketSecurityHistoryChart(
+                subject: .stock(symbol, vendor: portfolio?.displayQuote(for: symbol)?.vendorSymbol),
+                color: .cyan, paused: portfolio?.isQuoteFetchingPaused == true, cost: cost,
+                colorScheme: scheme, referenceQuote: portfolio?.quote(for: symbol)
+            ).id(symbol)
             if let portfolio, let quote = store.regular[symbol]?.quote {
                 let watched = portfolio.trackedSecurities.first { $0.symbol == symbol }
                 Button {
@@ -339,40 +344,6 @@ struct HeatmapFinvizContent: View {
                     }
                 }
             }
-        }
-    }
-}
-
-private struct HeatmapIntradayChart: View {
-    let symbol: String
-    @State private var points: [TencentMinutePricePoint] = []
-    @State private var finished = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Label("常规分时", systemImage: "chart.xyaxis.line")
-                .font(.callout.weight(.semibold))
-            if points.isEmpty {
-                Text(finished ? "暂无分时数据" : "正在查询分时…").font(.caption).foregroundStyle(.secondary)
-            } else {
-                Chart(points, id: \.timestamp) { point in
-                    LineMark(x: .value("时间", point.timestamp), y: .value("价格", point.price))
-                        .foregroundStyle(.cyan)
-                }
-                .chartYScale(domain: .automatic(includesZero: false))
-                .frame(height: 100)
-                Text("腾讯行情").font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-        .task(id: symbol) {
-            points = []
-            finished = false
-            let data = try? await TencentMinuteHistoryService().fetch(symbol: symbol)
-            guard !Task.isCancelled else { return }
-            if let day = data?.last?.timestamp {
-                points = data?.filter { USMarketCalendar.calendar.isDate($0.timestamp, inSameDayAs: day) } ?? []
-            }
-            finished = true
         }
     }
 }

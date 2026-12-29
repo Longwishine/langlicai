@@ -37,31 +37,110 @@ struct ExtendedEquityQuoteService {
         let indicesResult = await indexQuotes
         try Task.checkCancellation()
         guard USMarketHours.session(at: started) == USMarketHours.session(at: Date()) else { return [] }
-        let selected = await history.select(rows, symbols: stocks, at: Date())
+        let withOvernightFallback = preferredSession == .overnight
+            ? await fillOvernightGaps(rows, symbols: stocks, regular: regular) : rows
+        let selected = await history.select(withOvernightFallback, symbols: stocks, at: Date())
         let combined = selected + indicesResult
         guard !combined.isEmpty || requested.isEmpty else { throw URLError(.cannotParseResponse) }
         return combined.sorted { $0.symbol < $1.symbol }
     }
 
     private func snapshot(_ symbol: String, regular: Quote?, started: Date) async -> Quote? {
-        await Self.route(symbol: symbol, regular: regular, started: started, now: Date.init) { url, timeout in
+        let sessionAtStart = USMarketHours.session(at: started)
+        func request(_ url: URL, _ timeout: TimeInterval) async -> Data? {
             let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
             guard let (data, response) = try? await session.data(for: request),
                   (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 2_097_152 else { return nil }
             return data
         }
+        var cachedBaidu: Quote?
+        if sessionAtStart == .overnight {
+            let first = regular?.instrumentKind == .etf ? "etf" : "stock"
+            for source in ["merge", "blueocean"] {
+                for kind in [first, first == "etf" ? "stock" : "etf"] {
+                    guard !Task.isCancelled, USMarketHours.session() == .overnight,
+                          Date().timeIntervalSince(started) < 16,
+                          let url = URL(string: "https://finance.pae.baidu.com/sapi/v1/quotation?financeType=\(kind)&market=us&code=\(symbol)&period=overnight&nightSource=\(source)&quoteMode=realtime"),
+                          let data = await request(url, 3) else { break }
+                    if let trade = BaiduExtendedQuote.overnightTrade(data, symbol: symbol, now: .now, regular: regular) {
+                        await MarketFeedActivity.shared.record(.baiduOvernight, .data, sourceTime: trade.sourceTime)
+                        if trade.availability == .live { return trade }
+                        if trade.sourceTime > (cachedBaidu?.sourceTime ?? .distantPast) { cachedBaidu = trade }
+                    }
+                }
+            }
+        }
+        return await Self.route(
+            symbol: symbol, regular: regular, started: started, now: Date.init,
+            readSupplemental: {
+                if let cachedBaidu { return cachedBaidu }
+                for url in EastmoneyExtendedQuote.requestURLs(symbol: symbol, preferredVendor: regular?.vendorSymbol) {
+                    guard !Task.isCancelled, Date().timeIntervalSince(started) < 20,
+                          USMarketHours.session() == sessionAtStart else { break }
+                    let secid = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "secid" }?.value
+                    guard let marketText = secid?.split(separator: ".").first, let market = Int(marketText),
+                          let data = await request(url, 3) else { continue }
+                    if let quote = EastmoneyExtendedQuote.parse(data, symbol: symbol, market: market, now: .now, regular: regular) {
+                        if let feed = MarketFeed.extended(sessionAtStart, eastmoney: true) {
+                            await MarketFeedActivity.shared.record(feed, .data)
+                        }
+                        return quote
+                    }
+                }
+                if !Task.isCancelled, let feed = MarketFeed.extended(sessionAtStart, eastmoney: true) {
+                    await MarketFeedActivity.shared.record(feed, .empty)
+                }
+                return nil
+            },
+            request: request
+        )
+    }
+
+    private func fillOvernightGaps(_ rows: [Quote], symbols: [String], regular: [String: Quote]) async -> [Quote] {
+        let initial = Dictionary(uniqueKeysWithValues: rows.map { ($0.symbol, $0) })
+        let gaps = symbols.filter { initial[$0]?.sessionPhase != .overnight || initial[$0]?.availability != .live }
+        guard !gaps.isEmpty, !Task.isCancelled else { return rows }
+        let tickers = gaps.flatMap { symbol in
+            ["BOATS:\(symbol)"] + (USSecurityIdentity.primaryTicker(for: symbol).map { [$0] }
+                ?? ["NASDAQ:\(symbol)", "NYSE:\(symbol)", "AMEX:\(symbol)"])
+        }
+        guard let snapshots = try? await MarketFeedActivity.track(
+            .boats, hasData: { $0.contains { $0.ticker.hasPrefix("BOATS:") } },
+            sourceTime: { $0.filter { $0.ticker.hasPrefix("BOATS:") }.map(\.time).max() },
+            action: { try await TradingViewOvernightService(session: session).fetch(tickers: tickers) }
+        ),
+              USMarketHours.session() == .overnight else { return rows }
+        var result = initial
+        let now = Date()
+        for symbol in gaps {
+            guard let quote = TradingViewQuoteService.overnightQuote(
+                for: symbol, fallback: regular[symbol], snapshots: snapshots, at: now
+            ) else { continue }
+            if let current = result[symbol], current.sessionPhase == .overnight,
+               !EastmoneyExtendedQuote.isEstimatedSnapshot(current), current.sourceTime > quote.sourceTime { continue }
+            result[symbol] = quote
+        }
+        return Array(result.values)
     }
 
     static func route(symbol: String, regular: Quote?, started: Date, now: () -> Date,
+                      readSupplemental: () async -> Quote? = { nil },
                       request: (URL, TimeInterval) async -> Data?) async -> Quote? {
         let session = USMarketHours.session(at: started)
         guard session != .regular, !Task.isCancelled else { return nil }
         if session != .closed,
            let url = URL(string: "https://finance.pae.baidu.com/selfselect/getstockquotation?group=quotation_minute_us&market_type=us&code=\(symbol)&newFormat=1&all=1"),
-           let data = await request(url, 3), !Task.isCancelled, USMarketHours.session(at: now()) == session,
-           let quote = BaiduExtendedQuote.parse(data, symbol: symbol, now: now(), regular: regular) {
-            return quote
+           let feed = MarketFeed.extended(session, eastmoney: false) {
+            let data = await request(url, 3)
+            guard !Task.isCancelled, USMarketHours.session(at: now()) == session else { return nil }
+            if let data, let quote = BaiduExtendedQuote.parse(data, symbol: symbol, now: now(), regular: regular) {
+                await MarketFeedActivity.shared.record(feed, .data, sourceTime: quote.sourceTime)
+                return quote
+            }
+            await MarketFeedActivity.shared.record(feed, data == nil ? .failed : .empty)
         }
+        if session != .closed, let quote = await readSupplemental(),
+           !Task.isCancelled, USMarketHours.session(at: now()) == session { return quote }
         // The weekend PERP flow still uses Tencent for the separate, closed spot reference.
         guard !Task.isCancelled, USMarketHours.session(at: now()) == session,
               let url = URL(string: "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param=us\(symbol),day,,,1,qfq"),
@@ -145,7 +224,7 @@ actor ExtendedSessionHistory {
                 quote.sessionPhase == phase && quote.sourceTime <= now &&
                     USMarketCalendar.calendar.isDate(quote.sourceTime, inSameDayAs: now) ? quote : nil
             }
-            if let new = result[symbol], new.sessionPhase == phase,
+            if let new = result[symbol], new.sessionPhase == phase, !EastmoneyExtendedQuote.isEstimatedSnapshot(new),
                new.sourceTime >= (prior?.sourceTime ?? .distantPast) {
                 trades[symbol] = new
             } else if let old = prior {

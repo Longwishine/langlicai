@@ -52,6 +52,8 @@ struct WeekendPerpRefreshTests {
         #expect(model.displayQuote(for: "AAPL")?.price == 111)
         #expect(model.displayQuote(for: "AAPL")?.change == 7)
         #expect(model.displayQuote(for: "AAPL")?.sessionPhase == .weekendPerp)
+        let apple = try #require(model.holdings.first { $0.code == "AAPL" })
+        #expect(model.holdingShareValuation(for: apple, intraday: false, at: weekend).latestPrice == 105)
         #expect(model.displayQuote(for: "QQQ")?.price == 250)
         #expect(model.displayQuote(for: "QQQ")?.change == 5)
         #expect(model.weekendRegularSnapshot(for: "QQQ")?.price == 245)
@@ -92,6 +94,33 @@ struct WeekendPerpRefreshTests {
         #expect(model.weekendRegularSnapshot(for: "TIGR", at: nextWeekend) == nil)
     }
 
+    @Test("周末 OneDrive 持仓快照以现货估值，不采用永续报价")
+    func backupValuationUsesSpotQuotes() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let model = fixture.makeModel()
+        let weekend = Self.fridayClose.addingTimeInterval(20)
+        model.quoteRefreshNow = { weekend }
+        model.quoteRefreshExtendedFetcher = { _, _ in [
+            Self.quote("AAPL", 105, at: Self.fridayClose, phase: .postmarketClose),
+            Self.quote("QQQ", 250, at: Self.fridayClose, phase: .postmarketClose),
+            Self.quote("TIGR", 100, at: Self.fridayClose, phase: .postmarketClose)
+        ] }
+        model.quoteRefreshPerpFetcher = { _ in ["AAPL": Self.mark("AAPL", 111, at: weekend)] }
+        model.quoteRefreshExchangeRateFetcher = { _ in [
+            Quote(symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0, changePct: 0,
+                  changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: weekend),
+            Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0, changePct: 0,
+                  changeBasis: .unknown, sector: nil, source: "腾讯外汇", sourceTime: weekend)
+        ] }
+        await model.fetchLatestQuotes()
+        #expect(model.displayQuote(for: "AAPL")?.price == 111)
+        let data = try model.portfolioAssetSnapshot(at: weekend)
+        let document = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let valuation = try #require(document["referenceValuation"] as? [String: Any])
+        #expect(valuation["amountMinor"] as? String == "339500")
+    }
+
     @Test("夜盘开盘后舍弃迟到的周末合约报价")
     func dropsPerpResponseAtOvernightOpen() async throws {
         let fixture = try Fixture()
@@ -115,8 +144,8 @@ struct WeekendPerpRefreshTests {
 
     private static let fridayClose = ISO8601DateFormatter().date(from: "2026-12-05T01:00:00Z")!
 
-    private static func mark(_ symbol: String, _ price: Double, at time: Date) -> PolymarketPerpMark {
-        PolymarketPerpMark(price: price, sourceTime: time, vendorSymbol: "\(symbol)-USD")
+    private static func mark(_ symbol: String, _ price: Double, at time: Date) -> WeekendPerpMark {
+        WeekendPerpMark(price: price, sourceTime: time, vendorSymbol: "\(symbol)-USD")
     }
 
     private static func quote(_ symbol: String, _ price: Double, at time: Date, phase: QuoteSessionPhase) -> Quote {

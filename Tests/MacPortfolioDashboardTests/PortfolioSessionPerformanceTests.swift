@@ -48,6 +48,32 @@ struct PortfolioSessionPerformanceTests {
         }
     }
 
+    @Test("缺少展示币种汇率时，不将预设汇率当作当日收益")
+    func waitsForDisplayExchangeRate() throws {
+        try withModel { model in
+            let now = Self.at("2026-11-24", "10:50")
+            model.quoteRefreshNow = { now }
+            try fill(model, .buy, shares: 10, price: 90, at: Self.at("2026-11-23", "18:00"))
+            mark(model, price: 92, baseline: 100, at: now, phase: .regular)
+            model.currency = .hkd
+
+            let pending = model.sessionPerformance()
+            #expect(pending.missingExchangeRate)
+            #expect(!pending.hasData)
+            #expect(model.portfolioReturnSharePayload(scope: .daily) == nil)
+
+            model.quotes["USDHKD"] = Quote(symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0,
+                                           changePct: 0, changeBasis: .unknown, sector: nil,
+                                           source: "腾讯外汇", sourceTime: now)
+            model.quotes["USDCNY"] = Quote(symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0,
+                                           changePct: 0, changeBasis: .unknown, sector: nil,
+                                           source: "腾讯外汇", sourceTime: now)
+            let ready = model.sessionPerformance()
+            #expect(ready.hasData && !ready.missingExchangeRate)
+            #expect(ready.amount == 20)
+        }
+    }
+
     @Test("旧仓加仓、部分卖出、清仓、出入金与分享统一计算")
     func executions() throws {
         try withModel { model in
@@ -93,6 +119,54 @@ struct PortfolioSessionPerformanceTests {
         }
     }
 
+    @Test("窗口内高频买卖以流水精度汇总，不累积二进制浮点误差")
+    func preciseWindowTradeAccumulation() throws {
+        try withModel { model in
+            let now = Self.at("2026-11-24", "11:30")
+            model.quoteRefreshNow = { now }
+            let tradeDate = now.addingTimeInterval(-30)
+            var transactions: [PortfolioTransaction] = []
+            transactions.reserveCapacity(2_000)
+            for index in 0..<1_000 {
+                let firstSequence = Int64(index * 2 + 1)
+                transactions.append(PortfolioTransaction(
+                    sequence: firstSequence, kind: .buy, date: tradeDate,
+                    symbol: "AAPL", name: "Apple", shares: 1, price: 0.01, amount: 0.01
+                ))
+                transactions.append(PortfolioTransaction(
+                    sequence: firstSequence + 1, kind: .sell, date: tradeDate,
+                    symbol: "AAPL", name: "Apple", shares: 1, price: 0.02, amount: 0.02
+                ))
+            }
+            try model.importLedgerCSV(transactions, mode: .replace)
+            model.quotes["AAPL"] = Quote(
+                symbol: "AAPL", name: "Apple", price: 0.02, change: 0.01, changePct: 100,
+                changeBasis: .previousClose, sector: nil, source: "test", sourceTime: now,
+                sessionPhase: .regular
+            )
+
+            let performance = model.sessionPerformance()
+            #expect(performance.hasData)
+            #expect(performance.rows.first { $0.code == "AAPL" }?.amount == 10)
+            #expect(performance.amount == 10)
+        }
+    }
+
+    @Test("收盘报价冻结窗口收益，之后成交只还原开盘资产")
+    func frozenCloseKeepsWindowAndCashAdjustment() throws {
+        try withModel { model in
+            let now = Self.at("2026-11-24", "18:00")
+            model.quoteRefreshNow = { now }
+            try fill(model, .buy, shares: 10, price: 90, at: Self.at("2026-11-23", "12:00"))
+            try fill(model, .buy, shares: 1, price: 110, at: Self.at("2026-11-24", "16:30"))
+            mark(model, price: 110, baseline: 100, at: Self.at("2026-11-24", "16:00"), phase: .regularClose)
+
+            let performance = model.sessionPerformance()
+            #expect(performance.rows.first { $0.code == "AAPL" }?.amount == 100)
+            #expect(performance.openingAssets == 2_100)
+        }
+    }
+
     @Test("切换至盘后基准时，旧仓重置到常规收盘，新仓从成交价起算")
     func postmarketBasis() throws {
         try withModel { model in
@@ -113,6 +187,14 @@ struct PortfolioSessionPerformanceTests {
         let friday = "2026-12-04"
         let now = Self.at("2026-12-05", "18:00")
         model.quoteRefreshNow = { now }
+        model.quotes["USDCNY"] = Quote(
+            symbol: "USDCNY", name: "USD/CNY", price: 7, change: 0, changePct: 0,
+            changeBasis: .unknown, sector: nil, source: "Test", sourceTime: now
+        )
+        model.quotes["USDHKD"] = Quote(
+            symbol: "USDHKD", name: "USD/HKD", price: 7.8, change: 0, changePct: 0,
+            changeBasis: .unknown, sector: nil, source: "Test", sourceTime: now
+        )
         try fill(model, .buy, shares: 10, price: 90, at: Self.at(friday, "12:00"))
         try fill(model, .buy, shares: 2, price: 40, at: Self.at(friday, "12:00"), symbol: "KO")
         try fill(model, .buy, shares: 1, price: 100, at: Self.at(friday, "12:00"), symbol: "NVDA")
@@ -133,8 +215,8 @@ struct PortfolioSessionPerformanceTests {
         model.quoteRefreshTencentFetcher = { _ in [] }
         model.quoteRefreshExchangeRateFetcher = { _ in [] }
         model.quoteRefreshPerpFetcher = { _ in
-            ["AAPL": PolymarketPerpMark(price: 103, sourceTime: now, vendorSymbol: "AAPL"),
-             "NVDA": PolymarketPerpMark(price: 107, sourceTime: now, vendorSymbol: "NVDA")]
+            ["AAPL": WeekendPerpMark(price: 103, sourceTime: now, vendorSymbol: "AAPL"),
+             "NVDA": WeekendPerpMark(price: 107, sourceTime: now, vendorSymbol: "NVDA")]
         }
         model.isQuoteFetchingPaused = false
         await model.fetchLatestQuotes()
@@ -149,6 +231,12 @@ struct PortfolioSessionPerformanceTests {
         #expect(model.displayQuote(for: "AAPL")?.price == 103)
         #expect(model.displayQuote(for: "KO")?.price == 50)
         #expect(model.displayQuote(for: "NVDA")?.price == 107)
+        let share = model.holdingsProfitCollagePayload(scope: .daily, generatedAt: now)
+        #expect(share.scope == .weekend)
+        #expect(share.scope.metricTitle == "周末变动率")
+        #expect(share.cards.allSatisfy { $0.scope == .weekend })
+        #expect(share.summary?.returnPct != nil)
+        #expect(abs((share.summary?.returnPct ?? 0) - performance.percent) > 0.1)
 
         model.isQuoteFetchingPaused = true
         try fill(model, .sell, shares: 2, price: 102, at: Self.at("2026-12-05", "16:00"))
@@ -174,6 +262,8 @@ struct PortfolioSessionPerformanceTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         let preferences = try #require(UserDefaults(suiteName: suite))
         preferences.set(true, forKey: PortfolioViewModel.systemRecommendationsSeededKey)
+        preferences.set(7.0, forKey: "currentUsdCnyRate")
+        preferences.set(7.8, forKey: "currentUsdHkdRate")
         let portfolio = PortfolioSnapshot(
             cash: 2_000, holdings: [], historyDates: [], priceHistory: [:], indices: [], etfExposures: [], usdCnyRate: 7, dataDate: "2026-11-20"
         )

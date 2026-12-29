@@ -154,7 +154,7 @@ enum OneDriveLedgerBackup {
         archive.append(box.tag)
     }
 
-    // Android's decimal replay rejects even a fractional overdraft that the Mac ledger tolerates.
+    // Android uses decimal arithmetic and rejects any sale exceeding the saved quantity.
     private static func validateAndroidLedger(_ transactions: [PortfolioTransaction]) throws {
         let locale = Locale(identifier: "en_US_POSIX")
         var cash: [Currency: Decimal] = [:]
@@ -187,8 +187,8 @@ enum OneDriveLedgerBackup {
                 cash[entry.currency, default: 0] += amount
                 shares[entry.symbol, default: 0] -= quantity
             }
-            guard cash[entry.currency, default: 0] >= 0, shares[entry.symbol, default: 0] >= 0 else {
-                throw Failure(message: "第 \(entry.sequence) 条流水按 Android 精确计算会导致现金或持仓不足，请核对金额和数量。")
+            guard !cash[entry.currency, default: 0].isNaN, shares[entry.symbol, default: 0] >= 0 else {
+                throw Failure(message: "第 \(entry.sequence) 条流水按 Android 精确计算时金额超限或持仓不足，请核对金额和数量。")
             }
         }
     }

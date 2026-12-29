@@ -569,7 +569,7 @@ enum EastmoneyLiveContextPlanner {
     }
 }
 
-final class EastmoneyLiveContextService {
+final class EastmoneyLiveContextService: Sendable {
     private let session: URLSession
     private let calendar: Calendar
     private let allowsQuoteFallback: Bool
@@ -582,6 +582,341 @@ final class EastmoneyLiveContextService {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
         self.calendar = calendar
+    }
+
+    func fetchForum(
+        for references: [EastmoneySecurityReference],
+        now: Date = Date(),
+        onBatch: @Sendable ([FinanceFeedItem]) async -> Void
+    ) async -> Int {
+        let references = EastmoneyLiveContextPlanner.mergeReferencesPreservingOrder(references)
+        return await withTaskGroup(of: [FinanceFeedItem].self) { group in
+            var pending = references.makeIterator()
+            for reference in references.prefix(2) {
+                _ = pending.next()
+                group.addTask { await self.fetchForumBoard(reference, now: now) }
+            }
+            var boards = 0
+            for await items in group {
+                guard !Task.isCancelled else { group.cancelAll(); break }
+                if !items.isEmpty {
+                    boards += 1
+                    await onBatch(items)
+                }
+                if let reference = pending.next() {
+                    group.addTask { await self.fetchForumBoard(reference, now: now) }
+                }
+            }
+            return boards
+        }
+    }
+
+    private func fetchForumBoard(_ reference: EastmoneySecurityReference, now: Date) async -> [FinanceFeedItem] {
+        let descriptor = eastmoneyGubaDescriptor(for: reference)
+        guard descriptor.requestCode.range(of: #"^[a-z0-9.-]+$"#, options: .regularExpression) != nil else { return [] }
+
+        var items: [FinanceFeedItem] = []
+        if let board = try? await fetchGuba(for: reference, now: now), board.isValidForRequestedCode {
+            items = board.posts.compactMap { post in
+                forumItem(id: post.id, code: descriptor.requestCode, reference: reference,
+                          title: post.text, author: "", comments: post.comments, time: post.publishedAt, now: now)
+            }
+        }
+        if items.count < 6, !Task.isCancelled {
+            items += await fetchMobileForum(reference, descriptor: descriptor, now: now)
+        }
+        if Set(items.map(\.id)).count < 6, !Task.isCancelled {
+            items += await fetchDesktopForum(reference, descriptor: descriptor, now: now)
+        }
+        if items.isEmpty, !Task.isCancelled {
+            items = await fetchPublicForumFallback(reference, descriptor: descriptor, now: now)
+        }
+        var ids = Set<String>()
+        return Array(items.sorted { $0.publishedAt > $1.publishedAt }.filter { ids.insert($0.id).inserted }.prefix(15))
+    }
+
+    struct PublicForumSearchCandidate {
+        let url: URL
+        let title: String
+    }
+
+    private func fetchPublicForumFallback(
+        _ reference: EastmoneySecurityReference,
+        descriptor: (requestCode: String, url: String, acceptedCodes: Set<String>),
+        now: Date
+    ) async -> [FinanceFeedItem] {
+        guard var components = URLComponents(string: "https://www.baidu.com/s") else { return [] }
+        let safeTerms = [reference.code, descriptor.requestCode].filter {
+            $0.range(of: #"^[A-Za-z0-9.-]{1,24}$"#, options: .regularExpression) != nil
+        }
+        guard !safeTerms.isEmpty else { return [] }
+        components.queryItems = [
+            URLQueryItem(name: "wd", value: "(\(safeTerms.joined(separator: " OR "))) (site:guba.eastmoney.com OR site:xueqiu.com)"),
+            URLQueryItem(name: "tn", value: "baidulocal")
+        ]
+        guard let searchURL = components.url,
+              let searchData = try? await requestPublicForumHTML(searchURL),
+              let html = String(data: searchData, encoding: .utf8) else { return [] }
+
+        let candidates = Self.publicForumSearchCandidates(
+            in: html, reference: reference, acceptedCodes: descriptor.acceptedCodes
+        )
+        var items: [FinanceFeedItem] = []
+        for candidate in candidates.prefix(6) {
+            guard !Task.isCancelled,
+                  let data = try? await requestPublicForumHTML(candidate.url),
+                  let articleHTML = String(data: data, encoding: .utf8),
+                  let publishedAt = Self.publicForumPublicationDate(in: articleHTML),
+                  publishedAt <= now.addingTimeInterval(300),
+                  now.timeIntervalSince(publishedAt) <= recentWindow else { continue }
+
+            let isEastmoney = candidate.url.host?.lowercased() == "guba.eastmoney.com"
+            let idSuffix = candidate.url.lastPathComponent.split(separator: ",").last?.split(separator: ".").first
+            let id = isEastmoney && idSuffix != nil
+                ? "forum|\(reference.market.rawValue)|\(reference.code)|\(idSuffix ?? "")"
+                : "forum-search|\(reference.market.rawValue)|\(reference.code)|\(candidate.url.absoluteString)"
+            items.append(FinanceFeedItem(
+                id: id,
+                kind: .forum,
+                title: String(candidate.title.prefix(160)),
+                summary: nil,
+                outlet: isEastmoney ? "东财股吧 · 搜索聚合" : "雪球 · 搜索聚合",
+                url: candidate.url,
+                publishedAt: publishedAt,
+                symbol: reference.code
+            ))
+        }
+        return items
+    }
+
+    private func requestPublicForumHTML(_ url: URL) async throws -> Data {
+        let hosts = ["www.baidu.com", "guba.eastmoney.com", "xueqiu.com", "www.xueqiu.com"]
+        guard url.scheme == "https", let host = url.host?.lowercased(), hosts.contains(host) else {
+            throw EastmoneyLiveContextError.invalidResponse
+        }
+        var request = URLRequest(url: url, timeoutInterval: 9)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
+        request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
+        request.setValue("zh-CN,zh;q=0.9,en;q=0.7", forHTTPHeaderField: "Accept-Language")
+        let limit = 2_000_000
+        let (bytes, response) = try await session.bytes(for: request, delegate: ForumNoRedirects())
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              http.url?.host?.lowercased() == host, http.expectedContentLength <= limit else {
+            throw EastmoneyLiveContextError.invalidResponse
+        }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw EastmoneyLiveContextError.invalidResponse }
+            data.append(byte)
+        }
+        return data
+    }
+
+    private final class ForumNoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+
+    static func publicForumSearchCandidates(
+        in html: String,
+        reference: EastmoneySecurityReference,
+        acceptedCodes: Set<String>
+    ) -> [PublicForumSearchCandidate] {
+        let pattern = #"(?is)<h3[^>]*class=[\"'][^\"']*c-title[^\"']*[\"'][^>]*>\s*<a[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        var seen = Set<String>()
+        return regex.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap { match in
+            guard let linkRange = Range(match.range(at: 1), in: html),
+                  let titleRange = Range(match.range(at: 2), in: html) else { return nil }
+            let rawLink = html[linkRange].replacingOccurrences(of: "&amp;", with: "&")
+            guard var components = URLComponents(string: rawLink), components.scheme == "https",
+                  components.user == nil, components.password == nil, components.port == nil,
+                  let host = components.host?.lowercased(), ["guba.eastmoney.com", "xueqiu.com", "www.xueqiu.com"].contains(host)
+            else { return nil }
+            components.query = nil
+            components.fragment = nil
+            let title = forumSearchCleanText(String(html[titleRange]))
+            guard let url = components.url,
+                  forumSearchTitleIsUseful(title),
+                  forumSearchCandidateMatches(url: url, title: title, reference: reference, acceptedCodes: acceptedCodes),
+                  seen.insert(url.absoluteString).inserted else { return nil }
+            return PublicForumSearchCandidate(url: url, title: title)
+        }
+    }
+
+    private static func forumSearchCandidateMatches(
+        url: URL, title: String, reference: EastmoneySecurityReference, acceptedCodes: Set<String>
+    ) -> Bool {
+        let host = url.host?.lowercased() ?? ""
+        if host == "guba.eastmoney.com" {
+            let pattern = #"^/news,([^,/?]+),([1-9][0-9]*)\.html$"#
+            guard let match = url.path.range(of: pattern, options: .regularExpression) else { return false }
+            let path = String(url.path[match])
+            let parts = path.dropFirst("/news,".count).split(separator: ",", maxSplits: 1)
+            guard let rawCode = parts.first,
+                  acceptedCodes.contains(where: { $0.caseInsensitiveCompare(String(rawCode)) == .orderedSame }) else { return false }
+            return forumSearchTitle(title, matches: reference)
+        }
+        guard host == "xueqiu.com" || host == "www.xueqiu.com" else { return false }
+        let components = url.path.split(separator: "/")
+        guard components.count == 2,
+              components.allSatisfy({ $0.allSatisfy(\.isNumber) }) else { return false }
+        return forumSearchTitle(title, matches: reference)
+    }
+
+    static func publicForumPublicationDate(in html: String) -> Date? {
+        let patterns = [
+            #"(?i)\"(?:post_publish_time|datePublished|publishedAt)\"\s*:\s*\"([^\"]+)\""#,
+            #"(?i)<time[^>]*datetime=[\"']([^\"']+)[\"']"#,
+            #"(?i)<meta[^>]*(?:property|name)=[\"']article:published_time[\"'][^>]*content=[\"']([^\"']+)[\"']"#
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+                  let range = Range(match.range(at: 1), in: html),
+                  let date = parsePublicForumDate(String(html[range])) else { continue }
+            return date
+        }
+        return nil
+    }
+
+    private static func parsePublicForumDate(_ raw: String) -> Date? {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let iso = ISO8601DateFormatter()
+        if let date = iso.date(from: value) { return date }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        for pattern in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd"] {
+            formatter.dateFormat = pattern
+            if let date = formatter.date(from: value) { return date }
+        }
+        return nil
+    }
+
+    private static func forumSearchTitleIsUseful(_ title: String) -> Bool {
+        guard title.count >= 6 else { return false }
+        let normalized = title.replacingOccurrences(of: #"[\p{P}\p{S}\s]+"#, with: "", options: .regularExpression)
+        return normalized.count >= 5 && !["东", "T", "好好好", "加微信", "荐股群"].contains(normalized)
+    }
+
+    private static func forumSearchTitle(_ title: String, matches reference: EastmoneySecurityReference) -> Bool {
+        [reference.code, reference.name]
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .contains { title.localizedCaseInsensitiveContains($0) }
+    }
+
+    private static func forumSearchCleanText(_ raw: String) -> String {
+        raw.replacingOccurrences(of: #"<[^>]+>"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func fetchMobileForum(
+        _ reference: EastmoneySecurityReference,
+        descriptor: (requestCode: String, url: String, acceptedCodes: Set<String>),
+        now: Date
+    ) async -> [FinanceFeedItem] {
+        var form = URLComponents()
+        form.queryItems = [
+            URLQueryItem(name: "param", value: "code=\(descriptor.requestCode)&ps=40&p=1&type=0&sort=1"),
+            URLQueryItem(name: "path", value: "webarticlelist/api/Article/ArticleListForMobile"),
+            URLQueryItem(name: "env", value: "2")
+        ]
+        var request = URLRequest(url: URL(string: "https://guba.eastmoney.com/interface/GetData.aspx")!, timeoutInterval: 9)
+        request.httpMethod = "POST"
+        request.httpBody = form.percentEncodedQuery.map { Data($0.utf8) }
+        request.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        request.setValue(descriptor.url, forHTTPHeaderField: "Referer")
+        request.setValue("https://guba.eastmoney.com", forHTTPHeaderField: "Origin")
+        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              data.count <= 2_000_000,
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let rows = root["re"] as? [[String: Any]] else { return [] }
+
+        return forumRows(rows, reference: reference, acceptedCodes: descriptor.acceptedCodes, now: now)
+    }
+
+    private func fetchDesktopForum(
+        _ reference: EastmoneySecurityReference,
+        descriptor: (requestCode: String, url: String, acceptedCodes: Set<String>),
+        now: Date
+    ) async -> [FinanceFeedItem] {
+        let pattern = #"(?s)var\s+article_list\s*=\s*(\{.*?\});"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        var items: [FinanceFeedItem] = []
+        for page in 1...3 {
+            guard !Task.isCancelled,
+                  let url = URL(string: "https://guba.eastmoney.com/list,\(descriptor.requestCode),f_\(page).html"),
+                  let data = try? await requestData(url: url, referer: descriptor.url), data.count <= 2_000_000,
+                  let html = String(data: data, encoding: .utf8),
+                  let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+                  let range = Range(match.range(at: 1), in: html),
+                  let root = (try? JSONSerialization.jsonObject(with: Data(html[range].utf8))) as? [String: Any],
+                  let rows = root["re"] as? [[String: Any]] else { break }
+            items += forumRows(rows, reference: reference, acceptedCodes: descriptor.acceptedCodes, now: now)
+            if Set(items.map(\.id)).count >= 6 { break }
+        }
+        return items
+    }
+
+    private func forumRows(
+        _ rows: [[String: Any]], reference: EastmoneySecurityReference, acceptedCodes: Set<String>, now: Date
+    ) -> [FinanceFeedItem] {
+        rows.compactMap { row in
+            let board = row["post_guba"] as? [String: Any] ?? [:]
+            let rawCode = stringValue(row["post_guba_code"]).nilIfEmpty ?? stringValue(board["stockbar_code"])
+            let code = rawCode.lowercased()
+            guard gubaCodesOverlap(code, acceptedCodes),
+                  row["post_type"] != nil, [0, 20].contains(integerValue(row["post_type"])),
+                  integerValue(row["post_top_status"]) == 0, integerValue(row["post_state"]) == 0 else { return nil }
+            let user = row["post_user"] as? [String: Any] ?? [:]
+            let author = cleanText(stringValue(row["user_nickname"]).nilIfEmpty ?? stringValue(user["user_nickname"]))
+            let title = cleanText(stringValue(row["post_title"]))
+            let content = cleanText(stringValue(row["post_content"]))
+            return forumItem(
+                id: stringValue(row["post_id"]), code: code, reference: reference,
+                title: isUseful(title, minimumLength: 6) ? title : content, author: author,
+                comments: integerValue(row["post_comment_count"]),
+                time: stringValue(row["post_publish_time"]).nilIfEmpty ?? stringValue(row["post_display_time"]), now: now
+            )
+        }
+    }
+
+    private func forumItem(
+        id: String, code: String, reference: EastmoneySecurityReference,
+        title: String, author: String, comments: Int, time: String, now: Date
+    ) -> FinanceFeedItem? {
+        let authorSuffixes = ["资讯", "公告", "快讯", "研报", "播报", "早报", "晚报", "官方", "财经", "证券", "日报"]
+        guard !authorSuffixes.contains(where: { author.hasSuffix($0) }),
+              id.range(of: #"^[1-9][0-9]*$"#, options: .regularExpression) != nil,
+              code.range(of: #"^[a-z0-9._-]+$"#, options: .regularExpression) != nil,
+              let publishedAt = parseDate(time), publishedAt <= now, isRecent(time, now: now),
+              let url = URL(string: "https://guba.eastmoney.com/news,\(code),\(id).html") else { return nil }
+        var core = title.replacingOccurrences(of: #"\$[^$]{1,40}\$"#, with: "", options: .regularExpression)
+        core = core.replacingOccurrences(of: reference.code, with: "", options: .caseInsensitive)
+        if !reference.name.isEmpty { core = core.replacingOccurrences(of: reference.name, with: "") }
+        core = core.replacingOccurrences(of: #"[\p{P}\p{S}\s]+"#, with: "", options: .regularExpression)
+        guard core.count >= 5, isUseful(title, minimumLength: 6) else { return nil }
+        var outlet = "东财股吧"
+        if !author.isEmpty { outlet += " · " + String(author.prefix(12)) }
+        if comments > 0 { outlet += " · \(comments)评" }
+        return FinanceFeedItem(
+            id: "forum|\(reference.market.rawValue)|\(reference.code)|\(id)", kind: .forum,
+            title: String(title.prefix(160)), summary: nil, outlet: outlet,
+            url: url, publishedAt: publishedAt, symbol: reference.code
+        )
     }
 
     func fetch(

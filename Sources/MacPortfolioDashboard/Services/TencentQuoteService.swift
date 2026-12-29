@@ -97,6 +97,24 @@ struct TencentQuoteService {
         )
     }
 
+    func fetchWeatherOnlyDynamicIndices() async -> [GlobalIndexQuote]? {
+        var components = URLComponents(string: "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/rank/indexRankDetail2")!
+        components.queryItems = [URLQueryItem(name: "_", value: "\(Int(Date().timeIntervalSince1970 * 1000))")]
+        guard let url = components.url,
+              let data = try? await fetchData(from: url),
+              let response = try? JSONDecoder().decode(GlobalIndexRankResponse.self, from: data) else { return nil }
+        let knownCodes = Set(MarketIndexSelectionOption.weatherSelectable.map(\.id))
+        var seen = knownCodes
+        return ["america", "europe", "asia", "other", "common"].flatMap { category in
+            (response.data[category] ?? []).compactMap { item in
+                guard seen.insert(item.qtcode).inserted,
+                      let quote = GlobalIndexQuote.fromWeatherOnlyRankItem(item, category: category),
+                      quote.quoteCode != "ftXIN9" else { return nil }
+                return quote
+            }
+        }
+    }
+
     static func mergeGlobalIndexQuotes(
         rankResponse decoded: GlobalIndexRankResponse?,
         directQuoteText: String?,

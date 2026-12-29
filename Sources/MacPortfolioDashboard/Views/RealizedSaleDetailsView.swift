@@ -6,15 +6,20 @@ struct RealizedSaleDetailsView: View {
     @State private var selectedSaleID: UUID?
     @State private var selectedGroupID: PortfolioRealizedSaleGroup.Key?
     @State private var detailedGroupID: PortfolioRealizedSaleGroup.Key?
-    @State private var mode = Mode.grouped
+    @State private var mode: Mode
 
     private enum Mode: Hashable {
         case grouped, individual
     }
 
+    init(viewModel: PortfolioViewModel, prefersGroupedSales: Bool = true) {
+        self.viewModel = viewModel
+        _mode = State(initialValue: prefersGroupedSales ? .grouped : .individual)
+    }
+
     var body: some View {
-        let sales = viewModel.realizedSaleDetails
-        let groups = PortfolioRealizedSaleGroup.group(sales)
+        let sales = viewModel.realizedSalesByProfit(viewModel.realizedSaleDetails)
+        let groups = viewModel.realizedGroupsByProfit()
         let selectedGroup = groups.first { $0.id == selectedGroupID }
         let detailedGroup = groups.first { $0.id == detailedGroupID }
 
@@ -53,7 +58,7 @@ struct RealizedSaleDetailsView: View {
             }
 
             if let detailedGroup {
-                individualSales(detailedGroup.sales)
+                individualSales(sales.filter { $0.symbol == detailedGroup.id.symbol && $0.currency == detailedGroup.id.currency })
             } else if mode == .individual {
                 individualSales(sales)
             } else {
@@ -108,16 +113,16 @@ struct RealizedSaleDetailsView: View {
             }
             .width(min: 68, ideal: 88)
             TableColumn("卖出金额") { group in
-                number(money(group.proceeds, currency: group.id.currency))
+                number(money(group.preciseProceeds, currency: group.id.currency))
             }
             .width(min: 95, ideal: 112)
             TableColumn("对应买入成本") { group in
-                number(money(group.releasedCost, currency: group.id.currency))
+                number(money(group.preciseReleasedCost, currency: group.id.currency))
             }
             .width(min: 100, ideal: 123)
             TableColumn("已实现盈亏") { group in
                 number(
-                    money(group.pnl, currency: group.id.currency, signed: true),
+                    money(group.precisePnl, currency: group.id.currency, signed: true),
                     tint: amountTint(group.pnl)
                 )
             }
@@ -145,23 +150,23 @@ struct RealizedSaleDetailsView: View {
             }
             .width(min: 45, ideal: 58)
             TableColumn("买入均价") { sale in
-                number(unitPrice(sale.averageBuyPrice, currency: sale.currency))
+                number(unitPrice(sale.preciseAverageBuyPrice, currency: sale.currency))
             }
             .width(min: 86, ideal: 97)
             TableColumn("卖出价") { sale in
-                number(unitPrice(sale.salePrice, currency: sale.currency))
+                number(unitPrice(sale.preciseSalePrice, currency: sale.currency))
             }
             .width(min: 86, ideal: 97)
             TableColumn("每股差价") { sale in
                 number(
-                    unitPrice(sale.unitSpread, currency: sale.currency, signed: true),
+                    unitPrice(sale.preciseUnitSpread, currency: sale.currency, signed: true),
                     tint: amountTint(sale.unitSpread)
                 )
             }
             .width(min: 87, ideal: 102)
             TableColumn("已实现盈亏") { sale in
                 number(
-                    money(sale.pnl, currency: sale.currency, signed: true),
+                    money(sale.precisePnl, currency: sale.currency, signed: true),
                     tint: amountTint(sale.pnl)
                 )
             }
@@ -182,19 +187,20 @@ struct RealizedSaleDetailsView: View {
             .frame(minWidth: 52, alignment: .leading)
             Divider().frame(height: 25)
 
-            settlementMetric("卖出金额", value: money(sale.proceeds, currency: sale.currency))
+            settlementMetric("卖出金额", value: money(sale.preciseProceeds, currency: sale.currency))
             Image(systemName: "minus")
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("减")
-            settlementMetric("对应买入成本", value: money(sale.releasedCost, currency: sale.currency))
+            settlementMetric("对应买入成本", value: money(sale.preciseReleasedCost, currency: sale.currency))
             Image(systemName: "equal")
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("等于")
             settlementMetric(
                 "已实现盈亏",
-                value: money(sale.pnl, currency: sale.currency, signed: true),
+                value: money(sale.precisePnl, currency: sale.currency, signed: true),
                 tint: amountTint(sale.pnl)
             )
+            RealizedReturnShareButton(snapshot: .settlement(sale, viewModel: viewModel))
         }
         .font(.caption2)
         .padding(.horizontal, 12)
@@ -237,10 +243,20 @@ struct RealizedSaleDetailsView: View {
         return viewModel.displayNativeAmount(value, currency: currency)
     }
 
+    private func money(_ value: Decimal?, currency: Currency, signed: Bool = false) -> String {
+        guard let value else { return "—" }
+        return viewModel.displayPreciseNativeAmount(value, currency: currency, signed: signed)
+    }
+
     private func unitPrice(_ value: Double?, currency: Currency, signed: Bool = false) -> String {
         guard let value else { return "—" }
         let sign = value < 0 ? "-" : (signed && value > 0 ? "+" : "")
         let absolute = abs(value).formatted(.number.grouping(.automatic).precision(.fractionLength(2...6)))
         return sign + currency.symbol + absolute
+    }
+
+    private func unitPrice(_ value: Decimal?, currency: Currency, signed: Bool = false) -> String {
+        guard let value else { return "—" }
+        return viewModel.displayPreciseUnitPrice(value, currency: currency, signed: signed)
     }
 }

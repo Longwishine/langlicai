@@ -23,7 +23,8 @@ enum HeatmapArtwork {
 
     private static func sourceImage(for symbol: String) -> CGImage? {
         let bundle = PortfolioResources.bundle
-        let name = "heatmap-logo-" + symbol.lowercased()
+        let artworkSymbol = HoldingShareLogoLibrary.resolvedSymbol(for: symbol)
+        let name = "heatmap-logo-" + artworkSymbol.lowercased()
         let url = bundle.url(forResource: name, withExtension: "png", subdirectory: "HeatmapLogos")
             ?? bundle.url(forResource: name, withExtension: "png")
         if let url, let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
@@ -35,7 +36,7 @@ enum HeatmapArtwork {
                 return thumbnail
             }
         }
-        return HoldingShareLogoLibrary.artwork(for: symbol)?.image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        return HoldingShareLogoLibrary.artwork(for: artworkSymbol)?.image.cgImage(forProposedRect: nil, context: nil, hints: nil)
     }
 
     private static func prepared(_ image: CGImage) -> Badge? {

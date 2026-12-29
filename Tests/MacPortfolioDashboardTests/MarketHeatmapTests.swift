@@ -9,14 +9,24 @@ import Testing
     func installedCatalogDoesNotFallBackToBuildDirectory() throws {
         // Run in a fresh process each time because the catalog is cached on first access.
         let files = FileManager.default
-        let resources = PortfolioResources.bundle.bundleURL
         let name = "MacPortfolioDashboard"
+        let configuredExecutable = ProcessInfo.processInfo.environment["LANGLICAI_DASHBOARD_EXECUTABLE"]
+            .map { URL(fileURLWithPath: $0) }
+        let resources = PortfolioResources.bundle.bundleURL
+        let executableCandidates = [
+            configuredExecutable,
+            resources.deletingLastPathComponent().appendingPathComponent(name)
+        ].compactMap { $0 }
+        let sourceExecutable = try #require(
+            executableCandidates.first { files.isExecutableFile(atPath: $0.path) },
+            "Could not locate the built MacPortfolioDashboard executable"
+        )
         let app = files.temporaryDirectory.appendingPathComponent("\(UUID()).app")
         let contents = app.appendingPathComponent("Contents")
-        let executable = contents.appendingPathComponent("MacOS/\(name)")
-        try files.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let installedExecutable = contents.appendingPathComponent("MacOS/\(name)")
+        try files.createDirectory(at: installedExecutable.deletingLastPathComponent(), withIntermediateDirectories: true)
         defer { try? files.removeItem(at: app) }
-        try files.copyItem(at: resources.deletingLastPathComponent().appendingPathComponent(name), to: executable)
+        try files.copyItem(at: sourceExecutable, to: installedExecutable)
         let plist = try PropertyListSerialization.data(
             fromPropertyList: ["CFBundleExecutable": name, "CFBundlePackageType": "APPL"],
             format: .xml, options: 0)
@@ -24,7 +34,7 @@ import Testing
 
         func verify(expected: Int32) throws {
             let process = Process()
-            process.executableURL = executable
+            process.executableURL = installedExecutable
             process.arguments = ["--verify-heatmap-resources"]
             process.standardOutput = FileHandle.nullDevice
             try process.run()
@@ -40,27 +50,39 @@ import Testing
         let catalog = installed.appendingPathComponent(filename)
         try Data("{}".utf8).write(to: catalog)
         try verify(expected: 1)
-        try Data(contentsOf: resources.appendingPathComponent(filename)).write(to: catalog)
+        let sourceCatalog = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/MacPortfolioDashboard/Resources")
+            .appendingPathComponent(filename)
+        try Data(contentsOf: sourceCatalog).write(to: catalog)
         try verify(expected: 0)
     }
 
-    @Test func indexMembershipIsStableAcrossBothLevels() throws {
+    @Test func indexMembershipIsStableAcrossThreeLevels() throws {
         let catalog = HeatmapCatalog.bundled
-        #expect(catalog.stocks.count == 143)
+        #expect(catalog.stocks.count == 500)
         #expect(catalog.one.count == 11)
         #expect(catalog.two.count == 25)
+        #expect(catalog.three.count == 128)
         for scope in HeatmapScope.allCases {
             let universe = catalog.symbols(in: scope)
-            for level in [catalog.one, catalog.two] {
+            for level in [catalog.one, catalog.two, catalog.three] {
                 let members = level.flatMap(\.tickers).filter(universe.contains)
                 #expect(members.count == universe.count)
                 #expect(Set(members) == universe)
             }
         }
-        for group in catalog.one {
-            let members = catalog.two.filter { $0.code.hasPrefix(group.code) }.flatMap(\.tickers)
-            #expect(group.tickers == members)
+        for group in catalog.one + catalog.two {
+            let members = catalog.children(of: group).flatMap(\.tickers)
+            #expect(group.tickers.count == members.count)
+            #expect(Set(group.tickers) == Set(members))
         }
+        let software = try #require(catalog.industry("45103020"))
+        #expect(catalog.path(to: software).map(\.code) == ["45", "4510", "45103020"])
+        #expect(software.tickers.contains("MSFT"))
+        #expect(catalog.children(of: software).isEmpty)
     }
 
     @Test func badgeCoverageAndContrast() throws {

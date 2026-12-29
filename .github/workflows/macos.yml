@@ -6,13 +6,43 @@ on:
     paths-ignore:
       - '**.md'
   workflow_dispatch:
+    inputs:
+      verify_package:
+        description: Verify the universal app and signed update package
+        type: boolean
+        default: false
+      compile_only:
+        description: Type-check and build on the Intel cloud runner
+        type: boolean
+        default: false
+      arm64_runner:
+        description: Runner image for manual package verification
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+          - xcode-27
+        default: macos-15
+      test_runner:
+        description: Runner image for manual native test-only verification
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+          - xcode-27
+        default: macos-15
+      publish_verified_candidate:
+        description: Publish the previously verified macOS 3.0.19 candidate without rebuilding
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: macos-15
+    if: github.event_name != 'workflow_dispatch' || !inputs.publish_verified_candidate
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_only && 'macos-15-intel' || github.event_name == 'workflow_dispatch' && inputs.verify_package && inputs.arm64_runner || github.event_name == 'workflow_dispatch' && inputs.test_runner || 'macos-15' }}
     timeout-minutes: 120
     permissions:
       contents: write
@@ -20,8 +50,25 @@ jobs:
       - uses: actions/checkout@v4
       - name: Show toolchain
         run: swift --version
+      - name: Compile on Intel
+        if: github.event_name == 'workflow_dispatch' && inputs.compile_only
+        run: swift build --build-tests
       - name: Run Swift tests
-        run: swift test --no-parallel
+        if: (github.event_name != 'workflow_dispatch' || !inputs.compile_only) && !startsWith(github.ref, 'refs/tags/mac-v')
+        env:
+          LANGLICAI_PARITY_PREVIEW_DIR: ${{ inputs.verify_package && format('{0}/langlicai-parity-preview', runner.temp) || '' }}
+          LANGLICAI_COLLAGE_QA_DIR: ${{ inputs.verify_package && format('{0}/langlicai-parity-preview/share-collages', runner.temp) || '' }}
+        run: |
+          DASHBOARD_EXECUTABLE="$(swift build --show-bin-path)/MacPortfolioDashboard"
+          LANGLICAI_DASHBOARD_EXECUTABLE="$DASHBOARD_EXECUTABLE" swift test --no-parallel
+      - name: Retain candidate visual fixtures
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_package && !inputs.compile_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: langlicai-macos-previews-${{ github.sha }}
+          path: ${{ runner.temp }}/langlicai-parity-preview/
+          if-no-files-found: error
+          retention-days: 14
       - name: Validate release tag
         if: startsWith(github.ref, 'refs/tags/mac-v')
         run: |
@@ -29,10 +76,19 @@ jobs:
           [[ "$GITHUB_REF_NAME" == "mac-v$APP_VERSION" ]]
           [[ "$BUILD_VERSION" =~ ^[0-9]+$ ]]
       - name: Build universal app and sign update manifest
-        if: startsWith(github.ref, 'refs/tags/mac-v')
+        if: startsWith(github.ref, 'refs/tags/mac-v') || (github.event_name == 'workflow_dispatch' && inputs.verify_package)
         env:
           MAC_UPDATE_SIGNING_KEY: ${{ secrets.MAC_UPDATE_SIGNING_KEY }}
         run: ./script/package_release.sh
+      - name: Retain verified candidate package
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_package && !inputs.compile_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: langlicai-macos-candidate-${{ github.sha }}
+          path: dist/release/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/mac-v')
         env:
@@ -57,6 +113,94 @@ jobs:
           PY
           if ! gh release view mac-channel >/dev/null 2>&1; then
             gh release create mac-channel --prerelease --target "$GITHUB_SHA" \
+              --title "macOS update channel" --notes "Signed metadata for in-app updates."
+          fi
+          gh release upload mac-channel dist/release/channel.json --clobber
+
+  publish_verified_candidate:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_verified_candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    env:
+      CANDIDATE_RUN_ID: "52243881473"
+      CANDIDATE_SHA: "517677a024a0c68f81973d750c98d90e20059c6b"
+      RELEASE_TAG: "mac-v3.0.19"
+    steps:
+      - name: Checkout verified candidate source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+      - name: Download verified candidate package
+        uses: actions/download-artifact@v4
+        with:
+          name: langlicai-macos-candidate-517677a024a0c68f81973d750c98d90e20059c6b
+          repository: ${{ github.repository }}
+          run-id: ${{ env.CANDIDATE_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: dist/release
+      - name: Verify candidate package and signed manifest
+        run: |
+          set -euo pipefail
+          source release.env
+          [[ "$APP_VERSION" == "3.0.19" ]]
+          [[ "$BUILD_VERSION" == "2026122801" ]]
+          cd dist/release
+          test -s "langlicai-macos-$APP_VERSION.zip"
+          test -s "langlicai-macos-$APP_VERSION.dmg"
+          test -s manifest.json
+          test -s manifest.sig
+          test -s SHA256SUMS
+          sha256sum -c SHA256SUMS
+          python3 - "$APP_VERSION" "$BUILD_VERSION" <<'PY'
+          import hashlib, json, pathlib, sys
+          version, build = sys.argv[1], int(sys.argv[2])
+          directory = pathlib.Path('.')
+          manifest = json.loads((directory / 'manifest.json').read_text())
+          archive = directory / f'langlicai-macos-{version}.zip'
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          assert manifest['version'] == version
+          assert manifest['build'] == build
+          assert manifest['archiveSHA256'] == digest
+          assert manifest['archiveBytes'] == archive.stat().st_size
+          PY
+          cd ../..
+          public_key="$(sed -n 's/.*publicKey = "\([^"]*\)".*/\1/p' Sources/UpdateCore/UpdateRelease.swift)"
+          test -n "$public_key"
+          python3 - "$public_key" "$RUNNER_TEMP/update-public-key.der" <<'PY'
+          import base64, pathlib, sys
+          raw = base64.b64decode(sys.argv[1], validate=True)
+          assert len(raw) == 32
+          pathlib.Path(sys.argv[2]).write_bytes(bytes.fromhex('302a300506032b6570032100') + raw)
+          PY
+          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/update-public-key.der" -out "$RUNNER_TEMP/update-public-key.pem"
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/update-public-key.pem" -rawin \
+            -in dist/release/manifest.json -sigfile dist/release/manifest.sig
+      - name: Publish release and signed update channel
+        env:
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "Missing GH_RELEASE_TOKEN with release asset upload permission" >&2; exit 1; }
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/release/* --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/release/* \
+              --target "$CANDIDATE_SHA" \
+              --title "浪理财 macOS 3.0.19" \
+              --notes "macOS 云端构建。应用内更新使用签名清单校验完整性。安装包为临时签名，未经过 Apple 公证。"
+          fi
+          python3 - <<'PY'
+          import base64, json, pathlib
+          directory = pathlib.Path('dist/release')
+          channel = {name: base64.b64encode((directory / file).read_bytes()).decode()
+                     for name, file in [('manifest', 'manifest.json'), ('signature', 'manifest.sig')]}
+          (directory / 'channel.json').write_text(json.dumps(channel, separators=(',', ':')))
+          PY
+          if ! gh release view mac-channel >/dev/null 2>&1; then
+            gh release create mac-channel --prerelease --target "$CANDIDATE_SHA" \
               --title "macOS update channel" --notes "Signed metadata for in-app updates."
           fi
           gh release upload mac-channel dist/release/channel.json --clobber

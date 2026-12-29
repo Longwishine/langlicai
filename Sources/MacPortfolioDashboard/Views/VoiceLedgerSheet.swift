@@ -10,6 +10,8 @@ struct TransactionInputFields: View {
     @Binding var amount: String
     @Binding var note: String
     @Binding var currency: Currency
+    var focusSymbolOnAppear = false
+    @FocusState private var symbolFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -18,7 +20,7 @@ struct TransactionInputFields: View {
             }.pickerStyle(.segmented)
             if kind == .buy || kind == .sell {
                 HStack {
-                    Text("识别币种").font(.caption).foregroundStyle(.white.opacity(0.58))
+                    Text("识别币种").font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Text(TradingMarket.inferred(from: symbol).currency.rawValue)
                         .font(.caption.monospaced().weight(.semibold)).foregroundStyle(.cyan)
@@ -26,13 +28,16 @@ struct TransactionInputFields: View {
                         .background(.cyan.opacity(0.14), in: Capsule())
                 }
                 HStack(spacing: 10) {
-                    field("代码", text: $symbol, placeholder: "SPCX")
+                    symbolField
                     field("名称", text: $name, placeholder: "可留空")
                 }
                 HStack(spacing: 10) {
                     field("股数", text: $shares, placeholder: "0", numeric: true)
                     field("成交价", text: $price, placeholder: "0.00", numeric: true)
                 }
+                Text(estimatedTotal)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
             } else {
                 Picker("币种", selection: $currency) {
                     ForEach(Currency.allCases) { Text($0.rawValue).tag($0) }
@@ -41,16 +46,45 @@ struct TransactionInputFields: View {
             }
             field("备注", text: $note, placeholder: "选填")
         }
+        .onAppear {
+            if focusSymbolOnAppear { symbolFocused = true }
+        }
+        .onChange(of: focusSymbolOnAppear) { _, requested in
+            if requested { symbolFocused = true }
+        }
+    }
+
+    private var estimatedTotal: String {
+        let locale = Locale(identifier: "en_US_POSIX")
+        guard let quantity = Decimal(string: shares, locale: locale), quantity > 0,
+              let unitPrice = Decimal(string: price, locale: locale), unitPrice > 0 else { return "预估成交总额 —" }
+        let total = quantity * unitPrice
+        guard !total.isNaN else { return "预估成交总额 —" }
+        let currency = TradingMarket.inferred(from: symbol).currency.rawValue
+        return "预估成交总额 \(currency) \(total.formatted(.number.precision(.fractionLength(2))))"
+    }
+
+    private var symbolField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("代码").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            TextField("SPCX", text: $symbol).textFieldStyle(.plain)
+                .focused($symbolFocused)
+                .font(.subheadline.monospacedDigit().weight(.semibold))
+                .padding(.horizontal, 10).padding(.vertical, 9)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.10), lineWidth: 1))
+                .ledgerKeyboard(numeric: false)
+        }
     }
 
     private func field(_ title: String, text: Binding<String>, placeholder: String, numeric: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.62))
+            Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             TextField(placeholder, text: text).textFieldStyle(.plain)
                 .font(.subheadline.monospacedDigit().weight(.semibold))
                 .padding(.horizontal, 10).padding(.vertical, 9)
-                .background(.black.opacity(0.24), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.08), lineWidth: 1))
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.10), lineWidth: 1))
                 .ledgerKeyboard(numeric: numeric)
         }
     }
@@ -59,6 +93,7 @@ struct TransactionInputFields: View {
 struct VoiceLedgerSheet: View {
     private enum Phase: Equatable { case recording, finalizing, review, failure }
     var viewModel: PortfolioViewModel
+    @AppStorage(DashboardAppearanceMode.preferenceKey) private var appearance = DashboardAppearanceMode.system
     @Environment(\.dismiss) private var dismiss
     @State private var recognizer = RecordedSpeechRecognizer()
     @State private var phase: Phase = .recording
@@ -98,7 +133,7 @@ struct VoiceLedgerSheet: View {
         .frame(width: menuWidth)
         .fixedSize(horizontal: false, vertical: true)
         #endif
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appearance.colorScheme)
         .task { await beginRecording() }
         .onChange(of: recognizer.transcript) { _, value in transcript = value }
         .onChange(of: recognizer.isFinishing) { _, finishing in
@@ -140,7 +175,7 @@ struct VoiceLedgerSheet: View {
                 .font(.body).lineLimit(6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(12).background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                .padding(12).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
                 .accessibilityLabel("正在识别的记账内容").accessibilityValue(transcript)
             HStack {
                 Spacer()
@@ -242,10 +277,6 @@ struct VoiceLedgerSheet: View {
             }
         }
         guard amount.isFinite, amount > 0 else { return "成交金额无效，请检查输入。" }
-        if draft.kind == .buy || draft.kind == .withdrawal,
-           amount > viewModel.cashBalance(for: resolvedCurrency) + 0.000001 {
-            return "\(resolvedCurrency.rawValue) 可用现金不足。"
-        }
         return nil
     }
 
@@ -259,7 +290,12 @@ struct VoiceLedgerSheet: View {
         isSubmitting = true
         let saved = viewModel.addTransaction(kind: draft.kind, symbol: draft.symbol, name: draft.name,
             shares: number(draft.shares), price: number(draft.price), amount: number(draft.amount),
-            note: draft.note, currency: resolvedCurrency, date: draft.date)
+            note: draft.note, currency: resolvedCurrency, date: draft.date,
+            preciseValues: PortfolioTransaction.CSVDecimals(
+                shares: draft.shares.trimmingCharacters(in: .whitespacesAndNewlines),
+                price: draft.price.trimmingCharacters(in: .whitespacesAndNewlines),
+                amount: draft.amount.trimmingCharacters(in: .whitespacesAndNewlines)
+            ))
         if saved { recognizer.stop(); dismiss() }
         else { error = viewModel.transactionErrorMessage ?? "记账失败，草稿已保留。"; isSubmitting = false }
     }

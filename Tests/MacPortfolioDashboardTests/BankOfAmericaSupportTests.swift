@@ -24,7 +24,8 @@ import Testing
         }
         #expect(TencentQuoteService.lookupSymbol(from: "BAC", market: .hongKong) == nil)
         #expect(listing.primaryTicker == "NYSE:BAC")
-        #expect(!StockTokenCatalog.usRows.flatMap { $0 }.contains("BAC"))
+        #expect(StockTokenCatalog.usRows.flatMap { $0 }.filter { $0 == "BAC" }.count == 1)
+        #expect(StockTokenCatalog.mixedRows.flatMap { $0 }.filter { $0 == "BAC" }.count == 1)
         for input in ["美国银行", "美銀", "Bank of America Corporation", "BofA", "NYSE:BAC"] {
             let draft = try VoiceLedgerParser.parse("买入\(input)两股，每股四十美元", securities: [], defaultCurrency: .cny)
             #expect(draft.symbol == "BAC" && draft.name == "美国银行" && draft.currency == .usd)

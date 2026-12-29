@@ -1,0 +1,387 @@
+[
+  {
+    "outlet": "华尔街日报",
+    "url": "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
+    "stripSuffix": "\\s*[-|–—]\\s*(The Wall Street Journal|WSJ)\\s*$",
+    "requireCJK": false,
+    "limit": 50
+  },
+  {
+    "outlet": "华尔街日报",
+    "url": "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness",
+    "stripSuffix": "\\s*[-|–—]\\s*(The Wall Street Journal|WSJ)\\s*$",
+    "requireCJK": false,
+    "limit": 50
+  },
+  {
+    "outlet": "华尔街日报",
+    "url": "https://feeds.content.dowjones.io/public/rss/RSSWSJD",
+    "stripSuffix": "\\s*[-|–—]\\s*(The Wall Street Journal|WSJ)\\s*$",
+    "requireCJK": false,
+    "limit": 35
+  },
+  {
+    "outlet": "华尔街日报",
+    "url": "https://feeds.content.dowjones.io/public/rss/RSSWorldNews",
+    "stripSuffix": "\\s*[-|–—]\\s*(The Wall Street Journal|WSJ)\\s*$",
+    "requireCJK": false,
+    "limit": 35
+  },
+  {
+    "outlet": "彭博社",
+    "url": "https://feeds.bloomberg.com/markets/news.rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 35
+  },
+  {
+    "outlet": "彭博社",
+    "url": "https://feeds.bloomberg.com/technology/news.rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "彭博社",
+    "url": "https://feeds.bloomberg.com/economics/news.rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "彭博社",
+    "url": "https://feeds.bloomberg.com/politics/news.rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 20
+  },
+  {
+    "outlet": "金融时报",
+    "url": "https://www.ft.com/markets?format=rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 30
+  },
+  {
+    "outlet": "金融时报",
+    "url": "https://www.ft.com/companies?format=rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 30
+  },
+  {
+    "outlet": "金融时报",
+    "url": "https://www.ft.com/technology?format=rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "金融时报",
+    "url": "https://www.ft.com/global-economy?format=rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "CNBC",
+    "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 35
+  },
+  {
+    "outlet": "CNBC",
+    "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10001147",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 35
+  },
+  {
+    "outlet": "CNBC",
+    "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19854910",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 35
+  },
+  {
+    "outlet": "纽约时报",
+    "url": "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 45
+  },
+  {
+    "outlet": "纽约时报",
+    "url": "https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "纽约时报",
+    "url": "https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "经济学人",
+    "url": "https://www.economist.com/finance-and-economics/rss.xml",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 50
+  },
+  {
+    "outlet": "MarketWatch",
+    "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "MarketWatch",
+    "url": "https://feeds.content.dowjones.io/public/rss/mw_realtimeheadlines",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "BBC",
+    "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 40
+  },
+  {
+    "outlet": "南华早报",
+    "url": "https://www.scmp.com/rss/5/feed",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 40
+  },
+  {
+    "outlet": "南华早报",
+    "url": "https://www.scmp.com/rss/36/feed",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 35
+  },
+  {
+    "outlet": "南华早报",
+    "url": "https://www.scmp.com/rss/4/feed",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 35
+  },
+  {
+    "outlet": "卫报",
+    "url": "https://www.theguardian.com/uk/business/rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 35
+  },
+  {
+    "outlet": "卫报",
+    "url": "https://www.theguardian.com/uk/technology/rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 30
+  },
+  {
+    "outlet": "福布斯",
+    "url": "https://www.forbes.com/business/feed/",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "财富",
+    "url": "https://fortune.com/feed/",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 20
+  },
+  {
+    "outlet": "TechCrunch",
+    "url": "https://techcrunch.com/feed/",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "Wired",
+    "url": "https://www.wired.com/feed/category/business/latest/rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 20
+  },
+  {
+    "outlet": "MIT科技评论",
+    "url": "https://www.technologyreview.com/feed/",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 15
+  },
+  {
+    "outlet": "Investing.com",
+    "url": "https://www.investing.com/rss/news_25.rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 20
+  },
+  {
+    "outlet": "Investing.com",
+    "url": "https://www.investing.com/rss/news_14.rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 20
+  },
+  {
+    "outlet": "亚洲新闻台",
+    "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6936",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "CBS财经",
+    "url": "https://www.cbsnews.com/latest/rss/moneywatch",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 30
+  },
+  {
+    "outlet": "NPR商业",
+    "url": "https://feeds.npr.org/1006/rss.xml",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 20
+  },
+  {
+    "outlet": "天空新闻",
+    "url": "https://feeds.skynews.com/feeds/rss/business.xml",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 20
+  },
+  {
+    "outlet": "德国之声",
+    "url": "https://rss.dw.com/xml/rss-en-bus",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 20
+  },
+  {
+    "outlet": "France24",
+    "url": "https://www.france24.com/en/business-tech/rss",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 25
+  },
+  {
+    "outlet": "海峡时报",
+    "url": "https://www.straitstimes.com/news/business/rss.xml",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 20
+  },
+  {
+    "outlet": "路透社",
+    "url": "https://news.google.com/rss/search?q=site%3Areuters.com%2Fmarkets+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen",
+    "stripSuffix": "\\s*[-|–—]\\s*Reuters\\s*$",
+    "requireCJK": false,
+    "limit": 45
+  },
+  {
+    "outlet": "路透社",
+    "url": "https://news.google.com/rss/search?q=site%3Areuters.com%2Fbusiness+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen",
+    "stripSuffix": "\\s*[-|–—]\\s*Reuters\\s*$",
+    "requireCJK": false,
+    "limit": 45
+  },
+  {
+    "outlet": "路透社",
+    "url": "https://news.google.com/rss/search?q=site%3Areuters.com%2Ftechnology+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen",
+    "stripSuffix": "\\s*[-|–—]\\s*Reuters\\s*$",
+    "requireCJK": false,
+    "limit": 30
+  },
+  {
+    "outlet": "巴伦周刊",
+    "url": "https://news.google.com/rss/search?q=site%3Abarrons.com+%28stocks+OR+markets+OR+tech+OR+fed+OR+earnings%29+when%3A14d&hl=en-US&gl=US&ceid=US%3Aen",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 40
+  },
+  {
+    "outlet": "日经亚洲",
+    "url": "https://news.google.com/rss/search?q=site%3Aasia.nikkei.com+%28business+OR+tech+OR+markets+OR+chips+OR+China+OR+Japan%29+when%3A14d&hl=en-US&gl=US&ceid=US%3Aen",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 40
+  },
+  {
+    "outlet": "美联社",
+    "url": "https://news.google.com/rss/search?q=site%3Aapnews.com%2Farticle+%28stocks+OR+%22wall+street%22+OR+economy+OR+inflation+OR+fed+OR+tech%29+when%3A14d&hl=en-US&gl=US&ceid=US%3Aen",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 40
+  },
+  {
+    "outlet": "IBD",
+    "url": "https://news.google.com/rss/search?q=site%3Ainvestors.com+%28stocks+OR+markets+OR+nvidia+OR+nasdaq+OR+s%26p%29+when%3A14d&hl=en-US&gl=US&ceid=US%3Aen",
+    "stripSuffix": "\\s*[-|–—]\\s*(Bloomberg|Financial Times|FT|CNBC|Barron's|Nikkei Asia|South China Morning Post|SCMP|AP News|Associated Press|The New York Times|NYTimes|MarketWatch|The Economist|BBC|BBC News|Forbes|Fortune|The Guardian|Investor's Business Daily|IBD|TechCrunch|WIRED|MIT Technology Review|Investing\\.com|CNA|CBS News|NPR|Sky News|DW|France 24|The Straits Times)\\s*$",
+    "requireCJK": false,
+    "limit": 35
+  },
+  {
+    "outlet": "CNN",
+    "url": "https://news.google.com/rss/search?q=site%3Acnn.com+%28stocks+OR+%22wall+street%22+OR+market+OR+fed+OR+economy+OR+inflation+OR+tariff+OR+nvidia+OR+apple%29+when%3A14d&hl=en-US&gl=US&ceid=US%3Aen",
+    "stripSuffix": "\\s*[-|–—]\\s*(CNN|CNN Business)\\s*$",
+    "requireCJK": false,
+    "limit": 45
+  },
+  {
+    "outlet": "CNN",
+    "url": "https://www.bing.com/news/search?q=site%3Acnn.com%2Fbusiness+stocks+OR+market+OR+economy+OR+fed&format=rss&mkt=en-US",
+    "stripSuffix": "\\s*[-|–—]\\s*(CNN|CNN Business)\\s*$",
+    "requireCJK": false,
+    "limit": 20
+  },
+  {
+    "outlet": "联合早报",
+    "url": "https://www.zaobao.com.sg/rss/finance.xml",
+    "stripSuffix": "\\s*[-|–—]\\s*(联合早报|Lianhe Zaobao)\\s*$",
+    "requireCJK": true,
+    "limit": 45
+  },
+  {
+    "outlet": "联合早报",
+    "url": "https://www.zaobao.com.sg/rss/finance/singapore.xml",
+    "stripSuffix": "\\s*[-|–—]\\s*(联合早报|Lianhe Zaobao)\\s*$",
+    "requireCJK": true,
+    "limit": 25
+  },
+  {
+    "outlet": "联合早报",
+    "url": "https://news.google.com/rss/search?q=site%3Azaobao.com.sg+%28%E8%82%A1%E5%B8%82+OR+%E7%BE%8E%E8%82%A1+OR+%E8%82%A1%E7%A5%A8+OR+%E8%B4%A2%E6%8A%A5+OR+%E9%93%B6%E8%A1%8C+OR+%E9%99%8D%E6%81%AF+OR+%E8%8A%AF%E7%89%87+OR+%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD%29+when%3A14d&hl=zh-CN&gl=SG&ceid=SG%3Azh-Hans",
+    "stripSuffix": "\\s*[-|–—]\\s*(联合早报|Lianhe Zaobao)\\s*$",
+    "requireCJK": true,
+    "limit": 40
+  },
+  {
+    "outlet": "华盛顿邮报",
+    "url": "https://news.google.com/rss/search?q=site%3Awashingtonpost.com+%28stocks+OR+%22stock+market%22+OR+%22wall+street%22+OR+fed+OR+economy+OR+inflation%29+when%3A14d&hl=en-US&gl=US&ceid=US%3Aen",
+    "stripSuffix": "\\s*[-|–—]\\s*(The Washington Post|Washington Post)\\s*$",
+    "requireCJK": false,
+    "limit": 40
+  },
+  {
+    "outlet": "华盛顿邮报",
+    "url": "https://news.google.com/rss/search?q=site%3Awashingtonpost.com+%28tech+OR+AI+OR+nvidia+OR+apple+OR+tariffs+OR+China%29+when%3A14d&hl=en-US&gl=US&ceid=US%3Aen",
+    "stripSuffix": "\\s*[-|–—]\\s*(The Washington Post|Washington Post)\\s*$",
+    "requireCJK": false,
+    "limit": 40
+  }
+]

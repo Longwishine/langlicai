@@ -57,7 +57,7 @@ struct PortfolioStatusBarTests {
         let hk = Self.holding("HK00700", shares: 1, change: 0)
         model.currency = .cny
         #expect(model.displayHoldingAmount(100, for: us) == "$100.00")
-        #expect(model.displayHoldingAmount(100, for: hk) == "HK$100.00")
+        #expect(model.displayHoldingAmount(100, for: hk) == "$100.00")
     }
 
     @Test("持仓金额和未实现盈亏按显示币种折算，并使用所选行情时段")
@@ -88,7 +88,7 @@ struct PortfolioStatusBarTests {
         let expected: [(currency: Currency, selectedValue: String, selectedPnl: String, regularValue: String, regularPnl: String)] = [
             (.usd, "$100.00", "-$5.00", "$110.00", "$5.00"),
             (.cny, "¥700.00", "-¥35.00", "¥770.00", "¥35.00"),
-            (.hkd, "HK$780.00", "-HK$39.00", "HK$858.00", "HK$39.00")
+            (.hkd, "$780.00", "-$39.00", "$858.00", "$39.00")
         ]
 
         for display in expected {
@@ -283,6 +283,14 @@ struct PortfolioStatusBarTests {
         let snapshot = PortfolioSnapshot(cash: 1000, holdings: [], historyDates: [], priceHistory: [:], indices: [], etfExposures: [], usdCnyRate: 7, dataDate: "2026-11-13")
         let model = PortfolioViewModel(snapshot: snapshot, storageDirectory: directory, preferences: preferences)
         model.quoteRefreshNow = { Self.quoteTime }
+        model.applyExchangeRates([
+            Quote(symbol: "USDCNY", name: "美元人民币", price: 7, change: 0, changePct: 0,
+                  changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: Self.quoteTime,
+                  sessionPhase: .regular, instrumentKind: .exchangeRate),
+            Quote(symbol: "USDHKD", name: "美元港币", price: 7.8, change: 0, changePct: 0,
+                  changeBasis: .previousClose, sector: nil, source: "腾讯行情", sourceTime: Self.quoteTime,
+                  sessionPhase: .regular, instrumentKind: .exchangeRate)
+        ])
         return Fixture(model: model, directory: directory, suite: suite)
     }
 
@@ -290,7 +298,7 @@ struct PortfolioStatusBarTests {
         Holding(code: code, name: code, shares: shares, cost: 90, price: 100, priceChange: change, priceChangePct: change, sector: "测试")
     }
 
-    private static let quoteTime = ISO8601DateFormatter().date(from: "2026-11-24T22:00:00Z")!
+    private static let quoteTime = Date()
 
     private static func quote(_ holding: Holding, phase: QuoteSessionPhase = .regular, regularChange: Double? = nil, source: String = "TradingView测试行情", date: Date? = nil) -> Quote {
         Quote(symbol: holding.code, name: holding.name, price: holding.price, change: holding.priceChange, changePct: holding.priceChangePct, changeBasis: phase == .postmarket ? .regularClose : .previousClose, sector: nil, source: source, sourceTime: date ?? quoteTime, sessionPhase: phase, regularSessionPrice: regularChange == nil ? nil : 110, regularSessionChange: regularChange)

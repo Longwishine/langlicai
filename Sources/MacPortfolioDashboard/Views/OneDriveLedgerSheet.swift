@@ -1,6 +1,7 @@
 import AppKit
 import AuthenticationServices
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 struct OneDriveLedgerSheet: View {
@@ -14,6 +15,7 @@ struct OneDriveLedgerSheet: View {
     @State private var successMessage: String?
     @State private var step = Step.menu
     @State private var password = ""
+    @State private var retryPortfolioSnapshot: Data?
 
     private enum Source: Identifiable {
         case oneDrive(LedgerOneDriveClient.Snapshot)
@@ -52,16 +54,23 @@ struct OneDriveLedgerSheet: View {
         let source: Source
     }
 
+    private struct PortfolioUpload {
+        let snapshot: Data
+        let transactions: [PortfolioTransaction]?
+        let holdingCount: Int
+    }
+
     private enum Step {
         case menu
         case list(title: String, sources: [Source])
         case password(Source)
         case review(Review)
+        case publish(PortfolioUpload)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label("OneDrive 流水备份", systemImage: "icloud")
+            Label("OneDrive 云备份", systemImage: "icloud")
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
             Group {
@@ -74,6 +83,8 @@ struct OneDriveLedgerSheet: View {
                     passwordForm(source: source)
                 case .review(let review):
                     restoreReview(review)
+                case .publish(let upload):
+                    reviewPortfolioUpload(upload)
                 }
             }
             .disabled(busy != nil)
@@ -122,6 +133,16 @@ struct OneDriveLedgerSheet: View {
                         }
                     }
                 }
+                HStack {
+                    Button("备份流水并同步持仓") { previewPortfolioUpload(withLedger: true) }
+                        .disabled(viewModel.transactions.isEmpty)
+                    Button("仅同步持仓") { previewPortfolioUpload(withLedger: false) }
+                }
+                if let snapshot = retryPortfolioSnapshot {
+                    Button("重试上次持仓同步") {
+                        run("正在同步持仓…") { try await publishPortfolioSnapshot(snapshot) }
+                    }
+                }
             } else {
                 Button("连接 OneDrive") {
                     run("正在连接 OneDrive…") {
@@ -136,6 +157,7 @@ struct OneDriveLedgerSheet: View {
             }
             Divider()
             HStack {
+                Button("导出持仓快照…", systemImage: "square.and.arrow.up") { exportPortfolioSnapshot() }
                 Button("本机恢复前快照", systemImage: "clock.arrow.circlepath") {
                     clearMessages()
                     do {
@@ -148,6 +170,7 @@ struct OneDriveLedgerSheet: View {
                         run("正在断开连接…") {
                             try await client.disconnect()
                             connected = false
+                            retryPortfolioSnapshot = nil
                             successMessage = "OneDrive 已断开。"
                         }
                     }
@@ -268,6 +291,76 @@ struct OneDriveLedgerSheet: View {
         }
     }
 
+    private func previewPortfolioUpload(withLedger: Bool) {
+        clearMessages()
+        do {
+            let snapshot = try viewModel.portfolioAssetSnapshot()
+            step = .publish(PortfolioUpload(
+                snapshot: snapshot, transactions: withLedger ? viewModel.transactions : nil,
+                holdingCount: viewModel.holdings.filter { $0.shares > 0 }.count
+            ))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func reviewPortfolioUpload(_ upload: PortfolioUpload) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(upload.transactions == nil ? "同步持仓" : "备份流水并同步持仓").font(.headline)
+            Text("将 \(upload.holdingCount) 只证券的数量、分币种现金及可用参考估值发布到当前 OneDrive 应用文件夹。接入方需获得该文件的读取权限。")
+            Text("本次会覆盖同名持仓快照。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let transactions = upload.transactions {
+                Text("同时上传 \(transactions.count) 条流水的独立备份。").font(.callout)
+            }
+            Button("确认发布") {
+                run("正在备份与同步…") {
+                    if let transactions = upload.transactions {
+                        let archive = try await Task.detached(priority: .userInitiated) {
+                            try OneDriveLedgerBackup.make(transactions, forUpload: true)
+                        }.value
+                        try await client.upload(archive)
+                    }
+                    retryPortfolioSnapshot = upload.snapshot
+                    step = .menu
+                    do {
+                        try await publishPortfolioSnapshot(upload.snapshot)
+                        if upload.transactions != nil { successMessage = "流水已备份，持仓已同步。" }
+                    } catch {
+                        if upload.transactions != nil { successMessage = "流水已备份，可单独重试持仓同步。" }
+                        throw error
+                    }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func publishPortfolioSnapshot(_ snapshot: Data) async throws {
+        try await client.publishPortfolioSnapshot(snapshot)
+        retryPortfolioSnapshot = nil
+        successMessage = "持仓已同步。"
+    }
+
+    private func exportPortfolioSnapshot() {
+        clearMessages()
+        do {
+            let snapshot = try viewModel.portfolioAssetSnapshot()
+            let panel = NSSavePanel()
+            panel.title = "导出持仓快照"
+            panel.message = "快照含证券数量、分币种现金和可用参考估值。"
+            panel.nameFieldStringValue = PortfolioAssetSnapshot.filename
+            panel.allowedContentTypes = [.json]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            try snapshot.write(to: url, options: .atomic)
+            successMessage = "已导出持仓快照。"
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func run(_ status: String, action: @escaping @MainActor () async throws -> Void) {
         guard busy == nil else { return }
         clearMessages()
@@ -282,6 +375,7 @@ struct OneDriveLedgerSheet: View {
                 errorMessage = error.localizedDescription
                 if connected, (try? await client.isConnected()) == false {
                     connected = false
+                    retryPortfolioSnapshot = nil
                     step = .menu
                 }
             }

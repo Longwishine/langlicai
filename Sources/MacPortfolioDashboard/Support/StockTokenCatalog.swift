@@ -7,12 +7,13 @@ struct TokenProfile: Hashable {
 }
 
 enum StockTokenCatalog {
-    static let usRows: [[String]] = [
+    private static let fallbackUSRows: [[String]] = [
         ["NVDA", "TSM", "MU", "AMD", "AVGO", "INTC", "QCOM", "LRCX", "TXN", "MRVL", "KLAC", "AMAT", "ASML", "ADI"],
         ["CDNS", "SNPS", "ARM", "STM", "NXPI", "TER", "MPWR", "MCHP", "ALAB", "ON", "SWKS", "AAPL", "MSFT", "ANT", "AMZN"],
         ["GOOG", "TSLA", "SPACEX", "META", "WMT", "CSCO", "COST", "NFLX", "PLTR", "SNDK", "LIN", "PANW", "STX", "TMUS", "WDC"],
         ["PEP", "AMGN", "CRWD", "APP", "GILD", "ISRG", "SHOP", "HON", "BKNG", "VRTX", "FTNT", "SBUX", "ADBE", "MAR"]
     ]
+    static let usRows: [[String]] = loadUSRows()
 
     static let shRows: [[String]] = [
         ["601318", "600104", "603259", "600030", "600900", "601766"],
@@ -27,14 +28,16 @@ enum StockTokenCatalog {
         ["000063", "300760", "000338", "000977", "002594"]
     ]
     static let hkRows: [[String]] = [
-        ["HK00700", "HK01398", "HK02015", "HK01299", "HK00688", "HK03968", "HK09999", "HK00941", "HK03988", "HK02513", "HK03931"],
-        ["HK09988", "HK00005", "HK09866", "HK02020", "HK02359", "HK01810", "HK00939", "HK01288", "HK02388", "HK00100", "HK00981"],
-        ["HK03690", "HK01024", "HK09868", "HK00883", "HK00016", "HK00175", "HK02888", "HK02628", "HK09961", "HK00020", "HK09660"],
-        ["HK02318", "HK00388", "HK02331", "HK01093", "HK01919", "HK09888", "HK01211", "HK00857", "HK09618", "HK03750", "HK06082"]
+        ["HK00700", "HK01398", "HK02015", "HK01299", "HK00688", "HK03968"],
+        ["HK09988", "HK00005", "HK09866", "HK02020", "HK02359", "HK01810"],
+        ["HK03690", "HK01024", "HK09868", "HK00883", "HK00175", "HK02628"],
+        ["HK02318", "HK00388", "HK02331", "HK01093", "HK01919", "HK01211"]
     ]
 
-    static let aShareRows: [[String]] = balancedRows(shRows.flatMap { $0 } + szRows.flatMap { $0 })
-    static let chinaRows: [[String]] = balancedRows(aShareRows.flatMap { $0 } + hkRows.flatMap { $0 })
+    static let aShareRows: [[String]] = shRows
+    // Keep the wider Mac profile universe for search and AI recognition while
+    // the visible market token stages use Lite's exact Shanghai/HK pool.
+    static let chinaRows: [[String]] = balancedRows(shRows.flatMap { $0 } + szRows.flatMap { $0 } + hkRows.flatMap { $0 })
     static let mixedRows: [[String]] = balancedRows(usRows.flatMap { $0 } + chinaRows.flatMap { $0 })
 
     static func rows(for market: TradingMarket) -> [[String]] {
@@ -46,6 +49,26 @@ enum StockTokenCatalog {
         case .us:
             return usRows
         }
+    }
+
+    static func randomizedRows(for market: TradingMarket) -> [[String]] {
+        balancedRows(rows(for: market).flatMap { $0 }.shuffled())
+    }
+
+    private static func loadUSRows() -> [[String]] {
+        guard let url = PortfolioResources.bundle.url(forResource: "token_pool_us", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let symbols = try? JSONDecoder().decode([String].self, from: data) else {
+            return fallbackUSRows
+        }
+        var seen = Set<String>()
+        let normalized = symbols.compactMap { raw -> String? in
+            let symbol = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !symbol.isEmpty, seen.insert(symbol).inserted else { return nil }
+            return symbol
+        }
+        guard normalized.count >= 40 else { return fallbackUSRows }
+        return balancedRows(normalized)
     }
     static let chinaProfiles: [String: TokenProfile] = [
         "601318": TokenProfile(quoteSymbol: "601318", name: "中国平安", sector: "沪市股票"),
